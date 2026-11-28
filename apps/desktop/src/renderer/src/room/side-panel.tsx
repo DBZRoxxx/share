@@ -10,7 +10,7 @@ import { ParticipantsPanel } from './participants-panel'
 import { useRoomUi, type SidePanel as Tab } from './room-ui'
 
 /** Right-hand panel with the chat, the people list and the music as tabs. */
-export function SidePanel({ onInvite, chat }: { onInvite: () => void; chat: ChatBackend }) {
+export function SidePanel({ onInvite, chat }: { onInvite?: () => void; chat: ChatBackend }) {
   const panel = useRoomUi((s) => s.panel)
   const setPanel = useRoomUi((s) => s.setPanel)
   const participants = useParticipants()

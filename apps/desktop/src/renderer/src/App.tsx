@@ -9,7 +9,10 @@ import { TitleBar } from '@/components/title-bar'
 import { TooltipProvider } from '@/components/ui/primitives'
 import { usePortalsLive } from '@/portal/live'
 import { PortalSwitcher } from '@/portal/portal-switcher'
+import { UserCardDialog } from '@/components/user-card'
+import { usePresenceBeat } from '@/social/presence'
 import { CompleteProfileScreen } from '@/screens/complete-profile'
+import { FriendsScreen } from '@/screens/friends'
 import { InviteScreen } from '@/screens/invite'
 import { LoginScreen } from '@/screens/login'
 import { NewPortalScreen } from '@/screens/new-portal'
@@ -18,6 +21,7 @@ import { PortalsScreen } from '@/screens/portals'
 import { SettingsDialog } from '@/room/settings-dialog'
 import { useAuth } from '@/stores/auth'
 import { useCall } from '@/stores/call'
+import { useFriends } from '@/stores/friends'
 import { useNav } from '@/stores/nav'
 import { usePortals } from '@/stores/portals'
 import { initUpdates, runScheduledUpdate } from '@/stores/update'
@@ -70,8 +74,9 @@ function useDeepLinks() {
       await useAuth.getState().init()
       // Coming back from an update: straight back into the voice channel.
       const resume = await window.share.app.consumeResume()
-      if (resume?.channelId && resume.portalId && useAuth.getState().status === 'ready') {
-        resumeCall(resume)
+      if (resume?.channelId && useAuth.getState().status === 'ready') {
+        if (resume.portalId) resumeCall(resume)
+        else void resumeWhisperCall(resume)
       }
       const url = await window.share.deepLink.consumePending()
       if (url) open(url)
@@ -85,6 +90,26 @@ function useDeepLinks() {
 }
 
 /** Rejoins the voice channel the user was in before an update, once the Portais are loaded. */
+/** Rejoins the Sussurro call the user was in before an update. */
+async function resumeWhisperCall(resume: ResumeState) {
+  await useFriends.getState().loadThreads()
+  const thread = useFriends.getState().threads.find((t) => t.channelId === resume.channelId)
+  if (!thread) return
+  useCall.getState().join(
+    {
+      kind: 'dm',
+      portalId: null,
+      channelId: thread.channelId,
+      roomId: thread.roomId,
+      name: thread.other.nickname,
+      place: 'Sussurro',
+      peerId: thread.other.id,
+    },
+    { resume },
+  )
+  useNav.getState().openFriends(thread.other.id)
+}
+
 function resumeCall(resume: ResumeState) {
   const tryJoin = () => {
     const portal = usePortals.getState().portals.find((p) => p.id === resume.portalId)
@@ -96,7 +121,8 @@ function resumeCall(resume: ResumeState) {
         channelId: channel.id,
         roomId: channel.roomId,
         name: channel.name,
-        portalName: portal.name,
+        kind: 'portal',
+        place: portal.name,
       },
       { resume },
     )
@@ -143,6 +169,7 @@ export function App() {
   useDeepLinks()
   useShell()
   usePortalsLive()
+  usePresenceBeat()
 
   return (
     <TooltipProvider delayDuration={400}>
@@ -157,12 +184,15 @@ export function App() {
           <PortalScreen portalId={view.portalId} channelId={view.channelId} />
         ) : view.name === 'newPortal' ? (
           <NewPortalScreen />
+        ) : view.name === 'friends' ? (
+          <FriendsScreen userId={view.userId} />
         ) : view.name === 'invite' ? (
           <InviteScreen key={view.code} code={view.code} />
         ) : (
           <PortalsScreen />
         )}
         <PortalSwitcher />
+        <UserCardDialog />
       </CallHost>
       <SettingsDialog />
       <Toaster

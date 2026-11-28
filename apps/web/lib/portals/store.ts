@@ -1,6 +1,9 @@
 import type { Portal, PortalMember, PortalsResponse, PortalSummary } from '@share/shared/portal'
 import { and, count, eq, inArray, sql } from 'drizzle-orm'
+import { effectivePresence } from '@share/shared/social'
 import type { Db } from '@/db'
+import { getRedis } from '@/lib/chat-db'
+import { getPresence } from '@/lib/social/presence'
 import {
   channelReads,
   channels,
@@ -176,8 +179,21 @@ export async function listMembers(db: Db, portal: PortalRow): Promise<PortalMemb
     .from(portalMembers)
     .innerJoin(users, eq(users.id, portalMembers.userId))
     .where(eq(portalMembers.portalId, portal.id))
+  // Status as others see it: what they chose while the app is open, offline otherwise.
+  const redis = getRedis()
+  const live = redis
+    ? await getPresence(
+        redis,
+        rows.map((r) => r.userId),
+      ).catch(() => new Map())
+    : new Map()
   return rows
-    .map((r) => ({ ...r, owner: r.userId === portal.ownerId, joinedAt: r.joinedAt.toISOString() }))
+    .map((r) => ({
+      ...r,
+      status: effectivePresence(r.status, live.get(r.userId) ?? null).status,
+      owner: r.userId === portal.ownerId,
+      joinedAt: r.joinedAt.toISOString(),
+    }))
     .sort(
       (a, b) =>
         Number(a.pending) - Number(b.pending) ||

@@ -3,7 +3,7 @@ import appIcon from '@/assets/app-icon.png'
 import { avatarImage } from '@/lib/avatar-image'
 import { playSound } from '@/lib/sounds'
 import { useCall } from '@/stores/call'
-import { useNav } from '@/stores/nav'
+import { goToCall, useNav } from '@/stores/nav'
 import { usePrefs } from '@/stores/prefs'
 import { useChat } from './chat-store'
 import type { ChatNotice } from './notify-rules'
@@ -29,18 +29,16 @@ export function inBackground(): boolean {
 function voiceChatVisible(): boolean {
   const target = useCall.getState().target
   const { view } = useNav.getState()
-  return (
-    !!target &&
-    view.name === 'portal' &&
-    view.channelId === target.channelId &&
-    useRoomUi.getState().panel === 'chat'
-  )
+  if (!target || useRoomUi.getState().panel !== 'chat') return false
+  return target.kind === 'dm'
+    ? view.name === 'friends' && view.userId === target.peerId
+    : view.name === 'portal' && view.channelId === target.channelId
 }
 
 function openChatAt(messageId: string) {
   void window.share.app.show()
   const target = useCall.getState().target
-  if (target) useNav.getState().openPortal(target.portalId, target.channelId)
+  if (target) goToCall(target)
   useRoomUi.getState().setPanel('chat')
   // Let the panel mount before scrolling to the message.
   setTimeout(() => useChat.getState().setHighlight(messageId), 150)

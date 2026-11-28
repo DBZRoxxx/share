@@ -17,12 +17,16 @@ export const OPTIONS = kit.OPTIONS
 
 type Params = { params: Promise<{ cid: string }> }
 
+const notPortal = () =>
+  kit.json<ErrorResponse>({ error: 'Canal não encontrado.', code: 'not_found' }, 404)
+
 /** Renames a channel or changes its topic. Admins only. */
 export async function PATCH(request: Request, { params }: Params) {
   const limited = kit.limit(request)
   if (limited) return limited
   const ctx = await requireChannel(request, (await params).cid, kit.CORS, canManageChannels)
   if (ctx instanceof Response) return ctx
+  if (ctx.kind !== 'portal') return notPortal()
   const body = await readBody(request, channelUpdateSchema, kit.CORS)
   if (body instanceof Response) return body
   const [row] = await ctx.db
@@ -40,6 +44,7 @@ export async function DELETE(request: Request, { params }: Params) {
   if (limited) return limited
   const ctx = await requireChannel(request, (await params).cid, kit.CORS, canManageChannels)
   if (ctx instanceof Response) return ctx
+  if (ctx.kind !== 'portal') return notPortal()
 
   if (ctx.channel.kind === 'text') {
     const [texts] = await ctx.db

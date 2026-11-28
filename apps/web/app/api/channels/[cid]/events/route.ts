@@ -10,7 +10,7 @@ import {
   listChannelEvents,
 } from '@/lib/portals/channel-db'
 import { canView } from '@/lib/portals/permissions'
-import { publishPortal } from '@/lib/realtime'
+import { publishMessages } from '@/lib/portals/publish'
 import { routeKit } from '@/lib/route-kit'
 
 export const runtime = 'nodejs'
@@ -27,9 +27,9 @@ const notText = () => kit.json<ErrorResponse>({ error: 'Este canal não tem mens
 export async function GET(request: Request, { params }: Params) {
   const limited = kit.limit(request)
   if (limited) return limited
-  const ctx = await requireChannel(request, (await params).cid, kit.CORS, canView)
+  const ctx = await requireChannel(request, (await params).cid, kit.CORS, canView, { dm: true })
   if (ctx instanceof Response) return ctx
-  if (ctx.channel.kind !== 'text') return notText()
+  if (ctx.channel.kind === 'voice') return notText()
   const after = Number(new URL(request.url).searchParams.get('after') ?? 0)
   if (!Number.isSafeInteger(after) || after < 0) {
     return kit.json<ErrorResponse>({ error: 'Cursor inválido' }, 400)
@@ -44,9 +44,9 @@ export async function GET(request: Request, { params }: Params) {
 export async function POST(request: Request, { params }: Params) {
   const limited = kit.limit(request)
   if (limited) return limited
-  const ctx = await requireChannel(request, (await params).cid, kit.CORS, canView)
+  const ctx = await requireChannel(request, (await params).cid, kit.CORS, canView, { dm: true })
   if (ctx instanceof Response) return ctx
-  if (ctx.channel.kind !== 'text') return notText()
+  if (ctx.channel.kind === 'voice') return notText()
   const body = await readBody(request, chatPostSchema, kit.CORS)
   if (body instanceof Response) return body
 
@@ -62,7 +62,7 @@ export async function POST(request: Request, { params }: Params) {
   })
   const stored = await appendChannelEvents(ctx.db, channelId, ctx.user.id, planned)
   if (stored.length) {
-    void publishPortal(ctx.portal.id, { type: 'messages', channelId, envelopes: stored })
+    void publishMessages(ctx, stored)
   }
 
   // Deleting a message also deletes its attachment.

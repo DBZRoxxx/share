@@ -2,6 +2,7 @@ import { parseInviteInput } from '@share/shared/portal'
 import { Hourglass, Loader2, Plus, Radio, Users } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
+import { HomeTabs } from '@/components/home-tabs'
 import { PortalIcon } from '@/components/portal-icon'
 import { TitleBar } from '@/components/title-bar'
 import { Button } from '@/components/ui/button'
@@ -25,7 +26,9 @@ export function PortalsScreen() {
 
   return (
     <div className="flex h-full flex-col">
-      <TitleBar />
+      <TitleBar>
+        <HomeTabs current="portals" />
+      </TitleBar>
       <main className="flex-1 overflow-y-auto">
         <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-8 py-10">
           <header className="flex flex-wrap items-end justify-between gap-6">

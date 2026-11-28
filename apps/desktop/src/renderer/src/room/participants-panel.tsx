@@ -1,6 +1,6 @@
 import { useIsSpeaking, useParticipants } from '@livekit/components-react'
 import { Track, type Participant } from 'livekit-client'
-import { Camera, Link2, Mic, MicOff, MonitorUp, VolumeX } from 'lucide-react'
+import { Camera, UserPlus, Mic, MicOff, MonitorUp, VolumeX } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip } from '@/components/ui/primitives'
 import { cn } from '@/lib/utils'
@@ -9,7 +9,7 @@ import { Avatar, displayName, useMicMuted } from './media-tile'
 import { ParticipantMenu } from './participant-menu'
 
 /** People tab of the side panel. */
-export function ParticipantsPanel({ onInvite }: { onInvite: () => void }) {
+export function ParticipantsPanel({ onInvite }: { onInvite?: () => void }) {
   const participants = useParticipants()
 
   const sorted = [...participants].sort((a, b) => {
@@ -24,11 +24,13 @@ export function ParticipantsPanel({ onInvite }: { onInvite: () => void }) {
           <ParticipantRow key={p.identity} participant={p} />
         ))}
       </ul>
-      <div className="border-border border-t p-3">
-        <Button variant="secondary" className="w-full" onClick={onInvite}>
-          <Link2 /> Copiar link de convite
-        </Button>
-      </div>
+      {onInvite && (
+        <div className="border-border border-t p-3">
+          <Button variant="secondary" className="w-full" onClick={onInvite}>
+            <UserPlus /> Convidar pessoas
+          </Button>
+        </div>
+      )}
     </>
   )
 }

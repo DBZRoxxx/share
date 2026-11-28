@@ -1,12 +1,8 @@
-import { useRoomContext } from '@livekit/components-react'
 import type { PortalChannel, PortalSummary, VoiceParticipant } from '@share/shared/portal'
 import { Loader2, RotateCw, Volume2, WifiOff } from 'lucide-react'
+import { InCall } from '@/call/in-call'
 import { Button } from '@/components/ui/button'
-import { ControlBar } from '@/room/control-bar'
 import { NameAvatar } from '@/room/media-tile'
-import { SidePanel } from '@/room/side-panel'
-import { Stage } from '@/room/stage'
-import { useRoomChatBackend } from '@/room/use-chat'
 import { useCall, type CallTarget } from '@/stores/call'
 import { usePortals } from '@/stores/portals'
 import { usePortalUi } from './portal-ui'
@@ -27,7 +23,7 @@ export function VoiceChannelView({
   const here = target?.channelId === channel.id
 
   if (here && status.state === 'connected') {
-    return <InCall channel={channel} controller={status.controller} />
+    return <InCall label={channel.name} controller={status.controller} onInvite={invite} />
   }
   if (here && status.state === 'connecting') {
     return (
@@ -61,39 +57,6 @@ export function VoiceChannelView({
   return <JoinVoice portal={portal} channel={channel} elsewhere={target} />
 }
 
-function InCall({
-  channel,
-  controller,
-}: {
-  channel: PortalChannel
-  controller: Extract<
-    ReturnType<typeof useCall.getState>['status'],
-    { state: 'connected' }
-  >['controller']
-}) {
-  const room = useRoomContext()
-  const roomId = useCall((s) => s.target?.roomId ?? '')
-  const reconnecting = useCall((s) => s.reconnecting)
-  const chat = useRoomChatBackend(room, roomId, channel.name)
-  return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      {reconnecting && (
-        <div
-          className="bg-warning/15 text-warning flex items-center justify-center gap-2 py-1.5 text-sm"
-          role="status"
-        >
-          <Loader2 className="size-4 animate-spin" /> Conexão instável — reconectando…
-        </div>
-      )}
-      <div className="flex min-h-0 flex-1">
-        <Stage onInvite={invite} />
-        <SidePanel onInvite={invite} chat={chat} />
-      </div>
-      <ControlBar controller={controller} onLeave={() => useCall.getState().leave()} />
-    </div>
-  )
-}
-
 function JoinVoice({
   portal,
   channel,
@@ -111,7 +74,8 @@ function JoinVoice({
       channelId: channel.id,
       roomId: channel.roomId,
       name: channel.name,
-      portalName: portal.name,
+      kind: 'portal',
+      place: portal.name,
     })
   }
   return (
@@ -146,7 +110,7 @@ function JoinVoice({
       </Button>
       {elsewhere && (
         <p className="text-muted text-xs">
-          Você sai de {elsewhere.name} ({elsewhere.portalName}).
+          Você sai de {elsewhere.name} ({elsewhere.place}).
         </p>
       )}
     </Centered>

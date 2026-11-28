@@ -19,7 +19,7 @@ const bodySchema = z.object({ seq: z.number().int().min(0) })
 export async function POST(request: Request, { params }: Params) {
   const limited = kit.limit(request)
   if (limited) return limited
-  const ctx = await requireChannel(request, (await params).cid, kit.CORS, canView)
+  const ctx = await requireChannel(request, (await params).cid, kit.CORS, canView, { dm: true })
   if (ctx instanceof Response) return ctx
   const body = await readBody(request, bodySchema, kit.CORS)
   if (body instanceof Response) return body

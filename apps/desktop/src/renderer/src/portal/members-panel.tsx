@@ -2,6 +2,7 @@ import type { PortalMember, PortalSummary } from '@share/shared/portal'
 import { Crown, Volume2 } from 'lucide-react'
 import { useEffect, useMemo } from 'react'
 import { StatusDot } from '@/components/account-ui'
+import { openUserCard } from '@/components/user-card'
 import { NameAvatar } from '@/room/media-tile'
 import { useAvatars } from '@/stores/avatars'
 import { usePortals } from '@/stores/portals'
@@ -71,8 +72,9 @@ function Group({
         {members.map((m) => (
           <li
             key={m.userId}
-            className="hover:bg-surface-2 flex items-center gap-2.5 rounded-lg px-2 py-1.5"
+            className="hover:bg-surface-2 flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5"
             title={m.owner ? 'Criou este Portal' : undefined}
+            onClick={() => openUserCard(m.userId)}
           >
             <span className="relative">
               <NameAvatar seed={m.userId} name={m.nickname} size="sm" src={m.avatarUrl} />

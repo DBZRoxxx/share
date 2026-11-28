@@ -1,6 +1,6 @@
 import { requireChannel } from '@/lib/portals/access'
 import { canView } from '@/lib/portals/permissions'
-import { publishPortal } from '@/lib/realtime'
+import { publishVoice } from '@/lib/portals/publish'
 import { routeKit } from '@/lib/route-kit'
 
 export const runtime = 'nodejs'
@@ -18,10 +18,8 @@ type Params = { params: Promise<{ cid: string }> }
 export async function POST(request: Request, { params }: Params) {
   const limited = kit.limit(request)
   if (limited) return limited
-  const ctx = await requireChannel(request, (await params).cid, kit.CORS, canView)
+  const ctx = await requireChannel(request, (await params).cid, kit.CORS, canView, { dm: true })
   if (ctx instanceof Response) return ctx
-  if (ctx.channel.kind === 'voice') {
-    await publishPortal(ctx.portal.id, { type: 'voice', channelId: ctx.channel.id })
-  }
+  await publishVoice(ctx)
   return new Response(null, { status: 204, headers: kit.CORS })
 }

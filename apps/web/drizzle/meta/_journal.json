@@ -15,6 +15,13 @@
       "when": 1795838321506,
       "tag": "0001_portals",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795843732680,
+      "tag": "0002_social",
+      "breakpoints": true
     }
   ]
 }

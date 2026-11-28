@@ -21,7 +21,7 @@ export async function POST(request: Request, { params }: Params) {
   const limited = kit.limit(request)
   if (limited) return limited
   const { cid, fileId } = await params
-  const ctx = await requireChannel(request, cid, kit.CORS, canView)
+  const ctx = await requireChannel(request, cid, kit.CORS, canView, { dm: true })
   if (ctx instanceof Response) return ctx
   if (!eventIdSchema.safeParse(fileId).success) {
     return kit.json<ErrorResponse>({ error: 'Arquivo inválido' }, 400)

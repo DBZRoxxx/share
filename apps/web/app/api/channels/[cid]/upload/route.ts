@@ -24,9 +24,9 @@ type Params = { params: Promise<{ cid: string }> }
 export async function POST(request: Request, { params }: Params) {
   const limited = kit.limit(request)
   if (limited) return limited
-  const ctx = await requireChannel(request, (await params).cid, kit.CORS, canView)
+  const ctx = await requireChannel(request, (await params).cid, kit.CORS, canView, { dm: true })
   if (ctx instanceof Response) return ctx
-  if (ctx.channel.kind !== 'text') {
+  if (ctx.channel.kind === 'voice') {
     return kit.json<ErrorResponse>({ error: 'Este canal não tem mensagens.' }, 400)
   }
   const body = await readBody(

@@ -34,7 +34,7 @@ import { WEB_URL } from './config'
  * signed with the account session. A 401 ends the session.
  */
 
-async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function apiCall<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (!WEB_URL) throw new AccountError('Este build do app não tem servidor configurado.', 0)
   const token = useAuth.getState().token
   if (!token) throw new AccountError('Entre de novo.', 401, 'unauthorized')
@@ -68,64 +68,64 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   return body as T
 }
 
-const send = (method: string, body?: unknown): RequestInit => ({
+export const send = (method: string, body?: unknown): RequestInit => ({
   method,
   ...(body === undefined ? {} : { body: JSON.stringify(body) }),
 })
 
 export const portalApi = {
-  list: () => call<PortalsResponse>('/api/portals'),
-  get: (id: string) => call<PortalResponse>(`/api/portals/${id}`),
-  create: (input: PortalCreate) => call<PortalResponse>('/api/portals', send('POST', input)),
+  list: () => apiCall<PortalsResponse>('/api/portals'),
+  get: (id: string) => apiCall<PortalResponse>(`/api/portals/${id}`),
+  create: (input: PortalCreate) => apiCall<PortalResponse>('/api/portals', send('POST', input)),
   update: (id: string, input: PortalUpdate) =>
-    call<PortalResponse>(`/api/portals/${id}`, send('PATCH', input)),
-  remove: (id: string) => call<void>(`/api/portals/${id}`, send('DELETE')),
-  leave: (id: string) => call<void>(`/api/portals/${id}/leave`, send('POST')),
+    apiCall<PortalResponse>(`/api/portals/${id}`, send('PATCH', input)),
+  remove: (id: string) => apiCall<void>(`/api/portals/${id}`, send('DELETE')),
+  leave: (id: string) => apiCall<void>(`/api/portals/${id}/leave`, send('POST')),
   uploadIcon: (id: string, image: Blob) =>
-    call<PortalResponse>(`/api/portals/${id}/icon`, {
+    apiCall<PortalResponse>(`/api/portals/${id}/icon`, {
       method: 'POST',
       body: image,
       headers: { 'Content-Type': image.type || 'image/webp' },
     }),
 
-  members: (id: string) => call<MembersResponse>(`/api/portals/${id}/members`),
+  members: (id: string) => apiCall<MembersResponse>(`/api/portals/${id}/members`),
   setRole: (id: string, userId: string, role: PortalRole) =>
-    call<void>(`/api/portals/${id}/members/${userId}`, send('PATCH', { role })),
+    apiCall<void>(`/api/portals/${id}/members/${userId}`, send('PATCH', { role })),
   removeMember: (id: string, userId: string) =>
-    call<void>(`/api/portals/${id}/members/${userId}`, send('DELETE')),
+    apiCall<void>(`/api/portals/${id}/members/${userId}`, send('DELETE')),
   approve: (id: string, userId: string) =>
-    call<void>(`/api/portals/${id}/members/${userId}/approve`, send('POST')),
+    apiCall<void>(`/api/portals/${id}/members/${userId}/approve`, send('POST')),
 
   createChannel: (id: string, input: ChannelCreate) =>
-    call<PortalChannel>(`/api/portals/${id}/channels`, send('POST', input)),
+    apiCall<PortalChannel>(`/api/portals/${id}/channels`, send('POST', input)),
   updateChannel: (channelId: string, input: ChannelUpdate) =>
-    call<PortalChannel>(`/api/channels/${channelId}`, send('PATCH', input)),
-  removeChannel: (channelId: string) => call<void>(`/api/channels/${channelId}`, send('DELETE')),
+    apiCall<PortalChannel>(`/api/channels/${channelId}`, send('PATCH', input)),
+  removeChannel: (channelId: string) => apiCall<void>(`/api/channels/${channelId}`, send('DELETE')),
   orderChannels: (id: string, ids: string[]) =>
-    call<void>(`/api/portals/${id}/channels/order`, send('PUT', { ids })),
+    apiCall<void>(`/api/portals/${id}/channels/order`, send('PUT', { ids })),
 
-  invites: (id: string) => call<InvitesResponse>(`/api/portals/${id}/invites`),
+  invites: (id: string) => apiCall<InvitesResponse>(`/api/portals/${id}/invites`),
   createInvite: (id: string, input: InviteCreate) =>
-    call<PortalInvite>(`/api/portals/${id}/invites`, send('POST', input)),
+    apiCall<PortalInvite>(`/api/portals/${id}/invites`, send('POST', input)),
   revokeInvite: (id: string, code: string) =>
-    call<void>(`/api/portals/${id}/invites/${code}`, send('DELETE')),
-  previewInvite: (code: string) => call<InvitePreview>(`/api/invites/${code}`),
+    apiCall<void>(`/api/portals/${id}/invites/${code}`, send('DELETE')),
+  previewInvite: (code: string) => apiCall<InvitePreview>(`/api/invites/${code}`),
   acceptInvite: (code: string) =>
-    call<InviteAcceptResponse>(`/api/invites/${code}/accept`, send('POST')),
+    apiCall<InviteAcceptResponse>(`/api/invites/${code}/accept`, send('POST')),
 
-  voice: (id: string) => call<VoiceResponse>(`/api/portals/${id}/voice`),
+  voice: (id: string) => apiCall<VoiceResponse>(`/api/portals/${id}/voice`),
   voiceToken: (channelId: string, refresh = false) =>
-    call<VoiceTokenResponse>(
+    apiCall<VoiceTokenResponse>(
       `/api/channels/${channelId}/token${refresh ? '?refresh=1' : ''}`,
       send('POST'),
     ),
-  leftVoice: (channelId: string) => call<void>(`/api/channels/${channelId}/left`, send('POST')),
+  leftVoice: (channelId: string) => apiCall<void>(`/api/channels/${channelId}/left`, send('POST')),
 }
 
 /** Wraps account errors as chat errors, which the chat sync knows how to retry. */
 async function chatCall<T>(path: string, init: RequestInit = {}): Promise<T> {
   try {
-    return await call<T>(path, init)
+    return await apiCall<T>(path, init)
   } catch (error) {
     if (error instanceof AccountError) throw new ChatApiError(error.message, error.status)
     throw error

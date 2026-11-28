@@ -3,14 +3,20 @@ import type { Room } from 'livekit-client'
 import { create } from 'zustand'
 import type { ScreenShareController } from '@/room/screen-share'
 
-/** The voice channel the user is in (or joining). */
+/** The voice channel or Sussurro call the user is in (or joining). */
 export interface CallTarget {
-  portalId: string
+  kind: 'portal' | 'dm'
+  /** Null for a Sussurro call. */
+  portalId: string | null
   channelId: string
   /** LiveKit room of the channel. */
   roomId: string
+  /** The voice channel, or the other person in a Sussurro. */
   name: string
-  portalName: string
+  /** Where it happens: the Portal's name, or "Sussurro". */
+  place: string
+  /** The other person of a Sussurro call. */
+  peerId?: string
 }
 
 export type CallStatus =

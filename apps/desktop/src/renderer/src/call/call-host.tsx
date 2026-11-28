@@ -238,8 +238,8 @@ function CallSession({
 
   // The tray shows where the user is and offers to leave.
   useEffect(() => {
-    void window.share.app.setRoom(target.roomId, `${target.name} · ${target.portalName}`)
-  }, [target.roomId, target.name, target.portalName])
+    void window.share.app.setRoom(target.roomId, `${target.name} · ${target.place}`)
+  }, [target.roomId, target.name, target.place])
   useEffect(() => () => void window.share.app.setRoom(null), [])
 
   return (
@@ -260,7 +260,7 @@ function useResumeProvider(target: CallTarget, room: Room, controller: ScreenSha
         const ui = useRoomUi.getState()
         const state: ResumeState = {
           roomId: target.roomId,
-          portalId: target.portalId,
+          portalId: target.portalId ?? undefined,
           channelId: target.channelId,
           camera: room.localParticipant.isCameraEnabled,
           mic: room.localParticipant.isMicrophoneEnabled,

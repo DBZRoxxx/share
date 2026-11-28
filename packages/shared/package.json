@@ -12,7 +12,8 @@
     "./music": "./src/music.ts",
     "./portal": "./src/portal.ts",
     "./profile": "./src/profile.ts",
-    "./room": "./src/room.ts"
+    "./room": "./src/room.ts",
+    "./social": "./src/social.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"

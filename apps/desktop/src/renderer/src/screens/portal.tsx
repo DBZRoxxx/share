@@ -40,7 +40,7 @@ import { NameAvatar } from '@/room/media-tile'
 import { setMicEnabled } from '@/lib/media'
 import { useAuth } from '@/stores/auth'
 import { useCall } from '@/stores/call'
-import { useNav } from '@/stores/nav'
+import { goToCall, useNav } from '@/stores/nav'
 import { isUnread, usePortals } from '@/stores/portals'
 
 /** A Portal: its channels on the left, the open channel in the middle, members on the right. */
@@ -340,7 +340,7 @@ function CallBar() {
     <div className="border-border bg-surface-2/60 flex items-center gap-2 border-t p-2">
       <button
         type="button"
-        onClick={() => useNav.getState().openPortal(target.portalId, target.channelId)}
+        onClick={() => goToCall(target)}
         className="min-w-0 flex-1 rounded-lg px-1 text-left"
       >
         <span
@@ -360,7 +360,7 @@ function CallBar() {
               : 'Fora da voz'}
         </span>
         <span className="text-muted block truncate text-xs">
-          {target.name} · {target.portalName}
+          {target.name} · {target.place}
         </span>
       </button>
       {state === 'connected' && <MicToggle />}

@@ -1,5 +1,10 @@
 import { isChatAction, type ChatEnvelope } from '@share/shared/chat'
-import { portalRealtimeChannel, userRealtimeChannel, type PortalEvent } from '@share/shared/portal'
+import {
+  portalRealtimeChannel,
+  userRealtimeChannel,
+  type PortalEvent,
+  type UserEvent,
+} from '@share/shared/portal'
 import { useEffect } from 'react'
 import { toast } from 'sonner'
 import { RealtimeClient } from '@/lib/realtime'
@@ -7,8 +12,10 @@ import { playSound } from '@/lib/sounds'
 import { inBackground } from '@/room/notify'
 import { chatNotice } from '@/room/notify-rules'
 import { useAuth } from '@/stores/auth'
+import { onRing, onRingEnd, watchRings } from '@/social/ring'
 import { useCall } from '@/stores/call'
-import { useNav } from '@/stores/nav'
+import { useFriends } from '@/stores/friends'
+import { openWhisperUserId, useNav } from '@/stores/nav'
 import { findChannel, usePortals } from '@/stores/portals'
 import { usePrefs } from '@/stores/prefs'
 import { closeChannels, forEachLoadedChannel, loadedChannel } from './channel-chat'
@@ -27,13 +34,13 @@ export function usePortalsLive() {
 
   useEffect(() => {
     if (!userId) return
-    const portals = usePortals.getState()
-    void portals.load()
+    refreshAll()
+    const stopRings = watchRings()
 
     const client = new RealtimeClient(
       ({ channel, data }) => {
         if (channel === userRealtimeChannel(userId)) {
-          void usePortals.getState().load()
+          onUserEvent(data as UserEvent)
           return
         }
         const prefix = portalRealtimeChannel('')
@@ -41,7 +48,7 @@ export function usePortalsLive() {
           onPortalEvent(channel.slice(prefix.length), data as PortalEvent)
       },
       () => {
-        void usePortals.getState().load()
+        refreshAll()
         forEachLoadedChannel((c) => c.resync())
       },
     )
@@ -55,16 +62,64 @@ export function usePortalsLive() {
     const stopSubscribe = usePortals.subscribe((s, prev) => {
       if (s.portals !== prev.portals) subscribe()
     })
-    const poll = setInterval(() => void usePortals.getState().load(), POLL_MS)
+    const poll = setInterval(refreshAll, POLL_MS)
 
     return () => {
       clearInterval(poll)
       stopSubscribe()
       client.stop()
+      stopRings()
       closeChannels()
       usePortals.getState().reset()
+      useFriends.getState().reset()
     }
   }, [userId])
+}
+
+function refreshAll() {
+  void usePortals.getState().load()
+  void useFriends.getState().load()
+  void useFriends.getState().loadThreads()
+}
+
+function onUserEvent(event: UserEvent) {
+  const friends = useFriends.getState()
+  switch (event.type) {
+    case 'portals':
+      void usePortals.getState().load()
+      return
+    case 'friends': {
+      const before = new Set(friends.incoming.map((u) => u.id))
+      void friends.load().then(() => {
+        for (const u of useFriends.getState().incoming) {
+          if (before.has(u.id)) continue
+          playSound('message')
+          toast(`${u.nickname} quer ser seu companheiro`, {
+            id: `friend-${u.id}`,
+            action: { label: 'Ver', onClick: () => useNav.getState().openFriends() },
+          })
+        }
+      })
+      return
+    }
+    case 'dms':
+      void friends.loadThreads()
+      return
+    case 'dm-messages': {
+      const seq = Math.max(...event.envelopes.map((e) => e.seq))
+      if (!friends.threads.some((t) => t.channelId === event.channelId)) void friends.loadThreads()
+      friends.bumpThread(event.channelId, seq)
+      loadedChannel(event.channelId)?.receive(event.envelopes)
+      for (const envelope of event.envelopes) notifyWhisper(event.channelId, envelope)
+      return
+    }
+    case 'ring':
+      onRing(event.channelId, event.from)
+      return
+    case 'ring-end':
+      onRingEnd(event.channelId, event.reason)
+      return
+  }
 }
 
 function onPortalEvent(portalId: string, event: PortalEvent) {
@@ -80,6 +135,9 @@ function onPortalEvent(portalId: string, event: PortalEvent) {
     case 'channels':
     case 'portal':
       void store.refreshPortal(portalId)
+      return
+    case 'members-presence':
+      if (store.members[portalId]) void store.loadMembers(portalId)
       return
     case 'members':
       void store.refreshPortal(portalId)
@@ -151,6 +209,49 @@ function notifyChannelMessage(channelId: string, envelope: ChatEnvelope) {
   toast(notice.title, {
     id: `channel-${channelId}`,
     description: `${notice.body.length > 100 ? `${notice.body.slice(0, 100)}…` : notice.body} — ${where}`,
+    action: { label: 'Abrir', onClick: open },
+  })
+}
+
+/** Is the user reading this Sussurro right now? */
+export function viewingWhisper(channelId: string): boolean {
+  const peer = openWhisperUserId()
+  if (!peer || inBackground()) return false
+  return useFriends.getState().threads.some((t) => t.channelId === channelId && t.other.id === peer)
+}
+
+function notifyWhisper(channelId: string, envelope: ChatEnvelope) {
+  const me = useAuth.getState().profile?.id
+  if (!me || envelope.from === me || viewingWhisper(channelId)) return
+  const loaded = loadedChannel(channelId)
+  const notice = chatNotice(envelope, {
+    me,
+    prefs: usePrefs.getState().notifications,
+    messages: loaded?.store.getState().messages ?? [],
+  })
+  if (!notice || (isChatAction(envelope.event) && !loaded)) return
+  const open = () => {
+    void window.share.app.show()
+    useNav.getState().openFriends(envelope.from)
+  }
+  playSound(notice.kind)
+  if (inBackground()) {
+    if (!usePrefs.getState().notifications.desktop) return
+    try {
+      const n = new Notification(`${notice.title} sussurrou`, {
+        body: notice.body.slice(0, 200),
+        tag: `share-whisper-${notice.messageId}`,
+        silent: true,
+      })
+      n.onclick = open
+    } catch {
+      // The unread mark still shows.
+    }
+    return
+  }
+  toast(`${notice.title} sussurrou`, {
+    id: `whisper-${channelId}`,
+    description: notice.body.length > 120 ? `${notice.body.slice(0, 120)}…` : notice.body,
     action: { label: 'Abrir', onClick: open },
   })
 }

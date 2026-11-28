@@ -92,7 +92,8 @@ export type UserRow = typeof users.$inferSelect
 export const joinMode = pgEnum('portal_join_mode', ['invite', 'approval'])
 export const invitePolicy = pgEnum('portal_invite_policy', ['admins', 'members'])
 export const portalRole = pgEnum('portal_role', ['admin', 'member'])
-export const channelKind = pgEnum('channel_kind', ['text', 'voice'])
+/** `dm`: a Sussurro between two people (no Portal), see dm_threads. */
+export const channelKind = pgEnum('channel_kind', ['text', 'voice', 'dm'])
 
 export const portals = pgTable(
   'portals',
@@ -143,14 +144,16 @@ export const channels = pgTable(
   'channels',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    portalId: uuid('portal_id')
-      .notNull()
-      .references(() => portals.id, { onDelete: 'cascade' }),
+    /** Null for a Sussurro (kind dm). */
+    portalId: uuid('portal_id').references(() => portals.id, { onDelete: 'cascade' }),
     kind: channelKind('kind').notNull(),
     name: text('name').notNull(),
     topic: text('topic').notNull().default(''),
     position: integer('position').notNull().default(0),
-    /** LiveKit room of a voice channel (a room id, so the room chat and music work as is). */
+    /**
+     * LiveKit room of a voice channel or of a Sussurro's calls (a room id, so the
+     * room chat and music work as is).
+     */
     roomId: text('room_id'),
     /** Seq of the newest event of a text channel; bumped to number new events. */
     lastSeq: bigint('last_seq', { mode: 'number' }).notNull().default(0),
@@ -161,7 +164,11 @@ export const channels = pgTable(
     uniqueIndex('channels_room').on(t.roomId),
     check('channels_name_length', sql`char_length(${t.name}) between 1 and 40`),
     check('channels_topic_length', sql`char_length(${t.topic}) <= 120`),
-    check('channels_voice_room', sql`(${t.kind} = 'voice') = (${t.roomId} is not null)`),
+    check(
+      'channels_room_kind',
+      sql`(${t.kind}::text in ('voice', 'dm')) = (${t.roomId} is not null)`,
+    ),
+    check('channels_dm_portal', sql`(${t.portalId} is null) = (${t.kind}::text = 'dm')`),
   ],
 )
 
@@ -236,3 +243,75 @@ export const portalInvites = pgTable(
 export type PortalRow = typeof portals.$inferSelect
 export type ChannelRow = typeof channels.$inferSelect
 export type InviteRow = typeof portalInvites.$inferSelect
+
+/**
+ * Companheiros and Sussurros. Pairs are stored once with the two user ids in
+ * order (user_low < user_high), so a pair can't exist twice.
+ */
+
+export const friendshipStatus = pgEnum('friendship_status', ['pending', 'accepted'])
+
+export const friendships = pgTable(
+  'friendships',
+  {
+    userLow: uuid('user_low')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    userHigh: uuid('user_high')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** Who asked; the other one accepts. */
+    requestedBy: uuid('requested_by')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    status: friendshipStatus('status').notNull().default('pending'),
+    createdAt: createdAt(),
+    acceptedAt: timestamp('accepted_at', { withTimezone: true }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userLow, t.userHigh] }),
+    index('friendships_high').on(t.userHigh),
+    check('friendships_order', sql`${t.userLow} < ${t.userHigh}`),
+  ],
+)
+
+export const blocks = pgTable(
+  'blocks',
+  {
+    blockerId: uuid('blocker_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    blockedId: uuid('blocked_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.blockerId, t.blockedId] }),
+    index('blocks_blocked').on(t.blockedId),
+  ],
+)
+
+/** The two people of a Sussurro (a channel of kind dm). One per pair. */
+export const dmThreads = pgTable(
+  'dm_threads',
+  {
+    channelId: uuid('channel_id')
+      .primaryKey()
+      .references(() => channels.id, { onDelete: 'cascade' }),
+    userLow: uuid('user_low')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    userHigh: uuid('user_high')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('dm_threads_pair').on(t.userLow, t.userHigh),
+    index('dm_threads_high').on(t.userHigh),
+    check('dm_threads_order', sql`${t.userLow} < ${t.userHigh}`),
+  ],
+)
+
+export type FriendshipRow = typeof friendships.$inferSelect

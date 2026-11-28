@@ -7,6 +7,7 @@ import {
   type RoomErrorCode,
 } from './room-access'
 import type { PortalErrorCode } from './portal'
+import type { SocialErrorCode } from './social'
 import { NICKNAME_MAX, type AccountErrorCode } from './profile'
 import { roomNameSchema } from './room-name'
 
@@ -52,5 +53,5 @@ export interface TokenResponse {
 
 export interface ErrorResponse {
   error: string
-  code?: RoomErrorCode | AccountErrorCode | PortalErrorCode
+  code?: RoomErrorCode | AccountErrorCode | PortalErrorCode | SocialErrorCode
 }

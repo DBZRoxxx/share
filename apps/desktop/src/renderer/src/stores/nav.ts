@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import type { CallTarget } from './call'
 
 /**
  * Screens of the signed-in app. A voice call is not a screen: it lives in the
@@ -10,6 +11,8 @@ export type View =
   /** `channelId`: the text or voice channel open in the Portal (null: pick one). */
   | { name: 'portal'; portalId: string; channelId: string | null }
   | { name: 'invite'; code: string }
+  /** Companheiros, with the Sussurro with `userId` open. */
+  | { name: 'friends'; userId: string | null }
 
 const LAST_CHANNEL_KEY = 'share-last-channel'
 
@@ -31,6 +34,7 @@ interface NavState {
   goNewPortal: () => void
   openPortal: (portalId: string, channelId?: string | null) => void
   openInvite: (code: string) => void
+  openFriends: (userId?: string | null) => void
 }
 
 export const useNav = create<NavState>()((set, get) => ({
@@ -47,10 +51,24 @@ export const useNav = create<NavState>()((set, get) => ({
     })
   },
   openInvite: (code) => set({ view: { name: 'invite', code } }),
+  openFriends: (userId) => set({ view: { name: 'friends', userId: userId ?? null } }),
 }))
 
 /** The channel on screen, if a Portal is open. */
 export function openChannelId(): string | null {
   const { view } = useNav.getState()
   return view.name === 'portal' ? view.channelId : null
+}
+
+/** Shows the screen of a call: its voice channel, or the Sussurro it came from. */
+export function goToCall(target: CallTarget) {
+  const nav = useNav.getState()
+  if (target.kind === 'portal' && target.portalId) nav.openPortal(target.portalId, target.channelId)
+  else nav.openFriends(target.peerId ?? null)
+}
+
+/** The Sussurro on screen, if Companheiros is open. */
+export function openWhisperUserId(): string | null {
+  const { view } = useNav.getState()
+  return view.name === 'friends' ? view.userId : null
 }

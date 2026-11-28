@@ -38,6 +38,7 @@ import { cn, hueFor } from '@/lib/utils'
 import { saveAttachment, useAttachments } from './attachments'
 import { FileAttachment, ImageAttachment } from './chat-attachment'
 import { replyQuote, useChatBackend, useChatState } from './chat-context'
+import { openUserCard } from '@/components/user-card'
 import { EmojiPicker } from './emoji-picker'
 import { NameAvatar } from './media-tile'
 
@@ -166,15 +167,29 @@ export const MessageRow = memo(function MessageRow({
       )}
     >
       <div className="w-7 shrink-0 pt-0.5">
-        {!grouped && <NameAvatar seed={message.from} name={message.fromName} size="xs" />}
+        {!grouped && (
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-hidden="true"
+            onClick={() => !own && openUserCard(message.from)}
+            className={cn('block rounded-full', !own && 'cursor-pointer')}
+          >
+            <NameAvatar seed={message.from} name={message.fromName} size="xs" />
+          </button>
+        )}
       </div>
       <div className="min-w-0 flex-1 py-0.5">
         {!grouped && (
-          <p
-            className="truncate text-xs font-semibold"
-            style={{ color: authorColor(message.from) }}
-          >
-            {message.fromName}
+          <p className="truncate text-xs font-semibold">
+            <button
+              type="button"
+              onClick={() => !own && openUserCard(message.from)}
+              className={cn(!own && 'hover:underline')}
+              style={{ color: authorColor(message.from) }}
+            >
+              {message.fromName}
+            </button>
             {own && <span className="text-muted font-normal"> (você)</span>}
           </p>
         )}

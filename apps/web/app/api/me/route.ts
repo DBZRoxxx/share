@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { users } from '@/db/schema'
 import { isAllowedAvatarUrl } from '@/lib/auth/avatar'
 import { requireUser } from '@/lib/auth/require-user'
+import { announcePresence } from '@/lib/social/announce'
 import { getMe, isNicknameTaken } from '@/lib/auth/users'
 import { corsHeaders, jsonResponse, rateLimited } from '@/lib/http'
 import { createRateLimiter } from '@/lib/rate-limit'
@@ -71,6 +72,14 @@ export async function PATCH(request: Request) {
       .set({ ...values, updatedAt: new Date() })
       .where(eq(users.id, me.user.id))
       .returning()
+    // A new status, name or photo shows up in companheiros' lists and Portal members.
+    if (
+      (update.status !== undefined && update.status !== me.user.status) ||
+      update.nickname !== undefined ||
+      update.avatarUrl !== undefined
+    ) {
+      void announcePresence(me.db, me.user.id).catch(() => undefined)
+    }
     return json<MeResponse>(await getMe(me.db, row ?? me.user))
   } catch (error) {
     if (isNicknameTaken(error)) {

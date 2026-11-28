@@ -47,8 +47,9 @@ export function reorder(
 export function toChannel(row: ChannelRow): PortalChannel {
   return {
     id: row.id,
-    portalId: row.portalId,
-    kind: row.kind,
+    // Portal channels always have a Portal and are text or voice (dm: Sussurros).
+    portalId: row.portalId!,
+    kind: row.kind as ChannelKind,
     name: row.name,
     topic: row.topic,
     position: row.position,

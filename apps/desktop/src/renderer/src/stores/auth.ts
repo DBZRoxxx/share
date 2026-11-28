@@ -12,6 +12,7 @@ import { toast } from 'sonner'
 import { create } from 'zustand'
 import { accountApi, AccountError } from '@/lib/account-api'
 import { WEB_URL } from '@/lib/config'
+import { useAvatars } from './avatars'
 import { usePrefs } from './prefs'
 
 /**
@@ -89,6 +90,7 @@ function syncName(profile: Profile | null) {
 export const useAuth = create<AuthState>()((set, get) => {
   const apply = (me: MeResponse, token = get().token) => {
     syncName(me.profile)
+    useAvatars.getState().set(me.profile.id, me.profile.avatarUrl)
     localStorage.setItem(ACCOUNT_KEY, JSON.stringify(me))
     set({ token, profile: me.profile, providers: me.providers, status: statusFor(me), error: null })
   }

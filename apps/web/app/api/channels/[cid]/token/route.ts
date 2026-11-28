@@ -3,7 +3,7 @@ import type { VoiceTokenResponse } from '@share/shared/portal'
 import { AccessToken } from 'livekit-server-sdk'
 import { requireChannel } from '@/lib/portals/access'
 import { canView } from '@/lib/portals/permissions'
-import { publishPortal } from '@/lib/realtime'
+import { publishVoice } from '@/lib/portals/publish'
 import { routeKit } from '@/lib/route-kit'
 import { resolveTokenIdentity } from '@/lib/token-identity'
 
@@ -31,10 +31,10 @@ export async function POST(request: Request, { params }: Params) {
   }
   const limited = kit.limit(request)
   if (limited) return limited
-  const ctx = await requireChannel(request, (await params).cid, kit.CORS, canView)
+  const ctx = await requireChannel(request, (await params).cid, kit.CORS, canView, { dm: true })
   if (ctx instanceof Response) return ctx
   const roomId = ctx.channel.roomId
-  if (ctx.channel.kind !== 'voice' || !roomId) {
+  if (ctx.channel.kind === 'text' || !roomId) {
     return kit.json<ErrorResponse>({ error: 'Este canal não é de voz.' }, 400)
   }
 
@@ -66,7 +66,7 @@ export async function POST(request: Request, { params }: Params) {
   })
 
   if (new URL(request.url).searchParams.get('refresh') !== '1') {
-    void publishPortal(ctx.portal.id, { type: 'voice', channelId: ctx.channel.id })
+    void publishVoice(ctx)
   }
   return kit.json<VoiceTokenResponse>({ token: await at.toJwt(), url: LIVEKIT_URL, roomId })
 }

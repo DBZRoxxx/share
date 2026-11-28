@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type { ChatEnvelope } from './chat-protocol'
 import type { ProfileStatus } from './profile'
+import type { RingEndReason } from './social'
 import { PROTOCOL, ROOM_ID_ALPHABET } from './room'
 
 /**
@@ -351,15 +352,29 @@ export type PortalEvent =
   | { type: 'deleted' }
   | { type: 'members' }
   | { type: 'voice'; channelId: string }
+  /** Someone in the Portal came online, went offline or changed what they are doing. */
+  | { type: 'members-presence' }
 
 /** What the server publishes to one person. */
-export type UserEvent = { type: 'portals' }
+export type UserEvent =
+  | { type: 'portals' }
+  /** Companheiros or requests changed (or one of them changed presence). */
+  | { type: 'friends' }
+  /** A Sussurro was opened with the person. */
+  | { type: 'dms' }
+  | { type: 'dm-messages'; channelId: string; envelopes: (ChatEnvelope & { seq: number })[] }
+  | {
+      type: 'ring'
+      channelId: string
+      from: { id: string; nickname: string; avatarUrl: string | null }
+    }
+  | { type: 'ring-end'; channelId: string; reason: RingEndReason }
 
 export const portalEventSchema = z.custom<PortalEvent>(
   (v) => typeof v === 'object' && v !== null && typeof (v as { type?: unknown }).type === 'string',
 )
 export const userEventSchema = z.custom<UserEvent>(
-  (v) => typeof v === 'object' && v !== null && (v as { type?: unknown }).type === 'portals',
+  (v) => typeof v === 'object' && v !== null && typeof (v as { type?: unknown }).type === 'string',
 )
 
 /** Error codes of the Portal endpoints (see ErrorResponse). */

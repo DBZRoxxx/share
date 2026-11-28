@@ -2,9 +2,10 @@ import type { ErrorResponse } from '@share/shared'
 import { eq } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Db } from '@/db'
-import { channels, type ChannelRow, type PortalRow, type UserRow } from '@/db/schema'
+import { channels, dmThreads, type ChannelRow, type PortalRow, type UserRow } from '@/db/schema'
 import { requireUser } from '@/lib/auth/require-user'
 import { jsonResponse } from '@/lib/http'
+import { pairFacts } from '@/lib/social/store'
 import type { Membership } from './permissions'
 import { loadPortal } from './store'
 
@@ -47,16 +48,22 @@ export async function requirePortal(
   return { db: me.db, user: me.user, portal, membership }
 }
 
-export interface ChannelContext extends PortalContext {
-  channel: ChannelRow
-}
+export type ChannelContext =
+  | (PortalContext & { kind: 'portal'; channel: ChannelRow })
+  /** A Sussurro: `other` is the other person in it. */
+  | { kind: 'dm'; db: Db; user: UserRow; channel: ChannelRow; other: string }
 
-/** Like {@link requirePortal}, starting from a channel id. */
+/**
+ * The signed-in caller and a channel they may use. A Portal channel goes
+ * through `allow` like {@link requirePortal}; a Sussurro (only with
+ * `opts.dm`) is for its two people, and not across a block.
+ */
 export async function requireChannel(
   request: Request,
   channelId: string,
   cors: Record<string, string>,
   allow: (membership: Membership | null, portal: PortalRow) => boolean,
+  opts: { dm?: boolean } = {},
 ): Promise<ChannelContext | Response> {
   const me = await requireUser(request, cors)
   if (me instanceof Response) return me
@@ -64,11 +71,37 @@ export async function requireChannel(
   if (!uuid.safeParse(channelId).success) return missing()
   const [channel] = await me.db.select().from(channels).where(eq(channels.id, channelId)).limit(1)
   if (!channel) return missing()
+
+  if (channel.kind === 'dm' || !channel.portalId) {
+    if (!opts.dm) return missing()
+    const [thread] = await me.db
+      .select({ userLow: dmThreads.userLow, userHigh: dmThreads.userHigh })
+      .from(dmThreads)
+      .where(eq(dmThreads.channelId, channel.id))
+      .limit(1)
+    if (!thread || (thread.userLow !== me.user.id && thread.userHigh !== me.user.id)) {
+      return missing()
+    }
+    const other = thread.userLow === me.user.id ? thread.userHigh : thread.userLow
+    const facts = await pairFacts(me.db, me.user.id, other)
+    if (facts.iBlocked || facts.blockedMe) {
+      return fail(cors, 403, { error: 'Não dá para falar com essa pessoa.', code: 'blocked' })
+    }
+    return { kind: 'dm', db: me.db, user: me.user, channel, other }
+  }
+
   const found = await loadPortal(me.db, channel.portalId, me.user.id)
   if (!found || !allow(found.membership, found.portal)) {
     return found?.membership && !found.membership.pending ? forbidden(cors) : missing()
   }
-  return { db: me.db, user: me.user, portal: found.portal, membership: found.membership, channel }
+  return {
+    kind: 'portal',
+    db: me.db,
+    user: me.user,
+    portal: found.portal,
+    membership: found.membership,
+    channel,
+  }
 }
 
 /** Reads and validates a JSON body; the error response when it does not fit. */
