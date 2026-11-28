@@ -1,38 +1,36 @@
-import { formatRoomId, parseAuthLink, parseRoomInput } from '@share/shared'
+import { parseAuthLink, parseRoomInput } from '@share/shared'
+import { parseInviteInput } from '@share/shared/portal'
+import type { ResumeState } from '@shared/ipc'
 import { useEffect } from 'react'
 import { toast, Toaster } from 'sonner'
+import { CallHost } from '@/call/call-host'
 import { Logo } from '@/components/logo'
 import { TitleBar } from '@/components/title-bar'
 import { TooltipProvider } from '@/components/ui/primitives'
+import { usePortalsLive } from '@/portal/live'
+import { PortalSwitcher } from '@/portal/portal-switcher'
 import { CompleteProfileScreen } from '@/screens/complete-profile'
-import { HomeScreen } from '@/screens/home'
+import { InviteScreen } from '@/screens/invite'
 import { LoginScreen } from '@/screens/login'
-import { PreJoinScreen } from '@/screens/prejoin'
-import { RoomScreen } from '@/screens/room'
+import { NewPortalScreen } from '@/screens/new-portal'
+import { PortalScreen } from '@/screens/portal'
+import { PortalsScreen } from '@/screens/portals'
 import { SettingsDialog } from '@/room/settings-dialog'
 import { useAuth } from '@/stores/auth'
+import { useCall } from '@/stores/call'
 import { useNav } from '@/stores/nav'
+import { usePortals } from '@/stores/portals'
 import { initUpdates, runScheduledUpdate } from '@/stores/update'
 
-/** A room link that arrived before the user signed in; opened once they are in. */
-let queuedRoom: string | null = null
+/** An invite link that arrived before the user signed in; opened once they are in. */
+let queuedInvite: string | null = null
 
-function openRoomLink(roomId: string) {
+function openInviteLink(code: string) {
   if (useAuth.getState().status !== 'ready') {
-    queuedRoom = roomId
+    queuedInvite = code
     return
   }
-  const { view, goPrejoin } = useNav.getState()
-  if (view.name === 'room') {
-    if (view.roomId === roomId) return
-    toast(`Convite para a sala ${formatRoomId(roomId)}`, {
-      description: 'Sair da sala atual e entrar nela?',
-      duration: 15_000,
-      action: { label: 'Entrar', onClick: () => goPrejoin(roomId) },
-    })
-    return
-  }
-  goPrejoin(roomId)
+  useNav.getState().openInvite(code)
 }
 
 function useDeepLinks() {
@@ -43,29 +41,37 @@ function useDeepLinks() {
         void useAuth.getState().handleAuthLink(auth)
         return
       }
-      const roomId = parseRoomInput(url)
-      if (!roomId) {
-        toast.error('Link inválido.')
+      const code = parseInviteInput(url)
+      if (code) {
+        openInviteLink(code)
         return
       }
-      openRoomLink(roomId)
+      if (parseRoomInput(url)) {
+        toast('As salas antigas não existem mais.', {
+          description:
+            'Agora tudo acontece nos Portais. Peça um convite de Portal para quem te chamou.',
+          duration: 10_000,
+        })
+        return
+      }
+      toast.error('Link inválido.')
     }
 
-    // Opens a room link that was waiting for the sign-in.
+    // Opens an invite that was waiting for the sign-in.
     const stopAuth = useAuth.subscribe((state, prev) => {
-      if (state.status === 'ready' && prev.status !== 'ready' && queuedRoom) {
-        const roomId = queuedRoom
-        queuedRoom = null
-        openRoomLink(roomId)
+      if (state.status === 'ready' && prev.status !== 'ready' && queuedInvite) {
+        const code = queuedInvite
+        queuedInvite = null
+        openInviteLink(code)
       }
     })
 
     void (async () => {
       await useAuth.getState().init()
-      // Coming back from an update: straight back into the room.
+      // Coming back from an update: straight back into the voice channel.
       const resume = await window.share.app.consumeResume()
-      if (resume && useAuth.getState().status === 'ready') {
-        useNav.getState().enterRoom(resume.roomId, { resume })
+      if (resume?.channelId && resume.portalId && useAuth.getState().status === 'ready') {
+        resumeCall(resume)
       }
       const url = await window.share.deepLink.consumePending()
       if (url) open(url)
@@ -78,22 +84,55 @@ function useDeepLinks() {
   }, [])
 }
 
+/** Rejoins the voice channel the user was in before an update, once the Portais are loaded. */
+function resumeCall(resume: ResumeState) {
+  const tryJoin = () => {
+    const portal = usePortals.getState().portals.find((p) => p.id === resume.portalId)
+    const channel = portal?.channels.find((c) => c.id === resume.channelId)
+    if (!portal || !channel?.roomId) return false
+    useCall.getState().join(
+      {
+        portalId: portal.id,
+        channelId: channel.id,
+        roomId: channel.roomId,
+        name: channel.name,
+        portalName: portal.name,
+      },
+      { resume },
+    )
+    useNav.getState().openPortal(portal.id, channel.id)
+    return true
+  }
+  if (usePortals.getState().status === 'ready' && tryJoin()) return
+  const stop = usePortals.subscribe((s) => {
+    if (s.status !== 'ready') return
+    stop()
+    if (!tryJoin()) toast('O canal de voz em que você estava não existe mais.')
+  })
+}
+
 /** Updates, tray integration and the "interface started" signal for the main process. */
 function useShell() {
   useEffect(() => {
     void window.share.app.rendererReady()
     const stopUpdates = initUpdates()
-    const stopTray = window.share.app.onLeaveRoomRequest(() => {
-      if (useNav.getState().view.name === 'room') useNav.getState().goHome()
+    const stopTray = window.share.app.onLeaveRoomRequest(() => useCall.getState().leave())
+    // Leaving the voice channel runs an update the user postponed until then.
+    const stopCall = useCall.subscribe((state, prev) => {
+      if (prev.target && !state.target) runScheduledUpdate()
     })
-    // Leaving a room runs an update the user postponed until then.
-    const stopNav = useNav.subscribe((state, prev) => {
-      if (prev.view.name === 'room' && state.view.name !== 'room') runScheduledUpdate()
+    // Signing out ends the call and goes back to the start.
+    const stopAuth = useAuth.subscribe((state, prev) => {
+      if (prev.status === 'ready' && state.status !== 'ready') {
+        useCall.getState().leave()
+        useNav.getState().goPortals()
+      }
     })
     return () => {
       stopUpdates()
       stopTray()
-      stopNav()
+      stopCall()
+      stopAuth()
     }
   }, [])
 }
@@ -103,34 +142,28 @@ export function App() {
   const auth = useAuth((s) => s.status)
   useDeepLinks()
   useShell()
+  usePortalsLive()
 
   return (
     <TooltipProvider delayDuration={400}>
-      {auth === 'loading' ? (
-        <SplashScreen />
-      ) : auth === 'signedOut' ? (
-        <LoginScreen />
-      ) : auth === 'needsProfile' ? (
-        <CompleteProfileScreen />
-      ) : view.name === 'room' ? (
-        <RoomScreen
-          key={view.roomId}
-          roomId={view.roomId}
-          resume={view.resume}
-          create={view.create}
-          roomKey={view.roomKey}
-        />
-      ) : view.name === 'prejoin' ? (
-        <PreJoinScreen
-          key={view.roomId}
-          roomId={view.roomId}
-          create={view.create}
-          roomKey={view.roomKey}
-          error={view.error}
-        />
-      ) : (
-        <HomeScreen />
-      )}
+      <CallHost>
+        {auth === 'loading' ? (
+          <SplashScreen />
+        ) : auth === 'signedOut' ? (
+          <LoginScreen />
+        ) : auth === 'needsProfile' ? (
+          <CompleteProfileScreen />
+        ) : view.name === 'portal' ? (
+          <PortalScreen portalId={view.portalId} channelId={view.channelId} />
+        ) : view.name === 'newPortal' ? (
+          <NewPortalScreen />
+        ) : view.name === 'invite' ? (
+          <InviteScreen key={view.code} code={view.code} />
+        ) : (
+          <PortalsScreen />
+        )}
+        <PortalSwitcher />
+      </CallHost>
       <SettingsDialog />
       <Toaster
         theme="dark"

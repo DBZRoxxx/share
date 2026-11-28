@@ -1,6 +1,6 @@
 import { ATTACHMENT_MAX, isImageMime } from '@share/shared/chat'
 import { toast } from 'sonner'
-import { useChat, type StagedFile } from './chat-store'
+import type { ChatStore, StagedFile } from './chat-store'
 
 const stamp = new Intl.DateTimeFormat('pt-BR', {
   year: 'numeric',
@@ -20,7 +20,7 @@ function nameFor(file: File): File {
 }
 
 /** Puts files in the composer tray (paste, drop or the clip button). */
-export function stageFiles(files: File[]) {
+export function stageFiles(store: ChatStore, files: File[]) {
   const ok: StagedFile[] = []
   for (const raw of files) {
     if (raw.size > ATTACHMENT_MAX) {
@@ -34,5 +34,5 @@ export function stageFiles(files: File[]) {
       preview: isImageMime(file.type) ? URL.createObjectURL(file) : undefined,
     })
   }
-  if (ok.length) useChat.getState().stage(ok)
+  if (ok.length) store.getState().stage(ok)
 }

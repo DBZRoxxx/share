@@ -19,7 +19,7 @@ export function ParticipantsPanel({ onInvite }: { onInvite: () => void }) {
 
   return (
     <>
-      <ul className="flex-1 overflow-y-auto px-2 pt-1" aria-label="Pessoas na sala">
+      <ul className="flex-1 overflow-y-auto px-2 pt-1" aria-label="Pessoas na voz">
         {sorted.map((p) => (
           <ParticipantRow key={p.identity} participant={p} />
         ))}

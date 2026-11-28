@@ -1,17 +1,11 @@
-import type {
-  AccountErrorCode,
-  ErrorResponse,
-  RoomErrorCode,
-  TokenRequest,
-  TokenResponse,
-} from '@share/shared'
+import type { ErrorResponse, TokenRequest, TokenResponse } from '@share/shared'
 import { WEB_URL } from './config'
 
 export class TokenError extends Error {
   constructor(
     message: string,
     /** Set when the room needs a (new) password. */
-    readonly code?: RoomErrorCode | AccountErrorCode,
+    readonly code?: ErrorResponse['code'],
   ) {
     super(message)
   }

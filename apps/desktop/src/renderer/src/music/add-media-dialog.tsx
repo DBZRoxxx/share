@@ -61,8 +61,8 @@ export function AddMediaDialog({
           title="Como tocar?"
           description={
             playingNow
-              ? 'Toca para todos na sala, depois do que está tocando agora.'
-              : 'Toca para todos na sala.'
+              ? 'Toca para todos na voz, depois do que está tocando agora.'
+              : 'Toca para todos na voz.'
           }
           className="w-[min(520px,calc(100vw-2rem))]"
         >

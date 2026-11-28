@@ -1,31 +1,56 @@
-import type { ResumeState } from '@shared/ipc'
 import { create } from 'zustand'
 
+/**
+ * Screens of the signed-in app. A voice call is not a screen: it lives in the
+ * call store and keeps going while the user moves between Portais and channels.
+ */
 export type View =
-  | { name: 'home' }
-  | ({ name: 'prejoin'; roomId: string } & JoinOptions)
-  /** `resume`: coming back after an update, restore cam/mic/screen/chat. */
-  | ({ name: 'room'; roomId: string; resume?: ResumeState } & JoinOptions)
+  | { name: 'portals' }
+  | { name: 'newPortal' }
+  /** `channelId`: the text or voice channel open in the Portal (null: pick one). */
+  | { name: 'portal'; portalId: string; channelId: string | null }
+  | { name: 'invite'; code: string }
 
-export interface JoinOptions {
-  /** The user is creating this room (with these name and password). */
-  create?: { name?: string; password?: string }
-  /** Access to a private room for this session (not remembered). */
-  roomKey?: string
-  /** Shown on the prejoin screen (e.g. the password changed). */
-  error?: string
+const LAST_CHANNEL_KEY = 'share-last-channel'
+
+function readLastChannels(): Record<string, string> {
+  try {
+    return (
+      (JSON.parse(localStorage.getItem(LAST_CHANNEL_KEY) ?? '{}') as Record<string, string>) ?? {}
+    )
+  } catch {
+    return {}
+  }
 }
 
 interface NavState {
   view: View
-  goHome: () => void
-  goPrejoin: (roomId: string, opts?: JoinOptions) => void
-  enterRoom: (roomId: string, opts?: JoinOptions & { resume?: ResumeState }) => void
+  /** The channel last open in each Portal, to go back to it. */
+  lastChannel: Record<string, string>
+  goPortals: () => void
+  goNewPortal: () => void
+  openPortal: (portalId: string, channelId?: string | null) => void
+  openInvite: (code: string) => void
 }
 
-export const useNav = create<NavState>()((set) => ({
-  view: { name: 'home' },
-  goHome: () => set({ view: { name: 'home' } }),
-  goPrejoin: (roomId, opts) => set({ view: { name: 'prejoin', roomId, ...opts } }),
-  enterRoom: (roomId, opts) => set({ view: { name: 'room', roomId, ...opts } }),
+export const useNav = create<NavState>()((set, get) => ({
+  view: { name: 'portals' },
+  lastChannel: readLastChannels(),
+  goPortals: () => set({ view: { name: 'portals' } }),
+  goNewPortal: () => set({ view: { name: 'newPortal' } }),
+  openPortal: (portalId, channelId) => {
+    const chosen = channelId ?? get().lastChannel[portalId] ?? null
+    set((s) => {
+      const lastChannel = chosen ? { ...s.lastChannel, [portalId]: chosen } : s.lastChannel
+      if (chosen) localStorage.setItem(LAST_CHANNEL_KEY, JSON.stringify(lastChannel))
+      return { view: { name: 'portal', portalId, channelId: chosen }, lastChannel }
+    })
+  },
+  openInvite: (code) => set({ view: { name: 'invite', code } }),
 }))
+
+/** The channel on screen, if a Portal is open. */
+export function openChannelId(): string | null {
+  const { view } = useNav.getState()
+  return view.name === 'portal' ? view.channelId : null
+}

@@ -14,6 +14,7 @@ import {
   setRoomPassword,
   touchRoomAccess,
 } from '@/lib/room-access'
+import { isPortalRoom } from '@/lib/portals/voice-rooms'
 import { claimRoomName } from '@/lib/room-store'
 import {
   legacyIdentityAllowed,
@@ -101,6 +102,13 @@ export async function POST(request: Request) {
   }
   if (redis) {
     try {
+      // Voice channels of Portais are only for members (/api/channels/<id>/token).
+      if (await isPortalRoom(redis, roomId)) {
+        return json<ErrorResponse>(
+          { error: 'Esta sala é de um Portal. Entre pelo Portal.', code: 'forbidden' },
+          403,
+        )
+      }
       const current = await getRoomAccess(redis, roomId)
       let owner = current.owner
       let isOwner = !!owner && owner === identity && checkOwnerKey(roomId, identity, ownerKey)

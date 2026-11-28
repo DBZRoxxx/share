@@ -1,6 +1,6 @@
 import { isImageMime, sanitizeFileName, type Attachment } from '@share/shared/chat'
 import { create } from 'zustand'
-import { ChatApiError, chatApi } from '@/lib/chat-api'
+import { ChatApiError } from '@/lib/chat-api'
 import { fileDelete, fileGet, filePut } from './chat-cache'
 
 /** Images up to this size download by themselves when they appear. */
@@ -14,6 +14,38 @@ export type FileState =
   | { status: 'downloading'; progress: number | null }
   | { status: 'ready'; url: string }
   | { status: 'unavailable'; error: string }
+
+/**
+ * How one conversation stores its files: the room chat of a voice channel
+ * (rooms/<room>/…) or a text channel (channels/<channel>/…). Registered by
+ * whoever runs that conversation, keyed by its id.
+ */
+export interface FileTransport {
+  upload(
+    fileId: string,
+    file: File,
+    onProgress: (percent: number) => void,
+    signal: AbortSignal,
+  ): Promise<unknown>
+  /** Short-lived download URL. Throws ChatApiError (404 until the upload is stored). */
+  fileUrl(fileId: string): Promise<string>
+}
+
+const transports = new Map<string, FileTransport>()
+
+/** Makes a conversation's files reachable; returns the function that undoes it. */
+export function registerFiles(conversationId: string, transport: FileTransport): () => void {
+  transports.set(conversationId, transport)
+  return () => {
+    if (transports.get(conversationId) === transport) transports.delete(conversationId)
+  }
+}
+
+function transportFor(conversationId: string): FileTransport {
+  const t = transports.get(conversationId)
+  if (!t) throw new ChatApiError('Fora da conversa', 0)
+  return t
+}
 
 interface AttachmentsState {
   files: Record<string, FileState>
@@ -30,7 +62,19 @@ const urls = new Map<string, string>()
 /** Own files still needed for a retry. */
 const pendingUploads = new Map<string, { roomId: string; file: File; onDone: () => void }>()
 const inflight = new Map<string, Promise<Blob | null>>()
-const controllers = new Set<AbortController>()
+/** Transfers in flight, per conversation (so leaving one does not stop the others). */
+const controllers = new Map<string, Set<AbortController>>()
+
+function track(conversationId: string): AbortController {
+  const controller = new AbortController()
+  let set = controllers.get(conversationId)
+  if (!set) controllers.set(conversationId, (set = new Set()))
+  set.add(controller)
+  return controller
+}
+
+const untrack = (conversationId: string, controller: AbortController) =>
+  controllers.get(conversationId)?.delete(controller)
 
 function urlFor(fileId: string, blob: Blob): string {
   let url = urls.get(fileId)
@@ -54,15 +98,15 @@ export function uploadAttachment(roomId: string, fileId: string, file: File, onD
   setFile(fileId, { status: 'uploading', progress: 0 })
   if (isImageMime(file.type) && file.size <= CACHE_MAX) void filePut(fileId, file)
 
-  const controller = new AbortController()
-  controllers.add(controller)
-  chatApi
-    .upload(
-      roomId,
-      fileId,
-      file,
-      (progress) => setFile(fileId, { status: 'uploading', progress }),
-      controller.signal,
+  const controller = track(roomId)
+  Promise.resolve()
+    .then(() =>
+      transportFor(roomId).upload(
+        fileId,
+        file,
+        (progress) => setFile(fileId, { status: 'uploading', progress }),
+        controller.signal,
+      ),
     )
     .then(() => {
       pendingUploads.delete(fileId)
@@ -74,7 +118,7 @@ export function uploadAttachment(roomId: string, fileId: string, file: File, onD
       console.error('[attachments] upload failed', error)
       setFile(fileId, { status: 'failed', error: 'Falha no envio' })
     })
-    .finally(() => controllers.delete(controller))
+    .finally(() => untrack(roomId, controller))
 }
 
 export function canRetryUpload(fileId: string) {
@@ -112,7 +156,7 @@ export function downloadAttachment(roomId: string, file: Attachment): Promise<Bl
 async function signedUrl(roomId: string, fileId: string, signal: AbortSignal): Promise<string> {
   for (let attempt = 0; ; attempt++) {
     try {
-      return (await chatApi.fileUrl(roomId, fileId)).url
+      return await transportFor(roomId).fileUrl(fileId)
     } catch (error) {
       const notYet = error instanceof ChatApiError && (error.status === 404 || error.transient)
       if (!notYet || attempt >= 5 || signal.aborted) throw error
@@ -128,8 +172,7 @@ async function fetchAttachment(roomId: string, file: Attachment): Promise<Blob |
     return cached
   }
   setFile(file.id, { status: 'downloading', progress: null })
-  const controller = new AbortController()
-  controllers.add(controller)
+  const controller = track(roomId)
   try {
     const url = await signedUrl(roomId, file.id, controller.signal)
     const res = await fetch(url, { signal: controller.signal })
@@ -167,7 +210,7 @@ async function fetchAttachment(roomId: string, file: Attachment): Promise<Blob |
     })
     return null
   } finally {
-    controllers.delete(controller)
+    untrack(roomId, controller)
   }
 }
 
@@ -199,10 +242,17 @@ export function forgetAttachment(fileId: string) {
   })
 }
 
-/** Leaving the room: stop transfers and release memory. */
-export function resetAttachments() {
-  for (const c of controllers) c.abort()
-  controllers.clear()
+/**
+ * Leaving a conversation: stop its transfers. When no conversation is open any
+ * more, also release every file kept in memory.
+ */
+export function resetAttachments(conversationId: string) {
+  for (const c of controllers.get(conversationId) ?? []) c.abort()
+  controllers.delete(conversationId)
+  for (const [fileId, pending] of pendingUploads) {
+    if (pending.roomId === conversationId) pendingUploads.delete(fileId)
+  }
+  if (transports.size > 0) return
   for (const url of urls.values()) URL.revokeObjectURL(url)
   urls.clear()
   blobs.clear()

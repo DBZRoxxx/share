@@ -26,7 +26,7 @@ import {
   useAttachments,
   type FileState,
 } from './attachments'
-import { chatActions } from './use-chat'
+import { useChatBackend } from './chat-context'
 
 const MAX_W = 260
 const MAX_H = 260
@@ -37,25 +37,22 @@ export function useFileState(file: Attachment): FileState | undefined {
 
 /** Starts the automatic download of small images once they are uploaded. */
 function useAutoDownload(file: Attachment, uploaded: boolean, state: FileState | undefined) {
+  const roomId = useChatBackend().id
   useEffect(() => {
-    const roomId = chatActions.roomId()
-    if (!roomId || state || !uploaded) return
+    if (state || !uploaded) return
     if (isImageMime(file.mime) && file.size <= AUTO_DOWNLOAD_MAX) {
       void downloadAttachment(roomId, file)
     }
-  }, [file, uploaded, state])
+  }, [file, uploaded, state, roomId])
 }
 
-async function save(file: Attachment) {
-  const roomId = chatActions.roomId()
-  if (!roomId) return
+async function save(roomId: string, file: Attachment) {
   const ok = await saveAttachment(roomId, file)
   if (!ok) toast.error('Não foi possível baixar o arquivo.')
 }
 
-function download(file: Attachment) {
-  const roomId = chatActions.roomId()
-  if (roomId) void downloadAttachment(roomId, file)
+function download(roomId: string, file: Attachment) {
+  void downloadAttachment(roomId, file)
 }
 
 /** Status line shared by images and files. */
@@ -99,6 +96,7 @@ export function ImageAttachment({
   own: boolean
   onOpen: (file: Attachment, url: string) => void
 }) {
+  const roomId = useChatBackend().id
   const state = useFileState(file)
   useAutoDownload(file, uploaded, state)
   const w0 = file.width ?? 240
@@ -136,7 +134,7 @@ export function ImageAttachment({
           {needsClick || state?.status === 'unavailable' ? (
             <button
               type="button"
-              onClick={() => download(file)}
+              onClick={() => download(roomId, file)}
               className="flex items-center gap-1.5 rounded-full bg-black/60 px-3 py-1.5 font-medium hover:bg-black/75"
             >
               {state?.status === 'unavailable' ? (
@@ -201,6 +199,7 @@ export function FileAttachment({
   uploaded: boolean
   own: boolean
 }) {
+  const roomId = useChatBackend().id
   const state = useFileState(file)
   const progress = progressOf(state)
   const busy = state?.status === 'uploading' || state?.status === 'downloading'
@@ -236,7 +235,7 @@ export function FileAttachment({
             aria-label={ready ? 'Salvar' : 'Baixar'}
             title={ready ? 'Salvar' : 'Baixar'}
             disabled={!uploaded || busy}
-            onClick={() => void save(file)}
+            onClick={() => void save(roomId, file)}
           >
             {busy ? <Loader2 className="animate-spin" /> : <Download />}
           </Button>
@@ -264,6 +263,7 @@ export function ImageViewer({
   image: { file: Attachment; url: string } | null
   onClose: () => void
 }) {
+  const roomId = useChatBackend().id
   const [saving, setSaving] = useState(false)
   return (
     <Dialog open={!!image} onOpenChange={(open) => !open && onClose()}>
@@ -286,7 +286,7 @@ export function ImageViewer({
               disabled={saving}
               onClick={() => {
                 setSaving(true)
-                void save(image.file).finally(() => setSaving(false))
+                void save(roomId, image.file).finally(() => setSaving(false))
               }}
             >
               <Download /> Salvar

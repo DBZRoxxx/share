@@ -196,7 +196,6 @@ export const useAuth = create<AuthState>()((set, get) => {
         if (previous && previous !== session.token)
           void accountApi.logout(previous).catch(() => undefined)
         if (signedIn) toast.success('Conta conectada.')
-        else void claimLegacyRooms(session.token)
       } catch (error) {
         // Already signed in by another link, or a newer sign-in started: nothing to report.
         if (pendingVerifier !== verifier) return
@@ -223,25 +222,6 @@ export const useAuth = create<AuthState>()((set, get) => {
     expire: (message) => dropSession(message ?? 'Sua sessão expirou. Entre de novo.'),
   }
 })
-
-/**
- * Rooms created before accounts belong to this install's old random identity:
- * move them to the account so the owner keeps managing passwords. Runs once.
- */
-async function claimLegacyRooms(token: string) {
-  const prefs = usePrefs.getState()
-  const rooms = prefs.recentRooms
-    .filter((r) => r.createdByMe && r.ownerKey)
-    .map((r) => ({ roomId: r.id, ownerKey: r.ownerKey! }))
-  if (!rooms.length) return
-  try {
-    const { rooms: claimed } = await accountApi.claimRooms(token, prefs.identity, rooms)
-    for (const { roomId, ownerKey } of claimed)
-      usePrefs.getState().updateRecentRoom(roomId, { ownerKey })
-  } catch (error) {
-    console.warn('could not move rooms to the account', error)
-  }
-}
 
 // Dev only: swapping this store in place on a hot update would leave the app on
 // the splash screen (init already ran), so reload the window instead.

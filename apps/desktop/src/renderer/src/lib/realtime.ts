@@ -1,0 +1,163 @@
+import { useAuth } from '@/stores/auth'
+import { WEB_URL } from './config'
+
+/**
+ * Live updates from the web app's /api/realtime (Upstash Realtime: server-sent
+ * events over Redis Streams). The browser EventSource can't send the session
+ * header, so this reads the stream with fetch.
+ *
+ * Each event carries a stream id; reconnecting with `last_ack_<channel>=<id>`
+ * replays whatever was missed. The server closes the stream every few minutes
+ * (asking to reconnect) and pings idle channels; a silent connection is
+ * dropped and opened again.
+ */
+
+export interface RealtimeMessage {
+  channel: string
+  event: string
+  data: unknown
+}
+
+type Listener = (message: RealtimeMessage) => void
+
+const SILENCE_TIMEOUT_MS = 75_000
+const MAX_BACKOFF_MS = 30_000
+
+export class RealtimeClient {
+  private channels: string[] = []
+  /** Last stream id (or ms timestamp) seen per channel, for replay. */
+  private readonly lastAck = new Map<string, string>()
+  private controller: AbortController | null = null
+  private running = false
+  private backoff = 1000
+  private generation = 0
+
+  constructor(
+    private readonly onMessage: Listener,
+    /** Called after a reconnect: whatever polls as a fallback should catch up. */
+    private readonly onReconnect: () => void,
+  ) {}
+
+  /** Subscribes to exactly these channels (reconnects only when they change). */
+  setChannels(channels: string[]) {
+    const next = [...new Set(channels)].sort()
+    if (next.join('\n') === this.channels.join('\n')) return
+    const now = String(Date.now())
+    // New channels start from now; known ones keep their position.
+    for (const c of next) if (!this.lastAck.has(c)) this.lastAck.set(c, now)
+    for (const c of [...this.lastAck.keys()]) if (!next.includes(c)) this.lastAck.delete(c)
+    this.channels = next
+    if (this.running) this.restart()
+  }
+
+  start() {
+    if (this.running) return
+    this.running = true
+    this.restart()
+  }
+
+  stop() {
+    this.running = false
+    this.generation++
+    this.controller?.abort()
+    this.controller = null
+  }
+
+  private restart() {
+    this.generation++
+    this.controller?.abort()
+    this.controller = null
+    if (this.channels.length) void this.run(this.generation)
+  }
+
+  private async run(generation: number) {
+    let first = true
+    while (this.running && generation === this.generation) {
+      const token = useAuth.getState().token
+      if (!WEB_URL || !token) return
+      const controller = new AbortController()
+      this.controller = controller
+      let silence: ReturnType<typeof setTimeout> | undefined
+      const alive = () => {
+        clearTimeout(silence)
+        silence = setTimeout(() => controller.abort(), SILENCE_TIMEOUT_MS)
+      }
+      try {
+        const params = new URLSearchParams()
+        for (const c of this.channels) params.append('channel', c)
+        for (const c of this.channels) params.set(`last_ack_${c}`, this.lastAck.get(c)!)
+        alive()
+        const res = await fetch(`${WEB_URL}/api/realtime?${params}`, {
+          headers: { Authorization: `Bearer ${token}` },
+          signal: controller.signal,
+        })
+        if (res.status === 401) {
+          useAuth.getState().expire()
+          return
+        }
+        if (!res.ok || !res.body) throw new Error(`realtime ${res.status}`)
+        if (!first) this.onReconnect()
+        first = false
+        this.backoff = 1000
+        await this.read(res.body, controller, alive)
+      } catch (error) {
+        if (!controller.signal.aborted) console.warn('[realtime] connection failed', error)
+        if (!this.running || generation !== this.generation) return
+        await new Promise((resolve) => setTimeout(resolve, this.backoff))
+        this.backoff = Math.min(this.backoff * 2, MAX_BACKOFF_MS)
+      } finally {
+        clearTimeout(silence)
+      }
+      first = false
+    }
+  }
+
+  private async read(
+    body: ReadableStream<Uint8Array>,
+    controller: AbortController,
+    alive: () => void,
+  ) {
+    const reader = body.getReader()
+    const decoder = new TextDecoder()
+    let buffer = ''
+    for (;;) {
+      const { value, done } = await reader.read()
+      if (done) return
+      alive()
+      buffer += decoder.decode(value, { stream: true })
+      let end: number
+      while ((end = buffer.indexOf('\n\n')) >= 0) {
+        const frame = buffer.slice(0, end)
+        buffer = buffer.slice(end + 2)
+        const data = frame
+          .split('\n')
+          .filter((line) => line.startsWith('data:'))
+          .map((line) => line.slice(5).trimStart())
+          .join('\n')
+        if (!data) continue
+        let message: Record<string, unknown>
+        try {
+          message = JSON.parse(data) as Record<string, unknown>
+        } catch {
+          continue
+        }
+        if (message.type === 'reconnect') {
+          controller.abort()
+          return
+        }
+        if (typeof message.id === 'string' && typeof message.channel === 'string') {
+          this.lastAck.set(message.channel, message.id)
+          try {
+            this.onMessage({
+              channel: message.channel,
+              event: String(message.event),
+              data: message.data,
+            })
+          } catch (error) {
+            console.error('[realtime] handler failed', error)
+          }
+        }
+      }
+    }
+  }
+}

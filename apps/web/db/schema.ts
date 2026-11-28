@@ -1,8 +1,10 @@
 import { sql } from 'drizzle-orm'
 import {
+  bigint,
   boolean,
   check,
   index,
+  integer,
   pgEnum,
   pgTable,
   primaryKey,
@@ -81,3 +83,156 @@ export const sessions = pgTable(
 )
 
 export type UserRow = typeof users.$inferSelect
+
+/**
+ * Portais: a group's place with text and voice channels. Limits mirror
+ * packages/shared/src/portal.ts.
+ */
+
+export const joinMode = pgEnum('portal_join_mode', ['invite', 'approval'])
+export const invitePolicy = pgEnum('portal_invite_policy', ['admins', 'members'])
+export const portalRole = pgEnum('portal_role', ['admin', 'member'])
+export const channelKind = pgEnum('channel_kind', ['text', 'voice'])
+
+export const portals = pgTable(
+  'portals',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    name: text('name').notNull(),
+    description: text('description').notNull().default(''),
+    iconUrl: text('icon_url'),
+    iconHue: integer('icon_hue').notNull().default(30),
+    joinMode: joinMode('join_mode').notNull().default('invite'),
+    invitePolicy: invitePolicy('invite_policy').notNull().default('admins'),
+    /** Always an admin; cannot be removed or demoted. */
+    ownerId: uuid('owner_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: createdAt(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check('portals_name_length', sql`char_length(${t.name}) between 1 and 50`),
+    check('portals_description_length', sql`char_length(${t.description}) <= 190`),
+    check('portals_icon_hue', sql`${t.iconHue} between 0 and 359`),
+    check('portals_icon_https', sql`${t.iconUrl} is null or ${t.iconUrl} like 'https://%'`),
+  ],
+)
+
+export const portalMembers = pgTable(
+  'portal_members',
+  {
+    portalId: uuid('portal_id')
+      .notNull()
+      .references(() => portals.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    role: portalRole('role').notNull().default('member'),
+    /** Asked to join a Portal with approval; not a member yet. */
+    pending: boolean('pending').notNull().default(false),
+    joinedAt: timestamp('joined_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.portalId, t.userId] }),
+    index('portal_members_user').on(t.userId),
+  ],
+)
+
+export const channels = pgTable(
+  'channels',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    portalId: uuid('portal_id')
+      .notNull()
+      .references(() => portals.id, { onDelete: 'cascade' }),
+    kind: channelKind('kind').notNull(),
+    name: text('name').notNull(),
+    topic: text('topic').notNull().default(''),
+    position: integer('position').notNull().default(0),
+    /** LiveKit room of a voice channel (a room id, so the room chat and music work as is). */
+    roomId: text('room_id'),
+    /** Seq of the newest event of a text channel; bumped to number new events. */
+    lastSeq: bigint('last_seq', { mode: 'number' }).notNull().default(0),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('channels_portal').on(t.portalId, t.position),
+    uniqueIndex('channels_room').on(t.roomId),
+    check('channels_name_length', sql`char_length(${t.name}) between 1 and 40`),
+    check('channels_topic_length', sql`char_length(${t.topic}) <= 120`),
+    check('channels_voice_room', sql`(${t.kind} = 'voice') = (${t.roomId} is not null)`),
+  ],
+)
+
+/**
+ * Append-only event log of a text channel, folded by clients with
+ * `applyChatEvent` (same format as the room chat). Kept for good.
+ */
+export const channelEvents = pgTable(
+  'channel_events',
+  {
+    channelId: uuid('channel_id')
+      .notNull()
+      .references(() => channels.id, { onDelete: 'cascade' }),
+    seq: bigint('seq', { mode: 'number' }).notNull(),
+    eventId: text('event_id').notNull(),
+    authorId: uuid('author_id').references(() => users.id, { onDelete: 'set null' }),
+    /** The JSON envelope without its seq. */
+    envelope: text('envelope').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.channelId, t.seq] }),
+    uniqueIndex('channel_events_event').on(t.channelId, t.eventId),
+  ],
+)
+
+/** Per-channel metadata for validating events (see lib/chat-plan.ts metaKey). */
+export const channelMeta = pgTable(
+  'channel_meta',
+  {
+    channelId: uuid('channel_id')
+      .notNull()
+      .references(() => channels.id, { onDelete: 'cascade' }),
+    key: text('key').notNull(),
+    value: text('value').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.channelId, t.key] })],
+)
+
+/** The newest seq each person has seen in a text channel. */
+export const channelReads = pgTable(
+  'channel_reads',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    channelId: uuid('channel_id')
+      .notNull()
+      .references(() => channels.id, { onDelete: 'cascade' }),
+    lastSeq: bigint('last_seq', { mode: 'number' }).notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.channelId] })],
+)
+
+export const portalInvites = pgTable(
+  'portal_invites',
+  {
+    code: text('code').primaryKey(),
+    portalId: uuid('portal_id')
+      .notNull()
+      .references(() => portals.id, { onDelete: 'cascade' }),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    maxUses: integer('max_uses'),
+    uses: integer('uses').notNull().default(0),
+    expiresAt: timestamp('expires_at', { withTimezone: true }),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('portal_invites_portal').on(t.portalId)],
+)
+
+export type PortalRow = typeof portals.$inferSelect
+export type ChannelRow = typeof channels.$inferSelect
+export type InviteRow = typeof portalInvites.$inferSelect

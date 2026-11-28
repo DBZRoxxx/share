@@ -1,0 +1,173 @@
+import type {
+  ChatEvent,
+  ChatEventsResponse,
+  ChatFileUrlResponse,
+  ChatPostResponse,
+} from '@share/shared/chat'
+import type { ErrorResponse } from '@share/shared'
+import type {
+  ChannelCreate,
+  ChannelUpdate,
+  InviteAcceptResponse,
+  InviteCreate,
+  InvitePreview,
+  InvitesResponse,
+  MembersResponse,
+  PortalChannel,
+  PortalCreate,
+  PortalInvite,
+  PortalResponse,
+  PortalRole,
+  PortalsResponse,
+  PortalUpdate,
+  VoiceResponse,
+  VoiceTokenResponse,
+} from '@share/shared/portal'
+import { upload } from '@vercel/blob/client'
+import { useAuth } from '@/stores/auth'
+import { AccountError } from './account-api'
+import { ChatApiError } from './chat-api'
+import { WEB_URL } from './config'
+
+/**
+ * Calls to the Portal endpoints (apps/web/app/api/{portals,channels,invites}),
+ * signed with the account session. A 401 ends the session.
+ */
+
+async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
+  if (!WEB_URL) throw new AccountError('Este build do app não tem servidor configurado.', 0)
+  const token = useAuth.getState().token
+  if (!token) throw new AccountError('Entre de novo.', 401, 'unauthorized')
+  let res: Response
+  try {
+    res = await fetch(`${WEB_URL}${path}`, {
+      ...init,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        ...(typeof init.body === 'string' ? { 'Content-Type': 'application/json' } : {}),
+        ...init.headers,
+      },
+      signal: init.signal ?? AbortSignal.timeout(20_000),
+    })
+  } catch {
+    throw new AccountError('Não foi possível falar com o servidor. Verifique sua internet.', 0)
+  }
+  if (res.status === 401) {
+    useAuth.getState().expire()
+    throw new AccountError('Sua sessão expirou. Entre de novo.', 401, 'unauthorized')
+  }
+  if (res.status === 204) return undefined as T
+  const body = (await res.json().catch(() => null)) as (T & ErrorResponse) | null
+  if (!res.ok) {
+    throw new AccountError(
+      body?.error ?? `Erro no servidor (${res.status}).`,
+      res.status,
+      body?.code,
+    )
+  }
+  return body as T
+}
+
+const send = (method: string, body?: unknown): RequestInit => ({
+  method,
+  ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+})
+
+export const portalApi = {
+  list: () => call<PortalsResponse>('/api/portals'),
+  get: (id: string) => call<PortalResponse>(`/api/portals/${id}`),
+  create: (input: PortalCreate) => call<PortalResponse>('/api/portals', send('POST', input)),
+  update: (id: string, input: PortalUpdate) =>
+    call<PortalResponse>(`/api/portals/${id}`, send('PATCH', input)),
+  remove: (id: string) => call<void>(`/api/portals/${id}`, send('DELETE')),
+  leave: (id: string) => call<void>(`/api/portals/${id}/leave`, send('POST')),
+  uploadIcon: (id: string, image: Blob) =>
+    call<PortalResponse>(`/api/portals/${id}/icon`, {
+      method: 'POST',
+      body: image,
+      headers: { 'Content-Type': image.type || 'image/webp' },
+    }),
+
+  members: (id: string) => call<MembersResponse>(`/api/portals/${id}/members`),
+  setRole: (id: string, userId: string, role: PortalRole) =>
+    call<void>(`/api/portals/${id}/members/${userId}`, send('PATCH', { role })),
+  removeMember: (id: string, userId: string) =>
+    call<void>(`/api/portals/${id}/members/${userId}`, send('DELETE')),
+  approve: (id: string, userId: string) =>
+    call<void>(`/api/portals/${id}/members/${userId}/approve`, send('POST')),
+
+  createChannel: (id: string, input: ChannelCreate) =>
+    call<PortalChannel>(`/api/portals/${id}/channels`, send('POST', input)),
+  updateChannel: (channelId: string, input: ChannelUpdate) =>
+    call<PortalChannel>(`/api/channels/${channelId}`, send('PATCH', input)),
+  removeChannel: (channelId: string) => call<void>(`/api/channels/${channelId}`, send('DELETE')),
+  orderChannels: (id: string, ids: string[]) =>
+    call<void>(`/api/portals/${id}/channels/order`, send('PUT', { ids })),
+
+  invites: (id: string) => call<InvitesResponse>(`/api/portals/${id}/invites`),
+  createInvite: (id: string, input: InviteCreate) =>
+    call<PortalInvite>(`/api/portals/${id}/invites`, send('POST', input)),
+  revokeInvite: (id: string, code: string) =>
+    call<void>(`/api/portals/${id}/invites/${code}`, send('DELETE')),
+  previewInvite: (code: string) => call<InvitePreview>(`/api/invites/${code}`),
+  acceptInvite: (code: string) =>
+    call<InviteAcceptResponse>(`/api/invites/${code}/accept`, send('POST')),
+
+  voice: (id: string) => call<VoiceResponse>(`/api/portals/${id}/voice`),
+  voiceToken: (channelId: string, refresh = false) =>
+    call<VoiceTokenResponse>(
+      `/api/channels/${channelId}/token${refresh ? '?refresh=1' : ''}`,
+      send('POST'),
+    ),
+  leftVoice: (channelId: string) => call<void>(`/api/channels/${channelId}/left`, send('POST')),
+}
+
+/** Wraps account errors as chat errors, which the chat sync knows how to retry. */
+async function chatCall<T>(path: string, init: RequestInit = {}): Promise<T> {
+  try {
+    return await call<T>(path, init)
+  } catch (error) {
+    if (error instanceof AccountError) throw new ChatApiError(error.message, error.status)
+    throw error
+  }
+}
+
+/** Text channel messages and files (same event format as the room chat). */
+export const channelApi = {
+  events: (channelId: string, after: number) =>
+    chatCall<ChatEventsResponse>(`/api/channels/${channelId}/events?after=${after}`),
+  post: (channelId: string, events: ChatEvent[]) =>
+    chatCall<ChatPostResponse>(`/api/channels/${channelId}/events`, send('POST', { events })),
+  read: (channelId: string, seq: number) =>
+    chatCall<void>(`/api/channels/${channelId}/read`, send('POST', { seq })),
+  fileUrl: async (channelId: string, fileId: string) =>
+    (
+      await chatCall<ChatFileUrlResponse>(
+        `/api/channels/${channelId}/files/${fileId}`,
+        send('POST'),
+      )
+    ).url,
+
+  /** Uploads straight to the private Blob store; the API only signs the upload. */
+  async upload(
+    channelId: string,
+    fileId: string,
+    file: File,
+    onProgress: (percent: number) => void,
+    signal?: AbortSignal,
+  ): Promise<{ pathname: string }> {
+    const token = useAuth.getState().token
+    if (!WEB_URL || !token) throw new ChatApiError('Entre de novo.', 401)
+    const name = file.name.replace(/[^\w.\- ()[\]]+/g, '_').slice(-120) || 'arquivo'
+    const blob = await upload(`channels/${channelId}/${fileId}/${name}`, file, {
+      access: 'private',
+      handleUploadUrl: `${WEB_URL}/api/channels/${channelId}/upload`,
+      headers: { Authorization: `Bearer ${token}` },
+      contentType: file.type || 'application/octet-stream',
+      multipart: file.size > 8 * 1024 * 1024,
+      onUploadProgress: ({ percentage }) => onProgress(percentage),
+      abortSignal: signal,
+    })
+    return { pathname: blob.pathname }
+  },
+}

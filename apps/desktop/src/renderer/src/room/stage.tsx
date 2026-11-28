@@ -4,7 +4,7 @@ import {
   type TrackReferenceOrPlaceholder,
 } from '@livekit/components-react'
 import { Track } from 'livekit-client'
-import { Link2, MonitorUp, X } from 'lucide-react'
+import { MonitorUp, UserPlus, X } from 'lucide-react'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { bestGrid } from '@/lib/layout'
@@ -100,7 +100,7 @@ function EmptyState({
         <MonitorUp /> Compartilhar tela
       </Button>
       <Button size="sm" variant="ghost" onClick={onInvite}>
-        <Link2 /> Copiar convite
+        <UserPlus /> Convidar
       </Button>
       <Button
         size="icon-sm"

@@ -17,7 +17,7 @@ export interface StagedFile {
   preview?: string
 }
 
-interface ChatState {
+export interface ChatState {
   messages: ChatMessage[]
   /** Own event ids the server has not confirmed yet. */
   unsynced: Set<string>
@@ -45,91 +45,101 @@ interface ChatState {
   reset: () => void
 }
 
-let orphans: { envelope: ChatEnvelope; at: number }[] = []
+/**
+ * One conversation's chat: the room chat of a voice channel, or a text channel.
+ * Each has its own store; components get theirs from the chat context.
+ */
+export function createChatStore() {
+  let orphans: { envelope: ChatEnvelope; at: number }[] = []
+  return create<ChatState>()((set, get) => ({
+    messages: [],
+    unsynced: new Set(),
+    unread: 0,
+    draft: '',
+    replyTo: null,
+    editing: null,
+    staged: [],
+    highlight: null,
 
-export const useChat = create<ChatState>()((set, get) => ({
-  messages: [],
-  unsynced: new Set(),
-  unread: 0,
-  draft: '',
-  replyTo: null,
-  editing: null,
-  staged: [],
-  highlight: null,
-
-  apply: (envelopes, opts) => {
-    let { messages } = get()
-    const changed: ChatEnvelope[] = []
-    let newMessages = 0
-    const run = (envelope: ChatEnvelope): boolean => {
-      const result = applyChatEvent(messages, envelope)
-      if (result.status === 'applied') {
-        messages = result.messages
-        changed.push(envelope)
-        if (!isChatAction(envelope.event)) newMessages++
-        return true
-      }
-      if (result.status === 'pending') orphans.push({ envelope, at: Date.now() })
-      return false
-    }
-    for (const e of envelopes) run(e)
-    // Retry actions that were waiting for their message.
-    if (orphans.length && changed.length) {
-      const now = Date.now()
-      const waiting = orphans.filter((o) => now - o.at < ORPHAN_TTL_MS)
-      orphans = []
-      for (const o of waiting) {
-        const result = applyChatEvent(messages, o.envelope)
+    apply: (envelopes, opts) => {
+      let { messages } = get()
+      const changed: ChatEnvelope[] = []
+      let newMessages = 0
+      const run = (envelope: ChatEnvelope): boolean => {
+        const result = applyChatEvent(messages, envelope)
         if (result.status === 'applied') {
           messages = result.messages
-          changed.push(o.envelope)
-        } else if (result.status === 'pending') {
-          orphans.push(o)
+          changed.push(envelope)
+          if (!isChatAction(envelope.event)) newMessages++
+          return true
+        }
+        if (result.status === 'pending') orphans.push({ envelope, at: Date.now() })
+        return false
+      }
+      for (const e of envelopes) run(e)
+      // Retry actions that were waiting for their message.
+      if (orphans.length && changed.length) {
+        const now = Date.now()
+        const waiting = orphans.filter((o) => now - o.at < ORPHAN_TTL_MS)
+        orphans = []
+        for (const o of waiting) {
+          const result = applyChatEvent(messages, o.envelope)
+          if (result.status === 'applied') {
+            messages = result.messages
+            changed.push(o.envelope)
+          } else if (result.status === 'pending') {
+            orphans.push(o)
+          }
         }
       }
-    }
-    if (changed.length) {
-      set((s) => ({
-        messages,
-        unread: opts?.unread && newMessages ? s.unread + newMessages : s.unread,
-      }))
-    }
-    return changed
-  },
-
-  setUnsynced: (ids, unsynced) =>
-    set((s) => {
-      const next = new Set(s.unsynced)
-      for (const id of ids) {
-        if (unsynced) next.add(id)
-        else next.delete(id)
+      if (changed.length) {
+        set((s) => ({
+          messages,
+          unread: opts?.unread && newMessages ? s.unread + newMessages : s.unread,
+        }))
       }
-      return { unsynced: next }
-    }),
-  markRead: () => set((s) => (s.unread ? { unread: 0 } : s)),
-  setDraft: (draft) => set({ draft }),
-  setReplyTo: (replyTo) => set({ replyTo, editing: null }),
-  setEditing: (editing) => set({ editing, replyTo: null }),
-  stage: (files) => set((s) => ({ staged: [...s.staged, ...files].slice(0, 10) })),
-  unstage: (key) =>
-    set((s) => {
-      const removed = key ? s.staged.filter((f) => f.key === key) : s.staged
-      for (const f of removed) if (f.preview) URL.revokeObjectURL(f.preview)
-      return { staged: key ? s.staged.filter((f) => f.key !== key) : [] }
-    }),
-  setHighlight: (highlight) => set({ highlight }),
-  reset: () => {
-    orphans = []
-    get().unstage()
-    set({
-      messages: [],
-      unsynced: new Set(),
-      unread: 0,
-      draft: '',
-      replyTo: null,
-      editing: null,
-      staged: [],
-      highlight: null,
-    })
-  },
-}))
+      return changed
+    },
+
+    setUnsynced: (ids, unsynced) =>
+      set((s) => {
+        const next = new Set(s.unsynced)
+        for (const id of ids) {
+          if (unsynced) next.add(id)
+          else next.delete(id)
+        }
+        return { unsynced: next }
+      }),
+    markRead: () => set((s) => (s.unread ? { unread: 0 } : s)),
+    setDraft: (draft) => set({ draft }),
+    setReplyTo: (replyTo) => set({ replyTo, editing: null }),
+    setEditing: (editing) => set({ editing, replyTo: null }),
+    stage: (files) => set((s) => ({ staged: [...s.staged, ...files].slice(0, 10) })),
+    unstage: (key) =>
+      set((s) => {
+        const removed = key ? s.staged.filter((f) => f.key === key) : s.staged
+        for (const f of removed) if (f.preview) URL.revokeObjectURL(f.preview)
+        return { staged: key ? s.staged.filter((f) => f.key !== key) : [] }
+      }),
+    setHighlight: (highlight) => set({ highlight }),
+    reset: () => {
+      orphans = []
+      get().unstage()
+      set({
+        messages: [],
+        unsynced: new Set(),
+        unread: 0,
+        draft: '',
+        replyTo: null,
+        editing: null,
+        staged: [],
+        highlight: null,
+      })
+    },
+  }))
+}
+
+export type ChatStore = ReturnType<typeof createChatStore>
+
+/** The chat of the voice channel you are in. */
+export const useChat = createChatStore()

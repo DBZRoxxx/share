@@ -5,9 +5,9 @@ import {
   type RoomPresenceResponse,
   type RoomSummary,
 } from '@share/shared'
-import { RoomServiceClient } from 'livekit-server-sdk'
 import { getRedis } from '@/lib/chat-db'
 import { corsHeaders, jsonResponse, rateLimited } from '@/lib/http'
+import { roomService } from '@/lib/livekit'
 import { createRateLimiter } from '@/lib/rate-limit'
 import { privateRooms } from '@/lib/room-access'
 import { getRoomNames } from '@/lib/room-store'
@@ -22,18 +22,6 @@ const json = <T>(body: T, status = 200) => jsonResponse(body, { status, cors: CO
 
 export function OPTIONS() {
   return new Response(null, { status: 204, headers: CORS })
-}
-
-let service: RoomServiceClient | null = null
-function roomService(): RoomServiceClient | null {
-  const { LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET } = process.env
-  if (!LIVEKIT_URL || !LIVEKIT_API_KEY || !LIVEKIT_API_SECRET) return null
-  service ??= new RoomServiceClient(
-    LIVEKIT_URL.replace(/^ws/, 'http'),
-    LIVEKIT_API_KEY,
-    LIVEKIT_API_SECRET,
-  )
-  return service
 }
 
 /**

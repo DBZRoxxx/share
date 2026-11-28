@@ -2,6 +2,8 @@ import { toast } from 'sonner'
 import appIcon from '@/assets/app-icon.png'
 import { avatarImage } from '@/lib/avatar-image'
 import { playSound } from '@/lib/sounds'
+import { useCall } from '@/stores/call'
+import { useNav } from '@/stores/nav'
 import { usePrefs } from '@/stores/prefs'
 import { useChat } from './chat-store'
 import type { ChatNotice } from './notify-rules'
@@ -23,8 +25,22 @@ export function inBackground(): boolean {
   return document.hidden || !document.hasFocus()
 }
 
+/** The voice channel's chat is on screen (its view is open with the chat tab). */
+function voiceChatVisible(): boolean {
+  const target = useCall.getState().target
+  const { view } = useNav.getState()
+  return (
+    !!target &&
+    view.name === 'portal' &&
+    view.channelId === target.channelId &&
+    useRoomUi.getState().panel === 'chat'
+  )
+}
+
 function openChatAt(messageId: string) {
   void window.share.app.show()
+  const target = useCall.getState().target
+  if (target) useNav.getState().openPortal(target.portalId, target.channelId)
   useRoomUi.getState().setPanel('chat')
   // Let the panel mount before scrolling to the message.
   setTimeout(() => useChat.getState().setHighlight(messageId), 150)
@@ -65,7 +81,7 @@ export function deliverChatNotice(notice: ChatNotice) {
     return
   }
   // Reading the chat already: the sound is enough.
-  if (useRoomUi.getState().panel === 'chat') return
+  if (voiceChatVisible()) return
   window.__notified?.push({ title: notice.title, body: notice.body, native: false })
   toast(notice.title, {
     id: 'chat-message',

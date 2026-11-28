@@ -4,6 +4,7 @@ import { eq } from 'drizzle-orm'
 import { users } from '@/db/schema'
 import { AVATAR_MAX_BYTES, AVATAR_TYPES } from '@/lib/auth/avatar'
 import { requireUser } from '@/lib/auth/require-user'
+import { publicBlobAuth } from '@/lib/public-blob'
 import { getMe } from '@/lib/auth/users'
 import { corsHeaders, jsonResponse, rateLimited } from '@/lib/http'
 import { createRateLimiter } from '@/lib/rate-limit'
@@ -29,13 +30,7 @@ export async function POST(request: Request) {
   const me = await requireUser(request, CORS)
   if (me instanceof Response) return me
 
-  // The avatars store is linked to the project with the AVATARS_BLOB prefix and
-  // authenticates with the deployment's Vercel OIDC token (found by @vercel/blob
-  // on Vercel; in local dev it comes from `vercel env pull`) plus its store id.
-  // A read-write token also works as a fallback.
-  const storeId = process.env.AVATARS_BLOB_STORE_ID
-  const token = process.env.AVATARS_BLOB_READ_WRITE_TOKEN
-  const auth = storeId ? { storeId } : token ? { token } : null
+  const auth = publicBlobAuth()
   if (!auth) return json<ErrorResponse>({ error: 'Envio de fotos indisponível.' }, 503)
 
   const type = (request.headers.get('content-type') ?? '').split(';')[0]?.trim() ?? ''

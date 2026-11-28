@@ -241,7 +241,7 @@ export function ControlBar({
 
         <div className="bg-border mx-1 h-8 w-px" />
 
-        <ControlButton label="Sair da sala" danger onClick={onLeave}>
+        <ControlButton label="Sair da voz" danger onClick={onLeave}>
           <PhoneOff />
         </ControlButton>
       </div>
@@ -277,7 +277,7 @@ export function ControlBar({
           <Music />
         </ControlButton>
         <ControlButton
-          label="Pessoas na sala"
+          label="Pessoas na voz"
           active={panel === 'people'}
           onClick={() => togglePanel('people')}
           badge={<Badge>{participants.length}</Badge>}

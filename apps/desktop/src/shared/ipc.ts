@@ -66,6 +66,9 @@ export type UpdateCheckResult =
  */
 export interface ResumeState {
   roomId: string
+  /** The Portal voice channel of that room (v0.7+). */
+  portalId?: string
+  channelId?: string
   camera: boolean
   mic: boolean
   screen: {

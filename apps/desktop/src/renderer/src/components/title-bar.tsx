@@ -131,8 +131,8 @@ function UpdatePill() {
         <p className="text-sm font-semibold">Versão {status.version} pronta</p>
         <p className="text-muted mt-1 text-sm">
           {hot
-            ? 'Atualização rápida: a tela recarrega e você volta para a sala em ~2 segundos, com câmera, microfone e tela como estavam.'
-            : 'O app reinicia para instalar e volta sozinho para a sala em ~10 segundos, com câmera, microfone e tela como estavam.'}
+            ? 'Atualização rápida: a tela recarrega e você volta para a voz em ~2 segundos, com câmera, microfone e tela como estavam.'
+            : 'O app reinicia para instalar e volta sozinho para a voz em ~10 segundos, com câmera, microfone e tela como estavam.'}
         </p>
         <div className="mt-4 flex flex-col gap-2">
           <Button
@@ -152,7 +152,7 @@ function UpdatePill() {
               setOpen(false)
             }}
           >
-            <Clock /> {scheduled ? 'Cancelar agendamento' : 'Quando eu sair da sala'}
+            <Clock /> {scheduled ? 'Cancelar agendamento' : 'Quando eu sair da voz'}
           </Button>
         </div>
       </PopoverContent>

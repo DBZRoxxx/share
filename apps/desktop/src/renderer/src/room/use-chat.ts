@@ -1,23 +1,16 @@
 import {
-  ATTACHMENT_MAX,
   CHAT_SYNC_MAX,
   isChatAction,
-  isImageMime,
-  messageSnippet,
   parseChatEvent,
-  type Attachment,
   type ChatEnvelope,
   type ChatHistory,
-  type ChatMessage,
-  type Gif,
-  type ReplyTo,
 } from '@share/shared/chat'
 import { RoomEvent, type Participant, type Room } from 'livekit-client'
-import { useEffect } from 'react'
-import { toast } from 'sonner'
-import { shareGif } from '@/lib/gifs'
-import { describeImage, forgetAttachment, resetAttachments, uploadAttachment } from './attachments'
-import { useChat, type StagedFile } from './chat-store'
+import { useEffect, useMemo } from 'react'
+import { chatApi } from '@/lib/chat-api'
+import { forgetAttachment, registerFiles, resetAttachments } from './attachments'
+import { makeChatActions, type ChatBackend } from './chat-context'
+import { useChat } from './chat-store'
 import { ChatSync, TOPIC_CHAT } from './chat-sync'
 import { stageFiles } from './stage-files'
 import { displayName } from './media-tile'
@@ -44,6 +37,11 @@ export function useChatTransport(room: Room, roomId: string, seed: ChatEnvelope[
   useEffect(() => {
     const s = new ChatSync(room, roomId)
     sync = s
+    const stopFiles = registerFiles(roomId, {
+      upload: (fileId, file, onProgress, signal) =>
+        chatApi.upload(roomId, fileId, file, onProgress, signal),
+      fileUrl: async (fileId) => (await chatApi.fileUrl(roomId, fileId)).url,
+    })
     const nameOf = (identity: string) => {
       const p = room.getParticipantByIdentity(identity)
       return p ? displayName(p) : identity.slice(0, 8)
@@ -114,7 +112,7 @@ export function useChatTransport(room: Room, roomId: string, seed: ChatEnvelope[
       if (!e.dataTransfer?.files.length) return
       e.preventDefault()
       useRoomUi.getState().setPanel('chat')
-      stageFiles([...e.dataTransfer.files])
+      stageFiles(useChat, [...e.dataTransfer.files])
     }
     window.addEventListener('dragover', onDragOver)
     window.addEventListener('drop', onDrop)
@@ -129,7 +127,8 @@ export function useChatTransport(room: Room, roomId: string, seed: ChatEnvelope[
       room.off(RoomEvent.ParticipantNameChanged, onName)
       window.removeEventListener('dragover', onDragOver)
       window.removeEventListener('drop', onDrop)
-      resetAttachments()
+      stopFiles()
+      resetAttachments(roomId)
     }
     // The seed is only read on mount.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -141,80 +140,27 @@ function forgetDeleted(messageId: string) {
   if (m?.payload.kind === 'file') forgetAttachment(m.payload.file.id)
 }
 
-const newId = () => crypto.randomUUID()
-const base = () => ({ v: 1 as const, id: newId(), ts: Date.now() })
-
-function active(): ChatSync | null {
-  if (!sync) toast.error('O chat não está conectado.')
-  return sync
-}
-
-/** Quote for a reply to `m`. */
-export function replyQuote(m: ChatMessage): ReplyTo {
-  return { id: m.payload.id, from: m.from, fromName: m.fromName, ...messageSnippet(m.payload) }
-}
-
+/** The chat actions of the voice channel you are in. */
 export const chatActions = {
-  sendText(text: string, replyTo: ReplyTo | null) {
-    active()?.send({ ...base(), kind: 'text', text: text.trim(), replyTo: replyTo ?? undefined })
-  },
-
-  sendGif(gif: Gif, query: string, replyTo: ReplyTo | null) {
-    const s = active()
-    if (!s) return
-    s.send({ ...base(), kind: 'gif', gif, replyTo: replyTo ?? undefined })
-    void shareGif(gif.id, query)
-  },
-
-  /** Each file becomes its own message; the caption goes with the first. */
-  async sendFiles(staged: StagedFile[], caption: string, replyTo: ReplyTo | null) {
-    const s = active()
-    if (!s) return
-    for (const [i, { file }] of staged.entries()) {
-      if (file.size > ATTACHMENT_MAX) {
-        toast.error(`“${file.name}” passa de 100 MB.`)
-        continue
-      }
-      const fileId = newId()
-      const attachment: Attachment = {
-        id: fileId,
-        name: file.name.trim().slice(0, 200) || 'arquivo',
-        size: file.size,
-        mime: (file.type || 'application/octet-stream').slice(0, 127),
-        ...(isImageMime(file.type) ? await describeImage(file) : {}),
-      }
-      const event = {
-        ...base(),
-        kind: 'file' as const,
-        file: attachment,
-        text: i === 0 && caption.trim() ? caption.trim() : undefined,
-        replyTo: i === 0 ? (replyTo ?? undefined) : undefined,
-      }
-      s.send(event)
-      uploadAttachment(s.roomId, fileId, file, () =>
-        sync?.send({ ...base(), kind: 'file-ready', target: event.id }),
-      )
-    }
-  },
-
-  react(target: ChatMessage, emoji: string | null, myIdentity: string) {
-    const current = target.reactions?.[myIdentity] ?? null
-    const next = current === emoji ? null : emoji
-    active()?.send({ ...base(), kind: 'react', target: target.payload.id, emoji: next })
-  },
-
-  edit(target: ChatMessage, text: string) {
-    const trimmed = text.trim()
-    if (target.payload.kind === 'text' && !trimmed) return
-    active()?.send({ ...base(), kind: 'edit', target: target.payload.id, text: trimmed })
-  },
-
-  remove(target: ChatMessage) {
-    const s = active()
-    if (!s) return
-    s.send({ ...base(), kind: 'delete', target: target.payload.id })
-    if (target.payload.kind === 'file') forgetAttachment(target.payload.file.id)
-  },
-
+  ...makeChatActions(() => sync),
   roomId: () => sync?.roomId ?? null,
+}
+
+/** The chat context for the room's chat panel. */
+export function useRoomChatBackend(room: Room, roomId: string, label: string): ChatBackend {
+  return useMemo(
+    () => ({
+      id: roomId,
+      store: useChat,
+      actions: chatActions,
+      me: room.localParticipant.identity,
+      nameOf: (identity) => {
+        const p = room.getParticipantByIdentity(identity)
+        return p ? displayName(p) : null
+      },
+      placeholder: `Mensagem em ${label}`,
+      audience: 'na voz',
+    }),
+    [room, roomId, label],
+  )
 }

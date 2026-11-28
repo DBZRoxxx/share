@@ -3,13 +3,14 @@ import { X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useCurrentItem } from '@/music/music-store'
 import { MusicPanel } from '@/music/music-panel'
+import { ChatProvider, type ChatBackend } from './chat-context'
 import { ChatPanel } from './chat-panel'
 import { useChat } from './chat-store'
 import { ParticipantsPanel } from './participants-panel'
 import { useRoomUi, type SidePanel as Tab } from './room-ui'
 
 /** Right-hand panel with the chat, the people list and the music as tabs. */
-export function SidePanel({ onInvite }: { onInvite: () => void }) {
+export function SidePanel({ onInvite, chat }: { onInvite: () => void; chat: ChatBackend }) {
   const panel = useRoomUi((s) => s.panel)
   const setPanel = useRoomUi((s) => s.setPanel)
   const participants = useParticipants()
@@ -64,7 +65,9 @@ export function SidePanel({ onInvite }: { onInvite: () => void }) {
         </button>
       </div>
       {panel === 'chat' ? (
-        <ChatPanel />
+        <ChatProvider value={chat}>
+          <ChatPanel />
+        </ChatProvider>
       ) : panel === 'music' ? (
         <MusicPanel />
       ) : (
