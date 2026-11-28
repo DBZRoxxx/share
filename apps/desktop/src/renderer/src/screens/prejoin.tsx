@@ -1,4 +1,4 @@
-import { DISPLAY_NAME_MAX, ROOM_PASSWORD_MAX, type RoomSummary } from '@share/shared'
+import { ROOM_PASSWORD_MAX, type RoomSummary } from '@share/shared'
 import { createLocalVideoTrack, type LocalVideoTrack } from 'livekit-client'
 import {
   ArrowLeft,
@@ -15,14 +15,18 @@ import {
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { TitleBar } from '@/components/title-bar'
 import { Button } from '@/components/ui/button'
-import { Field, Input, Select, Tooltip } from '@/components/ui/primitives'
+import { Select, Tooltip } from '@/components/ui/primitives'
 import { describeMediaError, useDevices } from '@/lib/devices'
 import { copyInvite } from '@/lib/invite'
 import { CAMERA_CAPTURE, micConstraints } from '@/lib/media'
-import { cn, hueFor, initials } from '@/lib/utils'
+import { cn } from '@/lib/utils'
 import { roomApi } from '@/lib/chat-api'
+import { StatusDot } from '@/components/account-ui'
+import { NameAvatar } from '@/room/media-tile'
+import { useAuth } from '@/stores/auth'
 import { useNav, type JoinOptions } from '@/stores/nav'
 import { usePrefs } from '@/stores/prefs'
+import { useSettingsUi } from '@/stores/settings-ui'
 import { VideoView } from '@/room/video-view'
 
 function useCameraPreview(enabled: boolean, deviceId: string | null) {
@@ -133,13 +137,13 @@ export function PreJoinScreen({
 }: { roomId: string } & Pick<JoinOptions, 'create' | 'roomKey' | 'error'>) {
   const prefs = usePrefs()
   const { goHome, enterRoom } = useNav()
+  const profile = useAuth((s) => s.profile)
   const known = prefs.recentRooms.find((r) => r.id === roomId)
   const summary = useRoomSummary(roomId, !!create)
   const shownName = create ? (create.name ?? null) : (summary?.name ?? known?.name ?? null)
   const isPrivate = create ? !!create.password : (summary?.private ?? known?.private ?? false)
   // Asks for the password unless this computer already has access.
   const needsPassword = !create && isPrivate && !roomKey && !known?.roomKey && !known?.ownerKey
-  const [name, setName] = useState(prefs.name)
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [remember, setRemember] = useState(true)
@@ -150,17 +154,10 @@ export function PreJoinScreen({
   // Device labels only appear after permission is granted; refresh then.
   const cameras = useDevices('videoinput', camera.track)
   const mics = useDevices('audioinput', mic.error ?? prefs.joinWithMic)
-  const nameRef = useRef<HTMLInputElement>(null)
   const passwordRef = useRef<HTMLInputElement>(null)
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    const trimmed = name.trim()
-    if (!trimmed) {
-      nameRef.current?.focus()
-      return
-    }
-    prefs.set({ name: trimmed })
     if (!needsPassword) {
       enterRoom(roomId, { create, roomKey })
       return
@@ -182,8 +179,6 @@ export function PreJoinScreen({
     }
   }
 
-  const hue = hueFor(prefs.identity)
-
   return (
     <div className="flex h-full flex-col">
       <TitleBar />
@@ -195,14 +190,14 @@ export function PreJoinScreen({
                 <VideoView track={camera.track} fit="cover" mirror />
               ) : (
                 <div className="flex size-full flex-col items-center justify-center gap-3">
-                  <span
-                    className="flex size-24 items-center justify-center rounded-full text-3xl font-semibold text-white"
-                    style={{
-                      background: `linear-gradient(135deg, hsl(${hue} 70% 58%), hsl(${(hue + 40) % 360} 65% 45%))`,
-                    }}
-                  >
-                    {initials(name || '?')}
-                  </span>
+                  {profile && (
+                    <NameAvatar
+                      seed={profile.id}
+                      name={profile.nickname}
+                      src={profile.avatarUrl}
+                      size="lg"
+                    />
+                  )}
                   <p className="text-muted text-sm">{camera.error ?? 'Câmera desligada'}</p>
                 </div>
               )}
@@ -319,15 +314,7 @@ export function PreJoinScreen({
               <Copy /> Copiar link de convite
             </Button>
 
-            <Field label="Seu apelido">
-              <Input
-                ref={nameRef}
-                value={name}
-                maxLength={DISPLAY_NAME_MAX}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Como te chamam?"
-              />
-            </Field>
+            <JoiningAs />
 
             {needsPassword && (
               <div className="flex flex-col gap-1.5">
@@ -392,7 +379,7 @@ export function PreJoinScreen({
                 variant="primary"
                 size="lg"
                 className="flex-1"
-                disabled={!name.trim() || busy || (needsPassword && !password)}
+                disabled={busy || (needsPassword && !password)}
               >
                 <LogIn /> Entrar na sala
               </Button>
@@ -404,6 +391,39 @@ export function PreJoinScreen({
           </form>
         </div>
       </main>
+    </div>
+  )
+}
+
+/** Who enters the room: the account, with a shortcut to the profile. */
+function JoiningAs() {
+  const profile = useAuth((s) => s.profile)
+  if (!profile) return null
+  return (
+    <div className="border-border bg-surface-2 flex items-center gap-3 rounded-xl border px-3 py-2.5">
+      <span className="relative">
+        <NameAvatar seed={profile.id} name={profile.nickname} src={profile.avatarUrl} size="sm" />
+        <StatusDot
+          status={profile.status}
+          ringClassName="border-surface-2"
+          className="absolute -right-0.5 -bottom-0.5 size-3"
+        />
+      </span>
+      <span className="min-w-0 flex-1 text-sm leading-tight">
+        <span className="text-muted text-xs">Entrando como</span>
+        <br />
+        <strong className="truncate font-semibold">{profile.nickname}</strong>
+      </span>
+      <button
+        type="button"
+        className="text-muted hover:text-fg text-xs underline-offset-2 hover:underline"
+        onClick={() => {
+          useSettingsUi.getState().setTab('profile')
+          useSettingsUi.getState().setOpen(true)
+        }}
+      >
+        Editar perfil
+      </button>
     </div>
   )
 }

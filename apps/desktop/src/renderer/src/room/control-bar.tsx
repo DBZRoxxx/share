@@ -67,7 +67,7 @@ function ControlButton({
           danger
             ? 'bg-danger/15 text-danger hover:bg-danger/25'
             : active
-              ? 'bg-accent hover:bg-accent-hover text-white'
+              ? 'bg-accent hover:bg-accent-hover text-accent-fg'
               : 'bg-surface-2 text-fg hover:bg-surface-3',
           live && 'ring-success ring-offset-surface ring-2 ring-offset-2',
         )}
@@ -84,7 +84,7 @@ function Badge({ children, accent }: { children: ReactNode; accent?: boolean }) 
     <span
       className={cn(
         'absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[11px] font-semibold',
-        accent ? 'bg-accent ring-surface text-white ring-2' : 'bg-fg text-bg',
+        accent ? 'bg-accent ring-surface text-accent-fg ring-2' : 'bg-fg text-bg',
       )}
     >
       {children}

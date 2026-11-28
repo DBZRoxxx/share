@@ -1,7 +1,6 @@
 import {
   cleanRoomName,
   createRoomId,
-  DISPLAY_NAME_MAX,
   parseRoomInput,
   ROOM_NAME_MAX,
   ROOM_PASSWORD_MAX,
@@ -44,10 +43,7 @@ export function HomeScreen() {
 
 /** "Bora compartilhar a tela?": create a room (optionally private) or join by invite. */
 function QuickCreate() {
-  const { name, set } = usePrefs()
   const goPrejoin = useNav((s) => s.goPrejoin)
-  const [draftName, setDraftName] = useState(name)
-  const [nameError, setNameError] = useState(false)
   const [roomName, setRoomName] = useState('')
   const [isPrivate, setIsPrivate] = useState(false)
   const [password, setPassword] = useState('')
@@ -57,20 +53,8 @@ function QuickCreate() {
   const [joinInput, setJoinInput] = useState('')
   const [joinError, setJoinError] = useState<string | null>(null)
 
-  const ensureName = (): boolean => {
-    const trimmed = draftName.trim()
-    if (!trimmed) {
-      setNameError(true)
-      document.getElementById('nickname')?.focus()
-      return false
-    }
-    if (trimmed !== name) set({ name: trimmed })
-    return true
-  }
-
   const create = (e: FormEvent) => {
     e.preventDefault()
-    if (!ensureName()) return
     if (isPrivate) {
       if (password.length < ROOM_PASSWORD_MIN) {
         setPasswordError(`A senha precisa de pelo menos ${ROOM_PASSWORD_MIN} caracteres.`)
@@ -96,7 +80,6 @@ function QuickCreate() {
       setJoinError('Cole o link de convite que te mandaram.')
       return
     }
-    if (!ensureName()) return
     goPrejoin(id)
   }
 
@@ -108,7 +91,7 @@ function QuickCreate() {
       className="flex w-full max-w-[400px] flex-[1_1_340px] flex-col gap-5"
     >
       <div className="flex flex-col gap-1.5">
-        <h1 id="quick-title" className="text-2xl font-bold tracking-tight">
+        <h1 id="quick-title" className="font-display text-2xl font-bold tracking-tight">
           Bora compartilhar a tela?
         </h1>
         <p className="text-muted text-sm">
@@ -118,29 +101,6 @@ function QuickCreate() {
 
       <div className="border-border bg-surface flex flex-col gap-5 rounded-2xl border p-6 shadow-xl">
         <form onSubmit={create} className="flex flex-col gap-5">
-          <Field
-            label="Seu apelido"
-            hint={nameError ? undefined : 'É assim que os outros vão te ver.'}
-          >
-            <Input
-              id="nickname"
-              value={draftName}
-              autoFocus={!name}
-              maxLength={DISPLAY_NAME_MAX}
-              placeholder="Ex.: Zé do Grave"
-              aria-invalid={nameError}
-              className={nameError ? 'border-danger focus:border-danger focus:ring-danger/30' : ''}
-              onChange={(e) => {
-                setDraftName(e.target.value)
-                setNameError(false)
-              }}
-              onBlur={() => draftName.trim() && set({ name: draftName.trim() })}
-            />
-            {nameError && (
-              <span className="text-danger text-xs">Escolha um apelido para continuar.</span>
-            )}
-          </Field>
-
           <Field label="Nome da sala" hint="Opcional. Dá para mudar depois, dentro da sala.">
             <Input
               value={roomName}
@@ -416,20 +376,13 @@ function TabButton({
 
 function RoomRow({ room, summary }: { room: RecentRoom; summary?: RoomSummary }) {
   const goPrejoin = useNav((s) => s.goPrejoin)
-  const name = usePrefs((s) => s.name)
   const removeRecentRoom = usePrefs((s) => s.removeRecentRoom)
   const label = summary?.name ?? room.name ?? null
   const isPrivate = summary?.private ?? room.private ?? false
   const count = summary?.participants ?? null
   const hue = hueFor(room.id)
 
-  const open = () => {
-    if (!name.trim()) {
-      document.getElementById('nickname')?.focus()
-      return
-    }
-    goPrejoin(room.id)
-  }
+  const open = () => goPrejoin(room.id)
 
   return (
     <li className="group hover:bg-surface-2 flex items-center gap-1 rounded-xl pr-1.5 transition-colors">

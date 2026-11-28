@@ -47,7 +47,7 @@ export function SidePanel({ onInvite }: { onInvite: () => void }) {
               {t.count !== undefined && <span className="text-muted text-xs">{t.count}</span>}
               {t.live && <span className="bg-accent size-1.5 rounded-full" aria-label="Tocando" />}
               {!!t.badge && panel !== t.id && (
-                <span className="bg-accent flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-semibold text-white">
+                <span className="bg-accent text-accent-fg flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-semibold">
                   {t.badge > 99 ? '99+' : t.badge}
                 </span>
               )}

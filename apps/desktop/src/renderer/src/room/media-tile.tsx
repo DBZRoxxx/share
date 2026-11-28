@@ -25,6 +25,7 @@ import {
 } from 'react'
 import { Slider, Tooltip } from '@/components/ui/primitives'
 import { cn, hueFor, initials } from '@/lib/utils'
+import { useAvatarUrl } from '@/stores/avatars'
 import { usePrefs } from '@/stores/prefs'
 import { ParticipantMenu } from './participant-menu'
 import { PopoutWindow } from './popout'
@@ -100,6 +101,7 @@ export function NameAvatar({
   size = 'md',
   speaking,
   muted,
+  src,
 }: {
   seed: string
   name: string
@@ -107,8 +109,13 @@ export function NameAvatar({
   speaking?: boolean
   /** Shows a "microphone off" badge. */
   muted?: boolean
+  /** Profile photo; by default the one known for `seed` (see stores/avatars). */
+  src?: string | null
 }) {
   const hue = hueFor(seed)
+  const stored = useAvatarUrl(seed)
+  const photo = src === undefined ? stored : src
+  const [broken, setBroken] = useState<string | null>(null)
   const sizes = {
     xs: 'size-7 text-[11px]',
     sm: 'size-8 text-xs',
@@ -128,7 +135,18 @@ export function NameAvatar({
         }}
         aria-hidden="true"
       >
-        {initials(name)}
+        {photo && broken !== photo ? (
+          <img
+            src={photo}
+            alt=""
+            draggable={false}
+            referrerPolicy="no-referrer"
+            className="size-full rounded-full object-cover"
+            onError={() => setBroken(photo)}
+          />
+        ) : (
+          initials(name)
+        )}
       </span>
       {muted && (
         <span

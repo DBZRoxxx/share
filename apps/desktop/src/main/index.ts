@@ -1,4 +1,5 @@
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
+import { DEV_PROTOCOL } from '@share/shared/auth-link'
 import { PROTOCOL } from '@share/shared/room'
 import { app, BrowserWindow, ipcMain, nativeTheme, screen, session, shell } from 'electron'
 import icon from '../../resources/icon.png?asset'
@@ -35,7 +36,7 @@ if (profile && /^[\w-]+$/.test(profile)) {
   app.setPath('userData', `${app.getPath('userData')}-${profile}`)
 }
 
-const BG_COLOR = '#0a0b10'
+const BG_COLOR = '#14100c'
 let mainWindow: BrowserWindow | null = null
 /** True once the app is really quitting (tray menu, update, OS shutdown). */
 let isQuitting = false
@@ -53,8 +54,11 @@ function showMainWindow() {
 }
 let pendingDeepLink: string | null = findDeepLink(process.argv)
 
+/** Dev builds answer to their own scheme so they never take links meant for the installed app. */
+const LINK_SCHEME = app.isPackaged ? PROTOCOL : DEV_PROTOCOL
+
 function findDeepLink(argv: string[]): string | null {
-  return argv.find((arg) => arg.startsWith(`${PROTOCOL}://`)) ?? null
+  return argv.find((arg) => arg.startsWith(`${LINK_SCHEME}://`)) ?? null
 }
 
 function deliverDeepLink(url: string) {
@@ -81,8 +85,18 @@ if (!multiInstance && !app.requestSingleInstanceLock()) {
   // The installer registers the protocol too; registering at runtime keeps it
   // pointing at the current install. Skipped in dev so it doesn't hijack links.
   if (IS_REAL_INSTALL) app.setAsDefaultProtocolClient(PROTOCOL)
+  // Dev: sign-in comes back through share-dev://, opened by this electron with this app path.
+  else if (!app.isPackaged && process.defaultApp && process.argv[1]) {
+    app.setAsDefaultProtocolClient(DEV_PROTOCOL, process.execPath, [resolve(process.argv[1])])
+  }
 
   app.whenReady().then(onReady)
+}
+
+/** Links the app may open in the browser: https, plus the local web server in dev (sign-in). */
+function isExternalUrl(url: string): boolean {
+  if (/^https:\/\//i.test(url)) return true
+  return !app.isPackaged && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//i.test(url)
 }
 
 function isAppUrl(url: string): boolean {
@@ -104,7 +118,7 @@ function createWindow() {
     icon,
     autoHideMenuBar: true,
     titleBarStyle: 'hidden',
-    titleBarOverlay: { color: BG_COLOR, symbolColor: '#c9cce0', height: 40 },
+    titleBarOverlay: { color: BG_COLOR, symbolColor: '#c9b993', height: 40 },
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
@@ -252,7 +266,7 @@ function registerIpc() {
     profile,
   }))
   ipcMain.handle(IPC.openExternal, (_e, url: unknown) => {
-    if (typeof url === 'string' && /^https:\/\//i.test(url)) return shell.openExternal(url)
+    if (typeof url === 'string' && isExternalUrl(url)) return shell.openExternal(url)
   })
 
   ipcMain.handle(IPC.getSources, () => listSources())

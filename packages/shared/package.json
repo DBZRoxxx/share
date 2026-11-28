@@ -7,8 +7,10 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
+    "./auth-link": "./src/auth-link.ts",
     "./chat": "./src/chat-protocol.ts",
     "./music": "./src/music.ts",
+    "./profile": "./src/profile.ts",
     "./room": "./src/room.ts"
   },
   "scripts": {

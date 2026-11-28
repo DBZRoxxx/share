@@ -3,6 +3,7 @@ import { useState, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { useSettingsUi } from '@/stores/settings-ui'
 import { applyUpdate, checkForUpdates, useUpdate } from '@/stores/update'
+import { AccountMenu } from './account-menu'
 import { Button } from './ui/button'
 import { Logo } from './logo'
 import { Popover, PopoverContent, PopoverTrigger, Tooltip } from './ui/primitives'
@@ -26,6 +27,7 @@ export function TitleBar({ children, className }: { children?: ReactNode; classN
       <div className="flex min-w-0 flex-1 items-center gap-3">{children}</div>
       <UpdatePill />
       <CheckUpdatesButton />
+      <AccountMenu />
       <Tooltip content="Configurações" side="bottom">
         <button
           type="button"

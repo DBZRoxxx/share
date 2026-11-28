@@ -200,7 +200,7 @@ export function ChatPanel() {
           <button
             type="button"
             onClick={jump}
-            className="bg-accent hover:bg-accent-hover animate-fade-in absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium text-white shadow-lg"
+            className="bg-accent hover:bg-accent-hover animate-fade-in text-accent-fg absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium shadow-lg"
           >
             <ArrowDown className="size-3.5" /> Novas mensagens
           </button>
@@ -560,7 +560,7 @@ function ComposerButton({
       className={cn(
         'flex size-8 shrink-0 items-center justify-center rounded-xl transition-colors disabled:opacity-40 [&_svg]:size-[18px]',
         primary
-          ? 'bg-accent hover:bg-accent-hover disabled:text-muted text-white disabled:bg-transparent'
+          ? 'bg-accent hover:bg-accent-hover disabled:text-muted text-accent-fg disabled:bg-transparent'
           : 'text-muted hover:bg-surface-3 hover:text-fg data-[state=open]:bg-surface-3 data-[state=open]:text-fg',
       )}
     >

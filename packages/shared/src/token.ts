@@ -6,9 +6,11 @@ import {
   roomPasswordSchema,
   type RoomErrorCode,
 } from './room-access'
+import { NICKNAME_MAX, type AccountErrorCode } from './profile'
 import { roomNameSchema } from './room-name'
 
-export const DISPLAY_NAME_MAX = 32
+/** Display names follow account nicknames. */
+export const DISPLAY_NAME_MAX = NICKNAME_MAX
 
 export const tokenRequestSchema = z.object({
   roomId: z.string().refine(isRoomId, 'Código de sala inválido'),
@@ -49,5 +51,5 @@ export interface TokenResponse {
 
 export interface ErrorResponse {
   error: string
-  code?: RoomErrorCode
+  code?: RoomErrorCode | AccountErrorCode
 }

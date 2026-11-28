@@ -29,6 +29,9 @@ import { AudioOverlay } from '@/music/audio-overlay'
 import { takeMusicSnapshot, type MusicSnapshot } from '@/music/music-store'
 import { useMusicTransport } from '@/music/use-music'
 import { fetchToken, TokenError } from '@/lib/token'
+import { useAuth } from '@/stores/auth'
+import { useAvatarSync } from '@/stores/avatars'
+import { useProfileSync } from '@/room/use-profile-sync'
 import { useNav, type JoinOptions } from '@/stores/nav'
 import { usePrefs } from '@/stores/prefs'
 import { useSettingsUi } from '@/stores/settings-ui'
@@ -215,7 +218,7 @@ export function RoomScreen({
           roomKey: sessionKey,
           ownerKey: known?.ownerKey ?? undefined,
         }
-        const res = await fetchToken(request)
+        const res = await fetchToken(request, useAuth.getState().token)
         if (cancelled) return
         // Later refreshes (token expiry) prove access with the keys, not the password.
         const refreshRequest = {
@@ -228,7 +231,7 @@ export function RoomScreen({
         setChatAuth({
           roomId,
           token: res.token,
-          refresh: async () => (await fetchToken(refreshRequest)).token,
+          refresh: async () => (await fetchToken(refreshRequest, useAuth.getState().token)).token,
         })
         await room.connect(res.url, res.token)
         if (cancelled) return
@@ -273,6 +276,10 @@ export function RoomScreen({
       } catch (error) {
         if (cancelled) return
         // Private room without (valid) access: ask for the password.
+        if (error instanceof TokenError && error.code === 'unauthorized') {
+          useAuth.getState().expire(error.message)
+          return
+        }
         if (error instanceof TokenError && error.code?.startsWith('password_')) {
           usePrefs.getState().updateRecentRoom(roomId, { roomKey: null, private: true })
           useNav.getState().goPrejoin(roomId, { error: error.message })
@@ -365,6 +372,8 @@ function ConnectedRoom({
   const leave = goHome
 
   useRoomToasts(room)
+  useAvatarSync(room)
+  useProfileSync(room)
   useShortcuts(controller)
   useChatTransport(room, roomId, chatSeed)
   useMusicTransport(room, roomId, musicSeed, onMusicCarry)
