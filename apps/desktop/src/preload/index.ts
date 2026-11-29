@@ -14,6 +14,10 @@ ipcRenderer.on(IPC.appAudioPort, (event) => {
 })
 
 const api: ShareApi = {
+  foundry: {
+    status: (url) => ipcRenderer.invoke(IPC.foundryStatus, url),
+    launch: (url, worldId) => ipcRenderer.invoke(IPC.foundryLaunch, url, worldId),
+  },
   app: {
     info: () => ipcRenderer.invoke(IPC.appInfo),
     openExternal: (url) => ipcRenderer.invoke(IPC.openExternal, url),

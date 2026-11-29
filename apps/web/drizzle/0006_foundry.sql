@@ -1,0 +1,2 @@
+ALTER TABLE "tables" ADD COLUMN "foundry_url" text;--> statement-breakpoint
+ALTER TABLE "tables" ADD CONSTRAINT "tables_foundry_url" CHECK ("tables"."foundry_url" is null or ("tables"."foundry_url" ~ '^https?://' and char_length("tables"."foundry_url") <= 500));

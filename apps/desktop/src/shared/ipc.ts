@@ -121,7 +121,32 @@ export interface AppInfo {
   profile: string | null
 }
 
+/** A world in the local Foundry VTT data folder. */
+export interface FoundryWorld {
+  id: string
+  title: string
+  system: string
+  /** Last played, epoch ms (0 if never). */
+  lastPlayed: number
+}
+
+/** Foundry VTT on this computer, for a mesa's Foundry address. */
+export interface FoundryLocalStatus {
+  /** The address points at this computer (so Share can start Foundry here). */
+  local: boolean
+  installed: boolean
+  /** Something answers at the address. */
+  running: boolean
+  /** Worlds to start, most recently played first (only when local and installed). */
+  worlds: FoundryWorld[]
+}
+
 export interface ShareApi {
+  /** Foundry VTT installed here (absent on app shells older than this feature). */
+  foundry?: {
+    status(url: string): Promise<FoundryLocalStatus>
+    launch(url: string, worldId: string | null): Promise<{ ok: boolean; error?: string }>
+  }
   app: {
     info(): Promise<AppInfo>
     openExternal(url: string): Promise<void>
@@ -176,6 +201,8 @@ export interface ShareApi {
 export const IPC = {
   appInfo: 'app:info',
   openExternal: 'app:open-external',
+  foundryStatus: 'foundry:status',
+  foundryLaunch: 'foundry:launch',
   getSources: 'capture:get-sources',
   selectSource: 'capture:select',
   audioSupport: 'capture:audio-support',

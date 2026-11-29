@@ -340,9 +340,18 @@ export const tables = pgTable(
     sessionStartedAt: timestamp('session_started_at', { withTimezone: true }),
     nextSessionAt: timestamp('next_session_at', { withTimezone: true }),
     nextSessionNote: text('next_session_note').notNull().default(''),
+    /** The Foundry VTT server the mesa plays on (shared/src/foundry.ts normalises it). */
+    foundryUrl: text('foundry_url'),
+    /** The plate under the Mestre's portrait at the mesa. */
+    mestreLabel: text('mestre_label').notNull().default('Mestre'),
   },
   (t) => [
     check('tables_scene_https', sql`${t.sceneUrl} is null or ${t.sceneUrl} like 'https://%'`),
+    check(
+      'tables_foundry_url',
+      sql`${t.foundryUrl} is null or (${t.foundryUrl} ~ '^https?://' and char_length(${t.foundryUrl}) <= 500)`,
+    ),
+    check('tables_mestre_label', sql`char_length(${t.mestreLabel}) between 1 and 24`),
     check('tables_systems', sql`cardinality(${t.systems}) between 1 and 10`),
   ],
 )
@@ -358,11 +367,20 @@ export const tableMembers = pgTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     tag: tableTag('tag').notNull().default('espectador'),
     admin: boolean('admin').notNull().default(false),
+    /**
+     * A Jogador's place around the mesa (0, 1, 2…), kept across sessions and
+     * reconnections so cameras never move; null for the Mestre and Espectadores.
+     */
+    seat: integer('seat'),
     joinedAt: timestamp('joined_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     primaryKey({ columns: [t.channelId, t.userId] }),
     index('table_members_user').on(t.userId),
+    uniqueIndex('table_members_seat')
+      .on(t.channelId, t.seat)
+      .where(sql`${t.seat} is not null`),
+    check('table_members_seat_range', sql`${t.seat} is null or ${t.seat} between 0 and 19`),
     /** One Mestre per mesa at a time. */
     uniqueIndex('table_members_one_mestre')
       .on(t.channelId)

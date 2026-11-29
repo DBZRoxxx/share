@@ -6,11 +6,23 @@ import { MusicPanel } from '@/music/music-panel'
 import { ChatProvider, type ChatBackend } from './chat-context'
 import { ChatPanel } from './chat-panel'
 import { useChat } from './chat-store'
-import { ParticipantsPanel } from './participants-panel'
+import { ParticipantsPanel, type PeopleGroups } from './participants-panel'
 import { useRoomUi, type SidePanel as Tab } from './room-ui'
 
 /** Right-hand panel with the chat, the people list and the music as tabs. */
-export function SidePanel({ onInvite, chat }: { onInvite?: () => void; chat: ChatBackend }) {
+export function SidePanel({
+  onInvite,
+  chat,
+  onChat,
+  groupOf,
+}: {
+  onInvite?: () => void
+  chat: ChatBackend
+  /** The view's own chat: the Chat tab hands over to it instead of the call's chat. */
+  onChat?: () => void
+  /** Sections in the people list (e.g. Mestre, Players, Espectadores at a mesa). */
+  groupOf?: PeopleGroups
+}) {
   const panel = useRoomUi((s) => s.panel)
   const setPanel = useRoomUi((s) => s.setPanel)
   const participants = useParticipants()
@@ -38,7 +50,7 @@ export function SidePanel({ onInvite, chat }: { onInvite?: () => void; chat: Cha
               type="button"
               role="tab"
               aria-selected={panel === t.id}
-              onClick={() => setPanel(t.id)}
+              onClick={() => (t.id === 'chat' && onChat ? onChat() : setPanel(t.id))}
               className={cn(
                 'flex flex-1 items-center justify-center gap-1.5 rounded-lg py-1.5 text-sm font-medium transition-colors',
                 panel === t.id ? 'bg-surface-3 text-fg' : 'text-muted hover:text-fg',
@@ -71,7 +83,7 @@ export function SidePanel({ onInvite, chat }: { onInvite?: () => void; chat: Cha
       ) : panel === 'music' ? (
         <MusicPanel />
       ) : (
-        <ParticipantsPanel onInvite={onInvite} />
+        <ParticipantsPanel onInvite={onInvite} groupOf={groupOf} />
       )}
     </aside>
   )

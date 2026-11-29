@@ -1,3 +1,4 @@
+import { foundryAddress } from '@share/shared/foundry'
 import { effectivePresence } from '@share/shared/social'
 import type {
   TableDetail,
@@ -6,9 +7,10 @@ import type {
   TableSummary,
   TableSystem,
 } from '@share/shared/table'
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, desc, eq, inArray } from 'drizzle-orm'
 import type { Db } from '@/db'
 import {
+  characters,
   tableMembers,
   tableRsvps,
   tables,
@@ -40,7 +42,7 @@ export async function tableDetail(
   table: TableRow,
   me: string,
 ): Promise<TableDetail> {
-  const [rows, rsvps] = await Promise.all([
+  const [rows, characterRows, rsvps] = await Promise.all([
     db
       .select({
         userId: users.id,
@@ -49,10 +51,17 @@ export async function tableDetail(
         status: users.status,
         tag: tableMembers.tag,
         admin: tableMembers.admin,
+        seat: tableMembers.seat,
       })
       .from(tableMembers)
       .innerJoin(users, eq(users.id, tableMembers.userId))
       .where(eq(tableMembers.channelId, channel.id)),
+    // Only names: the sheets themselves stay private to their owner and the Mestre.
+    db
+      .select({ ownerId: characters.ownerId, name: characters.name })
+      .from(characters)
+      .where(eq(characters.channelId, channel.id))
+      .orderBy(desc(characters.updatedAt)),
     table.nextSessionAt
       ? db
           .select({ userId: tableRsvps.userId, answer: tableRsvps.answer })
@@ -73,8 +82,14 @@ export async function tableDetail(
       ).catch(() => new Map())
     : new Map()
   const order = { mestre: 0, jogador: 1, espectador: 2 } as const
+  const characterOf = new Map<string, string>()
+  for (const c of characterRows) if (!characterOf.has(c.ownerId)) characterOf.set(c.ownerId, c.name)
   const members: TableMember[] = rows
-    .map((r) => ({ ...r, status: effectivePresence(r.status, live.get(r.userId) ?? null).status }))
+    .map((r) => ({
+      ...r,
+      status: effectivePresence(r.status, live.get(r.userId) ?? null).status,
+      characterName: characterOf.get(r.userId) ?? null,
+    }))
     .sort((a, b) => order[a.tag] - order[b.tag] || a.nickname.localeCompare(b.nickname))
   const mine = members.find((m) => m.userId === me)
   return {
@@ -83,6 +98,8 @@ export async function tableDetail(
     name: channel.name,
     systems: table.systems as TableSystem[],
     scene: { url: table.sceneUrl, caption: table.sceneCaption },
+    foundry: foundryAddress(table.foundryUrl),
+    mestreLabel: table.mestreLabel,
     session: {
       number: table.sessionNumber,
       startedAt: table.sessionStartedAt?.toISOString() ?? null,

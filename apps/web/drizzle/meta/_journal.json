@@ -43,6 +43,20 @@
       "when": 1795921227700,
       "tag": "0005_sheets_published_layout",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795968807142,
+      "tag": "0006_foundry",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1795978067588,
+      "tag": "0007_seats",
+      "breakpoints": true
     }
   ]
 }

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { FOUNDRY_URL_MAX, parseFoundryUrl, type FoundryAddress } from './foundry'
 import { DICE_EXPR_MAX, parseDice } from './dice'
 import type { ProfileStatus } from './profile'
 import type { RollResult } from './chat-protocol'
@@ -111,20 +112,65 @@ export const tableNameSchema = z
 export const tableCreateSchema = z.object({ name: tableNameSchema, systems: tableSystemsSchema })
 export type TableCreate = z.infer<typeof tableCreateSchema>
 
+/** Seats around a mesa for Jogadores (the Mestre sits at the head). */
+export const TABLE_SEATS_MAX = 20
+export const MESTRE_LABEL_MAX = 24
+export const DEFAULT_MESTRE_LABEL = 'Mestre'
+/** The plate under a Jogador's portrait until they have a character at the mesa. */
+export const DEFAULT_PLAYER_LABEL = 'Player'
+
+export const mestreLabelSchema = z
+  .string()
+  .trim()
+  .min(1, 'Escreva um nome para a placa')
+  .max(MESTRE_LABEL_MAX)
+
 export const tableUpdateSchema = z
   .object({
     name: tableNameSchema,
     systems: tableSystemsSchema,
     sceneCaption: z.string().trim().max(SCENE_CAPTION_MAX),
     sceneUrl: z.null(),
+    mestreLabel: mestreLabelSchema,
+    /** The Foundry VTT server of the mesa (null removes it). */
+    foundryUrl: z
+      .string()
+      .max(FOUNDRY_URL_MAX)
+      .nullable()
+      .superRefine((v, ctx) => {
+        const parsed = v === null ? null : parseFoundryUrl(v)
+        if (parsed && 'error' in parsed) ctx.addIssue({ code: 'custom', message: parsed.error })
+      })
+      .transform((v) => {
+        if (v === null) return null
+        const parsed = parseFoundryUrl(v)
+        return 'error' in parsed ? null : parsed.url
+      }),
   })
   .partial()
 export type TableUpdate = z.infer<typeof tableUpdateSchema>
 
 export const tableMemberUpdateSchema = z
-  .object({ tag: tableTagSchema, admin: z.boolean() })
+  .object({
+    tag: tableTagSchema,
+    admin: z.boolean(),
+    /** Moves a Jogador to another place at the mesa (swapping with whoever sits there). */
+    seat: z
+      .number()
+      .int()
+      .min(0)
+      .max(TABLE_SEATS_MAX - 1),
+  })
   .partial()
-  .refine((v) => v.tag !== undefined || v.admin !== undefined, 'Nada para mudar')
+  .refine(
+    (v) => v.tag !== undefined || v.admin !== undefined || v.seat !== undefined,
+    'Nada para mudar',
+  )
+
+/** Where a Jogador's seat is: alternating sides, front to back (0 left, 1 right, 2 left…). */
+export function seatPlace(seat: number): { side: 'left' | 'right'; row: number } {
+  return { side: seat % 2 === 0 ? 'left' : 'right', row: Math.floor(seat / 2) }
+}
 
 export const rollRequestSchema = z.object({
   expr: z
@@ -193,6 +239,10 @@ export interface TableMember {
   status: ProfileStatus
   tag: TableTag
   admin: boolean
+  /** Place at the mesa (Jogadores only), fixed across sessions. */
+  seat: number | null
+  /** Their character at this mesa (latest changed), shown on their portrait. */
+  characterName: string | null
 }
 
 export interface TableSession {
@@ -209,6 +259,10 @@ export interface TableDetail {
   name: string
   systems: TableSystem[]
   scene: { url: string | null; caption: string }
+  /** The Foundry VTT server everyone at the mesa opens (null: the mesa does not use Foundry). */
+  foundry: FoundryAddress | null
+  /** The plate under the Mestre's portrait ("Mestre" unless changed). */
+  mestreLabel: string
   session: TableSession
   members: TableMember[]
   /** The caller's seat (null: not at the mesa yet). */

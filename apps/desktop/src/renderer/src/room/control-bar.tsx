@@ -135,7 +135,10 @@ export function ControlBar({
   watchOnly,
   hideLayout,
   leaveLabel = 'Sair da voz',
+  chat,
 }: {
+  /** The view's own chat (the mesa's): what the Chat button shows and does. */
+  chat?: { active: boolean; toggle: () => void }
   controller: ScreenShareController
   onLeave: () => void
   /** Can't publish (a mesa's Espectador): why, shown instead of mic, camera and screen. */
@@ -271,10 +274,10 @@ export function ControlBar({
         <ControlButton
           label="Chat"
           shortcut="Ctrl+Shift+C"
-          active={panel === 'chat'}
-          onClick={() => togglePanel('chat')}
+          active={chat ? chat.active : panel === 'chat'}
+          onClick={() => (chat ? chat.toggle() : togglePanel('chat'))}
           badge={
-            unread > 0 && panel !== 'chat' ? (
+            !chat && unread > 0 && panel !== 'chat' ? (
               <Badge accent>{unread > 99 ? '99+' : unread}</Badge>
             ) : undefined
           }

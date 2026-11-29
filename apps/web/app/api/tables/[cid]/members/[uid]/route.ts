@@ -13,6 +13,7 @@ import { readBody } from '@/lib/portals/access'
 import { publishPortal } from '@/lib/realtime'
 import { routeKit } from '@/lib/route-kit'
 import { forbiddenAtTable, requireTable } from '@/lib/tables/access'
+import { firstFreeSeat, takenSeats } from '@/lib/tables/seats'
 import { mestreIds, seatOf, tableDetail } from '@/lib/tables/store'
 
 export const runtime = 'nodejs'
@@ -39,8 +40,11 @@ async function target(request: Request, params: Params['params']) {
 }
 
 /**
- * Sets someone's tag (Mestre, Jogador, Espectador) or Admin at this mesa. If
- * they are in the call, what they may publish changes right away.
+ * Sets someone's tag (Mestre, Jogador, Espectador), Admin or place at this
+ * mesa. If they are in the call, what they may publish changes right away.
+ * Jogadores keep a fixed seat: becoming one takes the first free seat, a new
+ * Mestre's seat goes to the Mestre stepping down, and moving to a taken seat
+ * swaps the two.
  */
 export async function PATCH(request: Request, { params }: Params) {
   const limited = kit.limit(request)
@@ -69,25 +73,68 @@ export async function PATCH(request: Request, { params }: Params) {
   const previous = handOver
     ? (await mestreIds(ctx.db, ctx.channel.id)).filter((id) => id !== ctx.target.userId)
     : []
-  const update = ctx.db
-    .update(tableMembers)
-    .set(body)
-    .where(
-      and(eq(tableMembers.channelId, ctx.channel.id), eq(tableMembers.userId, ctx.target.userId)),
-    )
+  const newTag = body.tag ?? ctx.target.tag
+  if (body.seat !== undefined && newTag !== 'jogador') {
+    return kit.json<ErrorResponse>({ error: 'Só Jogadores têm lugar à mesa.' }, 400)
+  }
+
+  const taken = await takenSeats(ctx.db, ctx.channel.id)
+  const mySeat = [...taken].find(([, id]) => id === ctx.target.userId)?.[0] ?? null
+  const at = (userId: string) =>
+    and(eq(tableMembers.channelId, ctx.channel.id), eq(tableMembers.userId, userId))
+  const steps = []
+  let seat: number | null | undefined
+  if (newTag !== 'jogador') {
+    seat = null
+  } else if (body.seat !== undefined && body.seat !== mySeat) {
+    const holder = taken.get(body.seat)
+    if (holder) {
+      // Swap: free the seat first (seats are unique), then trade places.
+      steps.push(ctx.db.update(tableMembers).set({ seat: null }).where(at(holder)))
+      steps.push(ctx.db.update(tableMembers).set({ seat: null }).where(at(ctx.target.userId)))
+      seat = body.seat
+    } else {
+      seat = body.seat
+    }
+  } else if (mySeat === null) {
+    seat = firstFreeSeat(taken)
+  }
   if (previous.length) {
-    await ctx.db.batch([
+    // One Mestre at a time and one person per seat: free the new Mestre's
+    // seat, seat the Mestre stepping down there (or at the first free seat),
+    // and only then crown the new Mestre (below).
+    const free = new Map(taken)
+    if (mySeat !== null) free.delete(mySeat)
+    const handed = mySeat ?? firstFreeSeat(free)
+    if (mySeat !== null) {
+      steps.push(ctx.db.update(tableMembers).set({ seat: null }).where(at(ctx.target.userId)))
+    }
+    steps.push(
       ctx.db
         .update(tableMembers)
-        .set({ tag: 'jogador' })
+        .set({ tag: 'jogador', seat: handed })
         .where(
           and(eq(tableMembers.channelId, ctx.channel.id), inArray(tableMembers.userId, previous)),
         ),
-      update,
-    ])
-  } else {
-    await update
+    )
   }
+  const { seat: _asked, ...rest } = body
+  steps.push(
+    ctx.db
+      .update(tableMembers)
+      .set({ ...rest, ...(seat !== undefined && { seat }) })
+      .where(at(ctx.target.userId)),
+  )
+  if (body.seat !== undefined && taken.get(body.seat) && body.seat !== mySeat) {
+    steps.push(
+      ctx.db
+        .update(tableMembers)
+        .set({ seat: mySeat })
+        .where(at(taken.get(body.seat)!)),
+    )
+  }
+  const [first, ...more] = steps
+  await ctx.db.batch([first!, ...more])
   if (ctx.channel.roomId) {
     const roomId = ctx.channel.roomId
     if (body.tag) {

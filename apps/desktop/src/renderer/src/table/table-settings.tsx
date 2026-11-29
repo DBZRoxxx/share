@@ -1,6 +1,10 @@
 import {
   canAdminTable,
   canRunTable,
+  DEFAULT_MESTRE_LABEL,
+  MESTRE_LABEL_MAX,
+  seatPlace,
+  TABLE_SEATS_MAX,
   SCENE_CAPTION_MAX,
   TABLE_SYSTEM_IDS,
   TABLE_SYSTEMS,
@@ -32,6 +36,7 @@ import { NameAvatar } from '@/room/media-tile'
 import { useCall } from '@/stores/call'
 import { useNav } from '@/stores/nav'
 import { usePortals } from '@/stores/portals'
+import { FoundrySettings } from '@/foundry/foundry-settings'
 import { TableSheets } from '@/sheets/table-sheets'
 import { useTables } from '@/stores/tables'
 
@@ -66,6 +71,7 @@ export function TableSettingsDialog({ table }: { table: TableDetail }) {
             <TabsList className="mx-6 mb-4 self-start">
               <TabsTrigger value="members">Membros</TabsTrigger>
               {runs && <TabsTrigger value="systems">Sistemas e fichas</TabsTrigger>}
+              {runs && <TabsTrigger value="foundry">Foundry</TabsTrigger>}
               {runs && <TabsTrigger value="session">Sessão</TabsTrigger>}
               {runs && <TabsTrigger value="scene">Cena</TabsTrigger>}
               {mayDelete && <TabsTrigger value="danger">Apagar</TabsTrigger>}
@@ -82,6 +88,9 @@ export function TableSettingsDialog({ table }: { table: TableDetail }) {
                     <TableSheets table={table} />
                   </section>
                 </div>
+              </TabsContent>
+              <TabsContent value="foundry">
+                <FoundrySettings table={table} />
               </TabsContent>
               <TabsContent value="session">
                 <Session table={table} />
@@ -122,8 +131,10 @@ function Members({ table }: { table: TableDetail }) {
     <div className="flex flex-col gap-3">
       <p className="text-muted text-xs">
         Tags e Admin valem só nesta mesa. Em outra mesa do mesmo Portal, a mesma pessoa pode ter
-        outro papel. Espectadores assistem e escrevem, sem microfone nem câmera.
+        outro papel. Espectadores assistem e escrevem, sem microfone nem câmera. Cada Jogador tem um
+        lugar fixo à mesa (bom para transmitir: as câmeras não mudam de lugar).
       </p>
+      {canRunTable(table.me) && <MestrePlate table={table} />}
       <ul className="flex flex-col gap-2">
         {table.members.map((m) => (
           <li
@@ -150,6 +161,32 @@ function Members({ table }: { table: TableDetail }) {
                     }))}
                   />
                 </div>
+                {m.tag === 'jogador' && (
+                  <div className="w-36">
+                    <Select
+                      aria-label={`Lugar de ${m.nickname}`}
+                      value={m.seat === null ? undefined : String(m.seat)}
+                      placeholder="Sem lugar"
+                      onValueChange={(v) =>
+                        void save(
+                          tableApi.setMember(table.channelId, m.userId, { seat: Number(v) }),
+                        )
+                      }
+                      options={Array.from({ length: TABLE_SEATS_MAX }, (_, seat) => {
+                        const who = table.members.find(
+                          (o) => o.seat === seat && o.userId !== m.userId,
+                        )
+                        const place = seatPlace(seat)
+                        return {
+                          value: String(seat),
+                          label: `Lugar ${seat + 1} · ${place.side === 'left' ? 'esq.' : 'dir.'}${
+                            who ? ` (troca com ${who.nickname})` : ''
+                          }`,
+                        }
+                      })}
+                    />
+                  </div>
+                )}
                 <label className="text-muted flex items-center gap-1.5 text-xs">
                   Admin
                   <Switch
@@ -188,6 +225,36 @@ function Members({ table }: { table: TableDetail }) {
         ))}
       </ul>
     </div>
+  )
+}
+
+/** The plate under the Mestre's portrait at the mesa ("Mestre" unless changed). */
+function MestrePlate({ table }: { table: TableDetail }) {
+  const [label, setLabel] = useState(table.mestreLabel)
+  const next = label.trim()
+  return (
+    <form
+      className="flex items-end gap-2"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (next && next !== table.mestreLabel)
+          void save(tableApi.update(table.channelId, { mestreLabel: next }))
+      }}
+    >
+      <div className="flex-1">
+        <Field label="Placa do Mestre" hint="Aparece sob o retrato do Mestre na mesa.">
+          <Input
+            value={label}
+            maxLength={MESTRE_LABEL_MAX}
+            placeholder={DEFAULT_MESTRE_LABEL}
+            onChange={(e) => setLabel(e.target.value)}
+          />
+        </Field>
+      </div>
+      <Button type="submit" disabled={!next || next === table.mestreLabel}>
+        Salvar
+      </Button>
+    </form>
   )
 }
 

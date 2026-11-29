@@ -24,8 +24,11 @@ export const tableApi = {
       body: image,
       headers: { 'Content-Type': image.type || 'image/webp' },
     }),
-  setMember: (id: string, userId: string, change: { tag?: TableTag; admin?: boolean }) =>
-    apiCall<TableDetail>(`/api/tables/${id}/members/${userId}`, send('PATCH', change)),
+  setMember: (
+    id: string,
+    userId: string,
+    change: { tag?: TableTag; admin?: boolean; seat?: number },
+  ) => apiCall<TableDetail>(`/api/tables/${id}/members/${userId}`, send('PATCH', change)),
   removeMember: (id: string, userId: string) =>
     apiCall<void>(`/api/tables/${id}/members/${userId}`, send('DELETE')),
   roll: (id: string, input: { expr: string; label?: string; secret?: boolean }) =>

@@ -25,7 +25,7 @@ export async function GET(request: Request, { params }: Params) {
   return kit.json<TableDetail>(await tableDetail(ctx.db, ctx.channel, ctx.table, ctx.user.id))
 }
 
-/** Name, systems and scene caption. Mesa admins only. */
+/** Name and systems (mesa admins); scene, Foundry server and the Mestre's plate (also the Mestre). */
 export async function PATCH(request: Request, { params }: Params) {
   const limited = kit.limit(request)
   if (limited) return limited
@@ -33,9 +33,11 @@ export async function PATCH(request: Request, { params }: Params) {
   if (ctx instanceof Response) return ctx
   const body = await readBody(request, tableUpdateSchema, kit.CORS)
   if (body instanceof Response) return body
-  const captionOnly = Object.keys(body).every((k) => k === 'sceneCaption' || k === 'sceneUrl')
-  // Mestres may change the scene; everything else is for the mesa's Admins.
-  const allowed = canAdminTable(ctx.seat) || (captionOnly && ctx.seat?.tag === 'mestre')
+  const mestreOnly = Object.keys(body).every(
+    (k) => k === 'sceneCaption' || k === 'sceneUrl' || k === 'foundryUrl' || k === 'mestreLabel',
+  )
+  // Mestres may change the scene and the Foundry server; everything else is for the mesa's Admins.
+  const allowed = canAdminTable(ctx.seat) || (mestreOnly && ctx.seat?.tag === 'mestre')
   if (!allowed) return forbiddenAtTable(kit.CORS, 'Só os admins da mesa podem mudar isso.')
 
   if (body.name) {
@@ -45,6 +47,8 @@ export async function PATCH(request: Request, { params }: Params) {
     ...(body.systems && { systems: body.systems }),
     ...(body.sceneCaption !== undefined && { sceneCaption: body.sceneCaption }),
     ...(body.sceneUrl === null && { sceneUrl: null }),
+    ...(body.foundryUrl !== undefined && { foundryUrl: body.foundryUrl }),
+    ...(body.mestreLabel !== undefined && { mestreLabel: body.mestreLabel }),
   }
   if (Object.keys(tableUpdate).length) {
     await ctx.db.update(tables).set(tableUpdate).where(eq(tables.channelId, ctx.channel.id))

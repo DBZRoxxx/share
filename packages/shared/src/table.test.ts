@@ -7,6 +7,7 @@ import {
   canRunTable,
   canSendNote,
   rollRequestSchema,
+  seatPlace,
   tableCreateSchema,
   tableNameSchema,
   type TableSeat,
@@ -70,5 +71,17 @@ describe('mesa schemas', () => {
   it('only accepts real dice expressions', () => {
     expect(rollRequestSchema.parse({ expr: '1d20+5' })).toEqual({ expr: '1d20+5', secret: false })
     expect(rollRequestSchema.safeParse({ expr: 'drop table' }).success).toBe(false)
+  })
+})
+
+describe('seatPlace', () => {
+  it('alternates sides, front to back', () => {
+    expect([0, 1, 2, 3, 4].map(seatPlace)).toEqual([
+      { side: 'left', row: 0 },
+      { side: 'right', row: 0 },
+      { side: 'left', row: 1 },
+      { side: 'right', row: 1 },
+      { side: 'left', row: 2 },
+    ])
   })
 })

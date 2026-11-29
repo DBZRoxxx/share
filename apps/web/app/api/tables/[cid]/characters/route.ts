@@ -10,7 +10,7 @@ import { and, eq } from 'drizzle-orm'
 import { characters, sheetTemplates, tableSheets } from '@/db/schema'
 import { readBody } from '@/lib/portals/access'
 import { routeKit } from '@/lib/route-kit'
-import { notifyCharacter } from '@/lib/sheets/notify'
+import { notifyCharacter, notifyCharacterName } from '@/lib/sheets/notify'
 import { characterSummaries, publishedTemplate, toCharacter } from '@/lib/sheets/store'
 import { forbiddenAtTable, requireTable } from '@/lib/tables/access'
 
@@ -87,6 +87,7 @@ export async function POST(request: Request, { params }: Params) {
     )
   }
   void notifyCharacter(ctx.db, created)
+  void notifyCharacterName(ctx.db, ctx.channel.id)
   return kit.json<CharacterResponse>(
     {
       character: toCharacter(created, ctx.user.nickname),

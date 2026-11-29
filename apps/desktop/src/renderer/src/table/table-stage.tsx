@@ -1,20 +1,25 @@
-import {
-  useParticipants,
-  useRoomContext,
-  useTracks,
-  type TrackReferenceOrPlaceholder,
-} from '@livekit/components-react'
+import { useParticipants, useRoomContext, useTracks } from '@livekit/components-react'
 import {
   canPublish,
   canRunTable,
   canSendNote,
   TABLE_SYSTEMS,
-  TABLE_TAG_ATTR,
   type TableDetail,
-  type TableTag,
 } from '@share/shared/table'
-import { Track, type Participant } from 'livekit-client'
-import { Feather, ImageOff, Play, ScrollText, Settings, Square } from 'lucide-react'
+import { Track } from 'livekit-client'
+import {
+  ExternalLink,
+  Feather,
+  ImageOff,
+  Maximize2,
+  X,
+  Minimize2,
+  Play,
+  RotateCw,
+  ScrollText,
+  Settings,
+  Square,
+} from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -26,29 +31,32 @@ import type { ChatBackend } from '@/room/chat-context'
 import { ChatProvider } from '@/room/chat-context'
 import { ChatPanel } from '@/room/chat-panel'
 import { ControlBar } from '@/room/control-bar'
-import { displayName, MediaTile } from '@/room/media-tile'
+import { MediaTile } from '@/room/media-tile'
 import { useRoomUi } from '@/room/room-ui'
 import type { ScreenShareController } from '@/room/screen-share'
 import { SidePanel } from '@/room/side-panel'
 import { useRoomChatBackend } from '@/room/use-chat'
-import { SeatBar } from '@/screens/characters'
+import { FoundrySlot } from '@/foundry/foundry-host'
+import {
+  canStartHere,
+  defaultWorld,
+  startLocalFoundry,
+  useLocalFoundry,
+} from '@/foundry/local-foundry'
 import { SessionSheet, useSeatBars } from '@/sheets/table-characters'
 import { useCall } from '@/stores/call'
+import { useFoundry } from '@/stores/foundry'
 import { useTableCharacters } from '@/stores/sheets'
 import { useTables } from '@/stores/tables'
 import { DicePanel } from './dice-panel'
+import { AroundTable, type Spot } from './table-seats'
 import { elapsed, sessionsPlayed } from './format'
-import { NoteComposer, NotesStack, writeNote } from './notes'
-
-/** Someone's tag at the mesa: the call's attribute (updated live), else the mesa's list. */
-function tagOf(p: Participant, table: TableDetail): TableTag {
-  const live = p.attributes[TABLE_TAG_ATTR] as TableTag | undefined
-  return live ?? table.members.find((m) => m.userId === p.identity)?.tag ?? 'espectador'
-}
+import { NoteComposer, writeNote } from './notes'
 
 /**
- * The mesa while playing (B1): the Mestre at the head, the Jogadores around a
- * felt table with the scene in the middle, spectators watching from the side.
+ * The mesa while playing (B1): the Mestre's portrait at the head, each
+ * Jogador's at their fixed seat, and Foundry, the scene or a shared screen on
+ * the felt in the middle.
  */
 export function TableStage({
   table,
@@ -59,92 +67,136 @@ export function TableStage({
   chat: ChatBackend
   controller: ScreenShareController
 }) {
+  const id = table.channelId
   const participants = useParticipants()
   const cameras = useTracks([{ source: Track.Source.Camera, withPlaceholder: true }], {
     onlySubscribed: false,
   })
-  const screens = useTracks([Track.Source.ScreenShare])
+  const screenTracks = useTracks([Track.Source.ScreenShare])
   const byIdentity = useMemo(
     () => new Map(cameras.map((t) => [t.participant.identity, t])),
     [cameras],
   )
-  const seated = (tag: TableTag) =>
-    participants
-      .filter((p) => tagOf(p, table) === tag)
-      .sort((a, b) => displayName(a).localeCompare(displayName(b)))
-  const mestres = seated('mestre')
-  const jogadores = seated('jogador')
-  const watching = seated('espectador')
-  const screen = screens[0]
+  const screensBy = useMemo(
+    () => new Map(screenTracks.map((t) => [t.participant.identity, t])),
+    [screenTracks],
+  )
   const roomChat = useRoomChatBackend(
     useRoomContext(),
     useCall((s) => s.target?.roomId ?? ''),
     table.name,
   )
-  const panel = useRoomUi((s) => s.panel)
-  const showCallPanel = panel === 'music' || panel === 'people'
+  const roomPanel = useRoomUi((s) => s.panel)
+  const showCallPanel = roomPanel === 'music' || roomPanel === 'people'
   const [tab, setTab] = useState<'chat' | 'dice' | 'sheet'>('chat')
-  const bars = useSeatBars(table.channelId)
-  const hasSheets = useTableCharacters(table.channelId).length > 0
+  const bars = useSeatBars(id)
+  const foundryView = useFoundry((s) => s.view[id] ?? 'foundry')
+  const foundryOn = !!table.foundry && foundryView === 'foundry'
+  const expandedFlag = useFoundry((s) => !!s.expanded[id])
+  const expanded = foundryOn && expandedFlag
+  const hasSheets = useTableCharacters(id).length > 0
+  // Share's chat, dice and sheets stay next to the mesa (Foundry is only the VTT).
+  const asideHidden = useFoundry((s) => !!s.asideHidden[id])
+  const asideShown = !showCallPanel && !asideHidden
+  const showAside = (next: 'chat' | 'dice' | 'sheet') => {
+    useRoomUi.getState().setPanel(null)
+    useFoundry.getState().setAsideHidden(id, false)
+    setTab(next)
+  }
+  const toggleChat = () => {
+    if (asideShown && tab === 'chat') useFoundry.getState().setAsideHidden(id, true)
+    else showAside('chat')
+  }
+  const openSheet = () => {
+    if (asideShown && tab === 'sheet') setTab('chat')
+    else showAside('sheet')
+  }
+  // The spotlight: a camera or a shared screen in the middle, instead of Foundry or the scene.
+  const [spot, setSpot] = useState<Spot | null>(null)
+  const spotTrack = spot
+    ? spot.source === 'screen'
+      ? screensBy.get(spot.identity)
+      : byIdentity.get(spot.identity)
+    : undefined
+  const toggleSpot = (next: Spot) =>
+    setSpot((cur) =>
+      cur && cur.identity === next.identity && cur.source === next.source ? null : next,
+    )
+  const tagByUser = useMemo(() => new Map(table.members.map((m) => [m.userId, m.tag])), [table])
+  const peopleGroups = useMemo(
+    () => ({
+      order: ['Mestre', 'Players', 'Espectadores'],
+      of: (p: { identity: string }) => {
+        const tag = tagByUser.get(p.identity)
+        return tag === 'mestre' ? 'Mestre' : tag === 'jogador' ? 'Players' : 'Espectadores'
+      },
+    }),
+    [tagByUser],
+  )
   const mayNote = table.members.some(
     (m) => m.userId !== table.me?.userId && canSendNote(table.me, [m]),
   )
+  const firstScreen = screenTracks[0]
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <TableHeader
         table={table}
         mayNote={mayNote}
-        sheetOpen={tab === 'sheet' && !showCallPanel}
-        onSheet={hasSheets ? () => setTab((t) => (t === 'sheet' ? 'chat' : 'sheet')) : undefined}
+        sheetOpen={tab === 'sheet' && asideShown}
+        onSheet={hasSheets ? openSheet : undefined}
       />
       <div className="flex min-h-0 flex-1">
-        <div className="bg-wood/40 relative flex min-w-0 flex-1 flex-col p-4">
-          <div className="border-wood bg-felt relative flex min-h-0 flex-1 flex-col gap-3 rounded-[48px] border-[10px] p-4 shadow-[inset_0_0_60px_rgba(0,0,0,0.45)]">
-            <SeatRow
-              label="Cabeceira · Mestre"
-              people={mestres}
-              tracks={byIdentity}
-              bars={bars}
-              empty="O Mestre ainda não sentou."
-            />
-            <div className="relative flex min-h-0 flex-1 items-center justify-center">
-              {screen ? (
-                <div className="h-full w-full max-w-4xl">
-                  <MediaTile trackRef={screen} variant="main" doubleClick="fullscreen" />
-                </div>
-              ) : (
-                <Scene table={table} />
-              )}
+        <AroundTable
+          table={table}
+          participants={participants}
+          tracks={byIdentity}
+          screens={screensBy}
+          bars={bars}
+          spot={spotTrack ? spot : null}
+          onSpot={toggleSpot}
+          hideSeats={expanded}
+        >
+          {spotTrack ? (
+            <div className="absolute inset-1.5 overflow-hidden rounded-[18px]">
+              <div className="h-full w-full [&>*]:h-full">
+                <MediaTile trackRef={spotTrack} variant="main" doubleClick="fullscreen" />
+              </div>
+              <button
+                type="button"
+                onClick={() => setSpot(null)}
+                className="bg-bg/80 text-fg hover:bg-bg absolute top-3 right-3 z-10 flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold shadow-lg backdrop-blur"
+              >
+                <X className="size-3.5" />
+                {foundryOn ? 'Voltar ao Foundry' : 'Tirar do destaque'}
+              </button>
             </div>
-            <SeatRow
-              label="Jogadores"
-              people={jogadores}
-              tracks={byIdentity}
-              bars={bars}
-              empty="Nenhum jogador na mesa ainda."
-            />
-          </div>
-          {watching.length > 0 && (
-            <p className="text-muted mt-2 truncate text-center text-xs">
-              Assistindo: {watching.map(displayName).join(', ')}
-            </p>
+          ) : foundryOn ? (
+            <FoundrySlot className="h-full w-full" />
+          ) : firstScreen ? (
+            <div className="h-full w-full max-w-4xl">
+              <MediaTile trackRef={firstScreen} variant="main" doubleClick="fullscreen" />
+            </div>
+          ) : (
+            <Scene table={table} />
           )}
-          <NotesStack table={table} />
-        </div>
+        </AroundTable>
 
         {showCallPanel ? (
-          <SidePanel chat={roomChat} />
-        ) : (
+          <SidePanel chat={roomChat} onChat={() => showAside('chat')} groupOf={peopleGroups} />
+        ) : !asideShown ? null : (
           <aside
             className={cn(
               'border-border bg-surface flex shrink-0 flex-col border-l transition-[width]',
               tab === 'sheet' ? 'w-[440px]' : 'w-80',
             )}
           >
-            <div className="bg-surface-2 m-3 mb-2 flex rounded-xl p-1" role="tablist">
-              {(hasSheets ? (['chat', 'dice', 'sheet'] as const) : (['chat', 'dice'] as const)).map(
-                (t) => (
+            <div className="m-3 mb-2 flex items-center gap-1">
+              <div className="bg-surface-2 flex flex-1 rounded-xl p-1" role="tablist">
+                {(hasSheets
+                  ? (['chat', 'dice', 'sheet'] as const)
+                  : (['chat', 'dice'] as const)
+                ).map((t) => (
                   <button
                     key={t}
                     type="button"
@@ -158,8 +210,16 @@ export function TableStage({
                   >
                     {t === 'chat' ? 'Chat' : t === 'dice' ? 'Dados' : 'Ficha'}
                   </button>
-                ),
-              )}
+                ))}
+              </div>
+              <button
+                type="button"
+                aria-label="Fechar o painel"
+                onClick={() => useFoundry.getState().setAsideHidden(id, true)}
+                className="text-muted hover:bg-surface-2 hover:text-fg rounded-lg p-1.5"
+              >
+                <X className="size-4" />
+              </button>
             </div>
             {tab === 'chat' ? (
               <ChatProvider value={chat}>
@@ -178,6 +238,7 @@ export function TableStage({
         onLeave={() => useCall.getState().leave()}
         leaveLabel="Sair da mesa"
         hideLayout
+        chat={{ active: asideShown && tab === 'chat', toggle: toggleChat }}
         watchOnly={
           canPublish(table.me)
             ? undefined
@@ -202,6 +263,27 @@ function TableHeader({
 }) {
   const now = useNow(30_000)
   const runs = canRunTable(table.me)
+  const local = useLocalFoundry(table.foundry)
+  /** Starting a session with this computer's Foundry closed: offer to open it. */
+  const startSession = async () => {
+    await act(() => tableApi.session(table.channelId, 'start'))
+    const status = await local.check()
+    if (!table.foundry || !status || !canStartHere(status)) return
+    const world = defaultWorld(table.channelId, status)
+    const title = status.worlds.find((w) => w.id === world)?.title
+    toast('O Foundry deste computador está fechado.', {
+      id: `foundry-start-${table.channelId}`,
+      duration: 20_000,
+      description: title ? `Abrir no mundo ${title}?` : 'Abrir agora?',
+      action: {
+        label: 'Abrir o Foundry',
+        onClick: () =>
+          void startLocalFoundry(table.channelId, table.foundry!.url, world).then((ok) => {
+            if (ok) useFoundry.getState().controls?.home()
+          }),
+      },
+    })
+  }
   const live = table.session.startedAt
   const act = (fn: () => Promise<TableDetail>) =>
     fn()
@@ -223,6 +305,7 @@ function TableHeader({
         {table.systems.map((s) => TABLE_SYSTEMS[s].name).join(' · ')}
       </span>
       <div className="ml-auto flex items-center gap-2">
+        {table.foundry && <FoundryControls table={table} />}
         {onSheet && (
           <Button size="sm" variant={sheetOpen ? 'secondary' : 'ghost'} onClick={onSheet}>
             <ScrollText /> {table.me?.tag === 'mestre' ? 'Fichas' : 'Sua ficha'}
@@ -243,11 +326,7 @@ function TableHeader({
               <Square /> Encerrar sessão
             </Button>
           ) : (
-            <Button
-              size="sm"
-              variant="primary"
-              onClick={() => void act(() => tableApi.session(table.channelId, 'start'))}
-            >
+            <Button size="sm" variant="primary" onClick={() => void startSession()}>
               <Play /> Iniciar sessão
             </Button>
           ))}
@@ -266,48 +345,81 @@ function TableHeader({
   )
 }
 
-function SeatRow({
-  label,
-  people,
-  tracks,
-  bars,
-  empty,
-}: {
-  label: string
-  people: Participant[]
-  tracks: Map<string, TrackReferenceOrPlaceholder>
-  /** Seat bars (life) the user may see: their own; every one for the Mestre. */
-  bars: ReturnType<typeof useSeatBars>
-  empty: string
-}) {
+/** Foundry or the scene in the middle, Foundry over the whole stage, reload, open outside. */
+function FoundryControls({ table }: { table: TableDetail }) {
+  const id = table.channelId
+  const view = useFoundry((s) => s.view[id] ?? 'foundry')
+  const expanded = useFoundry((s) => !!s.expanded[id])
+  const controls = useFoundry((s) => s.controls)
+  const icon =
+    'text-muted hover:bg-surface-2 hover:text-fg flex size-8 items-center justify-center rounded-lg'
   return (
-    <section aria-label={label} className="flex shrink-0 flex-col items-center gap-1.5">
-      <p className="text-parchment/70 text-[10px] font-semibold tracking-[0.2em] uppercase">
-        {label}
-      </p>
-      {people.length === 0 ? (
-        <p className="text-parchment/50 py-6 text-xs italic">{empty}</p>
-      ) : (
-        <div className="flex max-w-full flex-wrap justify-center gap-3">
-          {people.map((p) => {
-            const ref = tracks.get(p.identity)
-            const bar = bars.get(p.identity)
-            return (
-              <div key={p.identity} className="flex w-48 flex-col gap-1 xl:w-56">
-                <div className="aspect-video overflow-hidden rounded-2xl shadow-lg shadow-black/40">
-                  {ref && <MediaTile trackRef={ref} variant="strip" doubleClick="fullscreen" />}
-                </div>
-                {bar && (
-                  <div className="bg-bg/70 rounded-full px-2 py-0.5" title={bar.name}>
-                    <SeatBar seat={bar} compact />
-                  </div>
-                )}
-              </div>
-            )
-          })}
-        </div>
+    <div className="flex items-center gap-1">
+      <div className="bg-surface-2 flex rounded-lg p-0.5" role="tablist" aria-label="Meio da mesa">
+        {(['foundry', 'scene'] as const).map((v) => (
+          <button
+            key={v}
+            type="button"
+            role="tab"
+            aria-selected={view === v}
+            onClick={() => useFoundry.getState().setView(id, v)}
+            className={cn(
+              'h-7 rounded-md px-2.5 text-xs font-semibold',
+              view === v ? 'bg-surface-3 text-fg' : 'text-muted hover:text-fg',
+            )}
+          >
+            {v === 'foundry' ? 'Foundry' : 'Cena'}
+          </button>
+        ))}
+      </div>
+      {view === 'foundry' && (
+        <>
+          <Tooltip
+            content={
+              expanded
+                ? 'Mostrar as câmeras em volta da mesa'
+                : 'Só o Foundry (esconder as câmeras)'
+            }
+          >
+            <button
+              type="button"
+              aria-label={
+                expanded
+                  ? 'Mostrar as câmeras em volta da mesa'
+                  : 'Só o Foundry (esconder as câmeras)'
+              }
+              onClick={() => useFoundry.getState().toggleExpanded(id)}
+              className={icon}
+            >
+              {expanded ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
+            </button>
+          </Tooltip>
+          <Tooltip content="Recarregar o Foundry">
+            <button
+              type="button"
+              aria-label="Recarregar o Foundry"
+              disabled={!controls}
+              onClick={() => controls?.reload()}
+              className={icon}
+            >
+              <RotateCw className="size-4" />
+            </button>
+          </Tooltip>
+          <Tooltip content={`Abrir no navegador (${table.foundry?.label ?? ''})`}>
+            <button
+              type="button"
+              aria-label="Abrir o Foundry no navegador"
+              onClick={() => {
+                if (table.foundry) void window.share.app.openExternal(table.foundry.url)
+              }}
+              className={icon}
+            >
+              <ExternalLink className="size-4" />
+            </button>
+          </Tooltip>
+        </>
       )}
-    </section>
+    </div>
   )
 }
 

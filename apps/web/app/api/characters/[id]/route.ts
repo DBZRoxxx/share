@@ -13,7 +13,7 @@ import { publicBlobAuth } from '@/lib/public-blob'
 import { routeKit } from '@/lib/route-kit'
 import { requireCharacter, type CharacterContext } from '@/lib/sheets/access'
 import { applyDataPatch } from '@/lib/sheets/data'
-import { notifyCharacter } from '@/lib/sheets/notify'
+import { notifyCharacter, notifyCharacterName } from '@/lib/sheets/notify'
 import { publishedTemplate, toCharacter } from '@/lib/sheets/store'
 
 export const runtime = 'nodejs'
@@ -77,6 +77,7 @@ export async function PATCH(request: Request, { params }: Params) {
     .where(eq(characters.id, ctx.character.id))
     .returning()
   void notifyCharacter(ctx.db, row!)
+  if (body.name !== undefined) void notifyCharacterName(ctx.db, ctx.channel.id)
   return kit.json<CharacterResponse>(response(ctx, row!))
 }
 
@@ -95,5 +96,6 @@ export async function DELETE(request: Request, { params }: Params) {
   )
   if (auth) for (const url of urls) void del(url, auth).catch(() => undefined)
   void notifyCharacter(ctx.db, ctx.character, true)
+  void notifyCharacterName(ctx.db, ctx.channel.id)
   return new Response(null, { status: 204, headers: kit.CORS })
 }
