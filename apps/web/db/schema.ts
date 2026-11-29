@@ -5,6 +5,7 @@ import {
   check,
   index,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
   primaryKey,
@@ -362,6 +363,10 @@ export const tableMembers = pgTable(
   (t) => [
     primaryKey({ columns: [t.channelId, t.userId] }),
     index('table_members_user').on(t.userId),
+    /** One Mestre per mesa at a time. */
+    uniqueIndex('table_members_one_mestre')
+      .on(t.channelId)
+      .where(sql`${t.tag} = 'mestre'`),
   ],
 )
 
@@ -403,3 +408,101 @@ export const tableNotes = pgTable(
 )
 
 export type TableRow = typeof tables.$inferSelect
+
+/**
+ * Fichas. A template (the sheet's layout) belongs to a Portal so it can be used
+ * at any of its mesas; a mesa attaches templates and publishes them to its
+ * players. A character is one person's filled sheet at one mesa, seen only by
+ * its owner and that mesa's Mestre. Layouts and data are validated by
+ * packages/shared/src/sheet.ts.
+ */
+
+export const sheetState = pgEnum('sheet_state', ['draft', 'published', 'unpublished'])
+export const characterStatus = pgEnum('character_status', [
+  'draft',
+  'pending',
+  'approved',
+  'returned',
+])
+
+export const sheetTemplates = pgTable(
+  'sheet_templates',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    portalId: uuid('portal_id')
+      .notNull()
+      .references(() => portals.id, { onDelete: 'cascade' }),
+    /** A system id from shared/src/table.ts, or `custom`. */
+    system: text('system').notNull(),
+    name: text('name').notNull(),
+    layout: jsonb('layout').notNull(),
+    /** Goes up by one each time the layout is saved. */
+    version: integer('version').notNull().default(1),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('sheet_templates_portal').on(t.portalId),
+    check('sheet_templates_name', sql`char_length(${t.name}) between 1 and 60`),
+  ],
+)
+
+export const tableSheets = pgTable(
+  'table_sheets',
+  {
+    channelId: uuid('channel_id')
+      .notNull()
+      .references(() => channels.id, { onDelete: 'cascade' }),
+    templateId: uuid('template_id')
+      .notNull()
+      .references(() => sheetTemplates.id, { onDelete: 'cascade' }),
+    state: sheetState('state').notNull().default('draft'),
+    /**
+     * What players get: a copy of the template's layout and version taken when
+     * the Mestre publishes, so edits stay a draft until the next publish.
+     * Null until first published.
+     */
+    publishedVersion: integer('published_version'),
+    publishedLayout: jsonb('published_layout'),
+    addedAt: timestamp('added_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.channelId, t.templateId] })],
+)
+
+export const characters = pgTable(
+  'characters',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    channelId: uuid('channel_id')
+      .notNull()
+      .references(() => channels.id, { onDelete: 'cascade' }),
+    templateId: uuid('template_id')
+      .notNull()
+      .references(() => sheetTemplates.id, { onDelete: 'cascade' }),
+    ownerId: uuid('owner_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    portraitUrl: text('portrait_url'),
+    /** Values by field key; keys no longer in the template are kept. */
+    data: jsonb('data').notNull().default({}),
+    status: characterStatus('status').notNull().default('draft'),
+    reviewNote: text('review_note').notNull().default(''),
+    createdAt: createdAt(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('characters_one_per_sheet').on(t.channelId, t.templateId, t.ownerId),
+    index('characters_owner').on(t.ownerId),
+    check('characters_name', sql`char_length(${t.name}) between 1 and 60`),
+    check(
+      'characters_portrait_https',
+      sql`${t.portraitUrl} is null or ${t.portraitUrl} like 'https://%'`,
+    ),
+    check('characters_review_note', sql`char_length(${t.reviewNote}) <= 500`),
+  ],
+)
+
+export type SheetTemplateRow = typeof sheetTemplates.$inferSelect
+export type CharacterRow = typeof characters.$inferSelect

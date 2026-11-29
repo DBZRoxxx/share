@@ -32,6 +32,7 @@ import { NameAvatar } from '@/room/media-tile'
 import { useCall } from '@/stores/call'
 import { useNav } from '@/stores/nav'
 import { usePortals } from '@/stores/portals'
+import { TableSheets } from '@/sheets/table-sheets'
 import { useTables } from '@/stores/tables'
 
 const save = (p: Promise<TableDetail>) =>
@@ -64,7 +65,7 @@ export function TableSettingsDialog({ table }: { table: TableDetail }) {
           <Tabs defaultValue="members" className="flex min-h-0 flex-1 flex-col">
             <TabsList className="mx-6 mb-4 self-start">
               <TabsTrigger value="members">Membros</TabsTrigger>
-              {admin && <TabsTrigger value="systems">Sistemas</TabsTrigger>}
+              {runs && <TabsTrigger value="systems">Sistemas e fichas</TabsTrigger>}
               {runs && <TabsTrigger value="session">Sessão</TabsTrigger>}
               {runs && <TabsTrigger value="scene">Cena</TabsTrigger>}
               {mayDelete && <TabsTrigger value="danger">Apagar</TabsTrigger>}
@@ -74,7 +75,13 @@ export function TableSettingsDialog({ table }: { table: TableDetail }) {
                 <Members table={table} />
               </TabsContent>
               <TabsContent value="systems">
-                <Systems table={table} />
+                <div className="flex flex-col gap-6">
+                  {admin && <Systems table={table} />}
+                  <section className="flex flex-col gap-2">
+                    <h3 className="text-sm font-semibold">Fichas da mesa</h3>
+                    <TableSheets table={table} />
+                  </section>
+                </div>
               </TabsContent>
               <TabsContent value="session">
                 <Session table={table} />
@@ -96,8 +103,13 @@ export function TableSettingsDialog({ table }: { table: TableDetail }) {
 function Members({ table }: { table: TableDetail }) {
   const admin = canAdminTable(table.me)
   const setTag = async (userId: string, nickname: string, tag: TableTag, before: TableTag) => {
+    const previous = table.members.find((m) => m.tag === 'mestre')
     const done = await save(tableApi.setMember(table.channelId, userId, { tag }))
-    if (done) {
+    if (done && tag === 'mestre') {
+      // One Mestre per mesa: the previous one became a Jogador.
+      const who = previous?.userId === table.me?.userId ? 'você' : previous?.nickname
+      toast(`${nickname} agora é o Mestre${who ? `; ${who} passou a Jogador` : ''}.`)
+    } else if (done) {
       toast(`${nickname} agora é ${TAG_LABEL[tag]}.`, {
         action: {
           label: 'Desfazer',
@@ -187,8 +199,8 @@ function Systems({ table }: { table: TableDetail }) {
   return (
     <div className="flex flex-col gap-3">
       <p className="text-muted text-xs">
-        O primeiro sistema é o principal: define as rolagens rápidas da mesa. As fichas de cada
-        sistema chegam numa próxima versão.
+        O primeiro sistema é o principal: define as rolagens rápidas da mesa. Para trazer a ficha
+        pronta de um sistema, use Adicionar ficha abaixo.
       </p>
       <div className="grid gap-2 sm:grid-cols-2">
         {TABLE_SYSTEM_IDS.map((id) => {

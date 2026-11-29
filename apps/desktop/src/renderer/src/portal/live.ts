@@ -19,6 +19,7 @@ import { useFriends } from '@/stores/friends'
 import { openWhisperUserId, useNav } from '@/stores/nav'
 import { findChannel, usePortals } from '@/stores/portals'
 import { usePrefs } from '@/stores/prefs'
+import { useSheets } from '@/stores/sheets'
 import { useTables } from '@/stores/tables'
 import { closeChannels, forEachLoadedChannel, loadedChannel } from './channel-chat'
 
@@ -75,6 +76,7 @@ export function usePortalsLive() {
       usePortals.getState().reset()
       useFriends.getState().reset()
       useTables.getState().reset()
+      useSheets.getState().reset()
     }
   }, [userId])
 }
@@ -134,6 +136,16 @@ function onUserEvent(event: UserEvent) {
         result: event.result,
       })
       return
+    case 'character':
+      useSheets.getState().onCharacterEvent(event.id, event.channelId, !!event.deleted)
+      return
+    case 'sheet-published':
+      void useSheets.getState().loadTableSheets(event.channelId)
+      toast(`Ficha nova em ${event.tableName}: ${event.name}`, {
+        id: `sheet-${event.templateId}`,
+        description: 'Você já pode criar um personagem com ela no saguão da mesa.',
+      })
+      return
   }
 }
 
@@ -191,9 +203,17 @@ function onPortalEvent(portalId: string, event: PortalEvent) {
     case 'members-presence':
       if (store.members[portalId]) void store.loadMembers(portalId)
       return
-    case 'table':
+    case 'table': {
       if (useTables.getState().details[event.channelId])
         void useTables.getState().load(event.channelId)
+      // Tags may have changed: the Mestre sees every character, others only theirs.
+      const sheets = useSheets.getState()
+      if (sheets.tableCharacters[event.channelId]) void sheets.loadTableCharacters(event.channelId)
+      if (sheets.tableSheets[event.channelId]) void sheets.loadTableSheets(event.channelId)
+      return
+    }
+    case 'sheets':
+      useSheets.getState().onSheetsEvent(event.channelId)
       return
     case 'members':
       void store.refreshPortal(portalId)

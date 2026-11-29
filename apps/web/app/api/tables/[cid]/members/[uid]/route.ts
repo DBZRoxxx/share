@@ -5,7 +5,7 @@ import {
   tableMemberUpdateSchema,
   type TableDetail,
 } from '@share/shared/table'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, inArray } from 'drizzle-orm'
 import { z } from 'zod'
 import { tableMembers } from '@/db/schema'
 import { reseatParticipant } from '@/lib/livekit'
@@ -13,7 +13,7 @@ import { readBody } from '@/lib/portals/access'
 import { publishPortal } from '@/lib/realtime'
 import { routeKit } from '@/lib/route-kit'
 import { forbiddenAtTable, requireTable } from '@/lib/tables/access'
-import { seatOf, tableDetail } from '@/lib/tables/store'
+import { mestreIds, seatOf, tableDetail } from '@/lib/tables/store'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -58,17 +58,47 @@ export async function PATCH(request: Request, { params }: Params) {
       return kit.json<ErrorResponse>({ error: 'A mesa precisa de pelo menos um Admin.' }, 409)
     }
   }
-  await ctx.db
+  // A mesa has one Mestre at a time: the Mestre steps down only by choosing another.
+  if (ctx.target.tag === 'mestre' && body.tag && body.tag !== 'mestre') {
+    return kit.json<ErrorResponse>(
+      { error: 'Escolha outra pessoa como Mestre; quem é Mestre hoje passa a Jogador.' },
+      409,
+    )
+  }
+  const handOver = body.tag === 'mestre' && ctx.target.tag !== 'mestre'
+  const previous = handOver
+    ? (await mestreIds(ctx.db, ctx.channel.id)).filter((id) => id !== ctx.target.userId)
+    : []
+  const update = ctx.db
     .update(tableMembers)
     .set(body)
     .where(
       and(eq(tableMembers.channelId, ctx.channel.id), eq(tableMembers.userId, ctx.target.userId)),
     )
-  if (body.tag && ctx.channel.roomId) {
-    void reseatParticipant(ctx.channel.roomId, ctx.target.userId, {
-      tag: body.tag,
-      canPublish: canPublish({ ...ctx.target, tag: body.tag }),
-    })
+  if (previous.length) {
+    await ctx.db.batch([
+      ctx.db
+        .update(tableMembers)
+        .set({ tag: 'jogador' })
+        .where(
+          and(eq(tableMembers.channelId, ctx.channel.id), inArray(tableMembers.userId, previous)),
+        ),
+      update,
+    ])
+  } else {
+    await update
+  }
+  if (ctx.channel.roomId) {
+    const roomId = ctx.channel.roomId
+    if (body.tag) {
+      void reseatParticipant(roomId, ctx.target.userId, {
+        tag: body.tag,
+        canPublish: canPublish({ ...ctx.target, tag: body.tag }),
+      })
+    }
+    for (const id of previous) {
+      void reseatParticipant(roomId, id, { tag: 'jogador', canPublish: true })
+    }
   }
   void publishPortal(ctx.portal.id, { type: 'table', channelId: ctx.channel.id })
   return kit.json<TableDetail>(await tableDetail(ctx.db, ctx.channel, ctx.table, ctx.user.id))

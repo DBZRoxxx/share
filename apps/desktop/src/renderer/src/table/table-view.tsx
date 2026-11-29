@@ -23,6 +23,7 @@ import { NameAvatar } from '@/room/media-tile'
 import { useAuth } from '@/stores/auth'
 import { useCall } from '@/stores/call'
 import { usePortals } from '@/stores/portals'
+import { LobbyCharacters, useTableFichas } from '@/sheets/table-characters'
 import { useTables } from '@/stores/tables'
 import { sessionWhen, sessionsPlayed } from './format'
 import { TableSettingsDialog } from './table-settings'
@@ -66,6 +67,7 @@ export function TableView({ portal, channel }: { portal: PortalSummary; channel:
     [channel.id, channel.name, conversation, myId, names],
   )
   useMarkRead(channel.id, conversation)
+  useTableFichas(channel.id)
 
   if (!detail) {
     return (
@@ -236,6 +238,8 @@ function Lobby({
               </p>
             )}
           </section>
+
+          <LobbyCharacters table={table} />
 
           {(['mestre', 'jogador', 'espectador'] as const).map((tag) => {
             const list = byTag(tag)

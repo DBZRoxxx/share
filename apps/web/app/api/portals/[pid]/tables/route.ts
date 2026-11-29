@@ -9,6 +9,7 @@ import { canView } from '@/lib/portals/permissions'
 import { markPortalRooms } from '@/lib/portals/voice-rooms'
 import { publishPortal } from '@/lib/realtime'
 import { routeKit } from '@/lib/route-kit'
+import { seedTableSheets } from '@/lib/sheets/store'
 import { tableDetail } from '@/lib/tables/store'
 
 export const runtime = 'nodejs'
@@ -21,7 +22,8 @@ type Params = { params: Promise<{ pid: string }> }
 
 /**
  * Opens a mesa in the Portal. Any member may: whoever creates it is its Mestre
- * and Admin (tags and Admin are per mesa).
+ * and Admin (tags and Admin are per mesa). Each system's ready-made sheet
+ * comes attached and published.
  */
 export async function POST(request: Request, { params }: Params) {
   const limited = kit.limit(request)
@@ -53,6 +55,7 @@ export async function POST(request: Request, { params }: Params) {
     ctx.db
       .insert(tableMembers)
       .values({ channelId, userId: ctx.user.id, tag: 'mestre', admin: true }),
+    ...seedTableSheets(ctx.db, ctx.portal.id, channelId, body.systems, ctx.user.id),
   ])
   void publishPortal(ctx.portal.id, { type: 'channels' })
   const [channel] = await ctx.db.select().from(channels).where(eq(channels.id, channelId))

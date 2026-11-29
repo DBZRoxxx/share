@@ -12,6 +12,7 @@ import { usePortalsLive } from '@/portal/live'
 import { PortalSwitcher } from '@/portal/portal-switcher'
 import { UserCardDialog } from '@/components/user-card'
 import { usePresenceBeat } from '@/social/presence'
+import { CharacterScreen, CharactersScreen } from '@/screens/characters'
 import { CompleteProfileScreen } from '@/screens/complete-profile'
 import { FriendsScreen } from '@/screens/friends'
 import { InviteScreen } from '@/screens/invite'
@@ -19,6 +20,7 @@ import { LoginScreen } from '@/screens/login'
 import { NewPortalScreen } from '@/screens/new-portal'
 import { PortalScreen } from '@/screens/portal'
 import { PortalsScreen } from '@/screens/portals'
+import { SheetEditorScreen } from '@/sheets/sheet-editor'
 import { SettingsDialog } from '@/room/settings-dialog'
 import { useAuth } from '@/stores/auth'
 import { useCall } from '@/stores/call'
@@ -191,6 +193,16 @@ export function App() {
             <NewPortalScreen />
           ) : view.name === 'friends' ? (
             <FriendsScreen userId={view.userId} />
+          ) : view.name === 'characters' ? (
+            <CharactersScreen />
+          ) : view.name === 'character' ? (
+            <CharacterScreen key={view.id} id={view.id} />
+          ) : view.name === 'sheetEditor' ? (
+            <SheetEditorScreen
+              key={view.templateId}
+              templateId={view.templateId}
+              channelId={view.channelId}
+            />
           ) : view.name === 'invite' ? (
             <InviteScreen key={view.code} code={view.code} />
           ) : (

@@ -116,7 +116,7 @@ export function DicePanel({ table }: { table: TableDetail }) {
               onChange={(e) => setSecret(e.target.checked)}
               className="accent-[var(--color-accent)]"
             />
-            <EyeOff className="size-4" /> Rolar oculto (só os Mestres veem)
+            <EyeOff className="size-4" /> Rolar oculto (só você vê)
           </label>
         )}
         <Button type="submit" variant="primary" disabled={busy || !expr.trim()}>
@@ -128,7 +128,7 @@ export function DicePanel({ table }: { table: TableDetail }) {
       {mine.length > 0 && (
         <section>
           <h3 className="text-muted mb-2 text-[11px] font-semibold tracking-widest uppercase">
-            Ocultas · só os Mestres veem
+            Ocultas · só você vê
           </h3>
           <ul className="flex flex-col gap-1.5">
             {mine

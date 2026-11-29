@@ -13,6 +13,12 @@ export type View =
   | { name: 'invite'; code: string }
   /** Companheiros, with the Sussurro with `userId` open. */
   | { name: 'friends'; userId: string | null }
+  /** Personagens: every character of the user. */
+  | { name: 'characters' }
+  /** One character's sheet; `back` is the screen it was opened from. */
+  | { name: 'character'; id: string; back: View }
+  /** The sheet editor (B13) for a template of a mesa. */
+  | { name: 'sheetEditor'; templateId: string; channelId: string; back: View }
 
 const LAST_CHANNEL_KEY = 'share-last-channel'
 
@@ -35,6 +41,12 @@ interface NavState {
   openPortal: (portalId: string, channelId?: string | null) => void
   openInvite: (code: string) => void
   openFriends: (userId?: string | null) => void
+  goCharacters: () => void
+  /** Opens a character, coming back to the current screen. */
+  openCharacter: (id: string) => void
+  openSheetEditor: (templateId: string, channelId: string) => void
+  /** Goes back from a character or the editor. */
+  back: () => void
 }
 
 export const useNav = create<NavState>()((set, get) => ({
@@ -52,6 +64,16 @@ export const useNav = create<NavState>()((set, get) => ({
   },
   openInvite: (code) => set({ view: { name: 'invite', code } }),
   openFriends: (userId) => set({ view: { name: 'friends', userId: userId ?? null } }),
+  goCharacters: () => set({ view: { name: 'characters' } }),
+  openCharacter: (id) => set((s) => ({ view: { name: 'character', id, back: s.view } })),
+  openSheetEditor: (templateId, channelId) =>
+    set((s) => ({ view: { name: 'sheetEditor', templateId, channelId, back: s.view } })),
+  back: () =>
+    set((s) =>
+      s.view.name === 'character' || s.view.name === 'sheetEditor'
+        ? { view: s.view.back }
+        : { view: { name: 'portals' } },
+    ),
 }))
 
 /** The channel on screen, if a Portal is open. */

@@ -14,6 +14,9 @@
     "./portal": "./src/portal.ts",
     "./profile": "./src/profile.ts",
     "./room": "./src/room.ts",
+    "./sheet": "./src/sheet.ts",
+    "./sheet-formula": "./src/sheet-formula.ts",
+    "./sheets": "./src/sheets/index.ts",
     "./social": "./src/social.ts",
     "./table": "./src/table.ts"
   },

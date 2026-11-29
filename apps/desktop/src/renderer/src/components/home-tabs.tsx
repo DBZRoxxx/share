@@ -3,14 +3,21 @@ import { useSocialBadge } from '@/stores/friends'
 import { useNav } from '@/stores/nav'
 import { portalHasUnread, usePortals } from '@/stores/portals'
 
-/** "Portais | Companheiros" in the title bar of the home screens. */
-export function HomeTabs({ current }: { current: 'portals' | 'friends' }) {
+/** "Portais | Companheiros | Personagens" in the title bar of the home screens. */
+export function HomeTabs({ current }: { current: 'portals' | 'friends' | 'characters' }) {
   const social = useSocialBadge()
   const portalsUnread = usePortals((s) => s.portals.some(portalHasUnread))
   const tabs = [
     { id: 'portals' as const, label: 'Portais', dot: portalsUnread, count: 0 },
     { id: 'friends' as const, label: 'Companheiros', dot: false, count: social },
+    { id: 'characters' as const, label: 'Personagens', dot: false, count: 0 },
   ]
+  const go = (id: (typeof tabs)[number]['id']) => {
+    const nav = useNav.getState()
+    if (id === 'portals') nav.goPortals()
+    else if (id === 'friends') nav.openFriends()
+    else nav.goCharacters()
+  }
   return (
     <nav aria-label="Seções" className="no-drag flex items-center gap-1">
       {tabs.map((t) => (
@@ -18,9 +25,7 @@ export function HomeTabs({ current }: { current: 'portals' | 'friends' }) {
           key={t.id}
           type="button"
           aria-current={current === t.id ? 'page' : undefined}
-          onClick={() =>
-            t.id === 'portals' ? useNav.getState().goPortals() : useNav.getState().openFriends()
-          }
+          onClick={() => go(t.id)}
           className={cn(
             'flex h-7 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors',
             current === t.id

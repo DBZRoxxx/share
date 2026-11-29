@@ -361,6 +361,8 @@ export type PortalEvent =
   | { type: 'members-presence' }
   /** A mesa changed: members, tags, scene, session. */
   | { type: 'table'; channelId: string }
+  /** The sheets (templates) of a mesa changed: added, edited, published. */
+  | { type: 'sheets'; channelId: string }
 
 /** What the server publishes to one person. */
 export type UserEvent =
@@ -386,6 +388,16 @@ export type UserEvent =
       expr: string
       label?: string
       result: RollResult
+    }
+  /** A character changed or was deleted (to its owner and the mesa's Mestre only). */
+  | { type: 'character'; id: string; channelId: string; deleted?: boolean }
+  /** A Mestre published a sheet at a mesa the person sits at. */
+  | {
+      type: 'sheet-published'
+      channelId: string
+      templateId: string
+      name: string
+      tableName: string
     }
 
 export const portalEventSchema = z.custom<PortalEvent>(
