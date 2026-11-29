@@ -173,7 +173,7 @@ export function findChannel(
 
 /** True when a text channel has messages the user has not seen. */
 export const isUnread = (portal: PortalSummary, channel: PortalChannel) =>
-  channel.kind === 'text' && channel.lastSeq > (portal.reads[channel.id] ?? 0)
+  channel.kind !== 'voice' && channel.lastSeq > (portal.reads[channel.id] ?? 0)
 
 export const portalHasUnread = (portal: PortalSummary) =>
   portal.channels.some((c) => isUnread(portal, c))

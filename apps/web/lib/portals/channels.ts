@@ -49,7 +49,7 @@ export function toChannel(row: ChannelRow): PortalChannel {
     id: row.id,
     // Portal channels always have a Portal and are text or voice (dm: Sussurros).
     portalId: row.portalId!,
-    kind: row.kind as ChannelKind,
+    kind: row.kind as PortalChannel['kind'],
     name: row.name,
     topic: row.topic,
     position: row.position,

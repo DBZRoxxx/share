@@ -45,3 +45,30 @@ export async function roomParticipants(
   )
   return result
 }
+
+/**
+ * A mesa tag changed for someone who may be in the call right now: update
+ * their tag attribute and whether they may publish (spectators only watch).
+ * Not in the room: nothing to do (their next token carries the new tag).
+ */
+export async function reseatParticipant(
+  roomId: string,
+  identity: string,
+  attrs: { tag: string; canPublish: boolean },
+): Promise<void> {
+  const svc = roomService()
+  if (!svc) return
+  try {
+    await svc.updateParticipant(roomId, identity, {
+      attributes: { 'share.tag': attrs.tag },
+      permission: {
+        canPublish: attrs.canPublish,
+        canSubscribe: true,
+        canPublishData: true,
+        canUpdateMetadata: true,
+      },
+    })
+  } catch {
+    // Not connected to that room right now.
+  }
+}

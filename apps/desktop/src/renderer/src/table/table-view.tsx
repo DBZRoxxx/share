@@ -1,0 +1,308 @@
+import type { PortalChannel, PortalSummary } from '@share/shared/portal'
+import {
+  canPublish,
+  canRunTable,
+  TABLE_SYSTEMS,
+  TAG_LABEL,
+  type TableDetail,
+  type TableTag,
+} from '@share/shared/table'
+import { CalendarClock, Eye, Loader2, Settings, Swords, WifiOff } from 'lucide-react'
+import { useEffect, useMemo } from 'react'
+import { toast } from 'sonner'
+import { StatusDot } from '@/components/account-ui'
+import { Button } from '@/components/ui/button'
+import { tableApi } from '@/lib/table-api'
+import { cn } from '@/lib/utils'
+import { openChannel } from '@/portal/channel-chat'
+import { usePortalUi } from '@/portal/portal-ui'
+import { useMarkRead } from '@/portal/text-channel'
+import { ChatProvider, makeChatActions, type ChatBackend } from '@/room/chat-context'
+import { ChatPanel } from '@/room/chat-panel'
+import { NameAvatar } from '@/room/media-tile'
+import { useAuth } from '@/stores/auth'
+import { useCall } from '@/stores/call'
+import { usePortals } from '@/stores/portals'
+import { useTables } from '@/stores/tables'
+import { sessionWhen, sessionsPlayed } from './format'
+import { TableSettingsDialog } from './table-settings'
+import { TableStage } from './table-stage'
+
+const me = () => {
+  const profile = useAuth.getState().profile
+  return { id: profile?.id ?? '', name: profile?.nickname ?? 'Você' }
+}
+const onSeq = (channelId: string, seq: number) => usePortals.getState().bumpChannel(channelId, seq)
+
+/** A mesa: its lobby (next session, who plays, chat) or, once seated, the game itself. */
+export function TableView({ portal, channel }: { portal: PortalSummary; channel: PortalChannel }) {
+  const detail = useTables((s) => s.details[channel.id] ?? null)
+  const myId = useAuth((s) => s.profile?.id ?? '')
+  const here = useCall((s) => s.target?.channelId === channel.id)
+  const status = useCall((s) => s.status)
+
+  // Opening the mesa takes a place at it (as Espectador the first time).
+  useEffect(() => {
+    void tableApi
+      .join(channel.id)
+      .then((d) => useTables.getState().set(d))
+      .catch((e: unknown) =>
+        toast.error(e instanceof Error ? e.message : 'Não deu para abrir a mesa.'),
+      )
+  }, [channel.id])
+
+  const conversation = useMemo(() => openChannel(channel.id, me, onSeq), [channel.id])
+  const names = useMemo(() => new Map(detail?.members.map((m) => [m.userId, m.nickname])), [detail])
+  const backend = useMemo<ChatBackend>(
+    () => ({
+      id: channel.id,
+      store: conversation.store,
+      actions: makeChatActions(() => conversation),
+      me: myId,
+      nameOf: (identity) => names.get(identity) ?? null,
+      placeholder: `Mensagem em ${channel.name}`,
+      audience: 'na mesa',
+    }),
+    [channel.id, channel.name, conversation, myId, names],
+  )
+  useMarkRead(channel.id, conversation)
+
+  if (!detail) {
+    return (
+      <div className="flex flex-1 items-center justify-center">
+        <Loader2 className="text-accent size-6 animate-spin" />
+      </div>
+    )
+  }
+
+  const settings = <TableSettingsDialog table={detail} />
+  if (here && status.state === 'connected') {
+    return (
+      <>
+        <TableStage table={detail} chat={backend} controller={status.controller} />
+        {settings}
+      </>
+    )
+  }
+  return (
+    <>
+      <Lobby portal={portal} channel={channel} table={detail} chat={backend} />
+      {settings}
+    </>
+  )
+}
+
+function Lobby({
+  portal,
+  channel,
+  table,
+  chat,
+}: {
+  portal: PortalSummary
+  channel: PortalChannel
+  table: TableDetail
+  chat: ChatBackend
+}) {
+  const here = useCall((s) => s.target?.channelId === channel.id)
+  const status = useCall((s) => s.status)
+  const elsewhere = useCall((s) =>
+    s.target && s.target.channelId !== channel.id ? s.target : null,
+  )
+  const inVoice = usePortals((s) => s.voice[channel.id]?.length ?? 0)
+  const seat = () => {
+    if (!channel.roomId) return
+    useCall.getState().join({
+      kind: 'portal',
+      portalId: portal.id,
+      channelId: channel.id,
+      roomId: channel.roomId,
+      name: channel.name,
+      place: portal.name,
+      channelKind: 'table',
+    })
+  }
+  const byTag = (tag: TableTag) => table.members.filter((m) => m.tag === tag)
+  const next = table.session.next
+  const myId = table.me?.userId
+  const answer = next
+    ? next.going.includes(myId ?? '')
+      ? 'yes'
+      : next.notGoing.includes(myId ?? '')
+        ? 'no'
+        : null
+    : null
+  const rsvp = (a: 'yes' | 'no') =>
+    tableApi
+      .rsvp(channel.id, a)
+      .then((d) => useTables.getState().set(d))
+      .catch((e: unknown) => toast.error(e instanceof Error ? e.message : 'Não deu certo.'))
+
+  return (
+    <div className="flex min-h-0 flex-1">
+      <div className="flex min-w-0 flex-1 flex-col overflow-y-auto">
+        <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 px-8 py-8">
+          <header className="flex items-start gap-4">
+            <span className="bg-felt border-wood text-parchment flex size-14 shrink-0 items-center justify-center rounded-2xl border-4">
+              <Swords className="size-7" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <h1 className="font-display text-2xl font-bold">{table.name}</h1>
+              <p className="text-muted text-sm">
+                {table.systems.map((s) => TABLE_SYSTEMS[s].name).join(' · ')}
+              </p>
+              <p className="text-muted mt-1 text-xs">
+                {table.session.startedAt
+                  ? `Sessão ${table.session.number} acontecendo agora`
+                  : table.session.number
+                    ? sessionsPlayed(table.session.number)
+                    : 'Nenhuma sessão jogada ainda'}
+                {inVoice > 0 && ` · ${inVoice} na mesa`}
+              </p>
+            </div>
+            <button
+              type="button"
+              aria-label="Configurar a mesa"
+              onClick={() => usePortalUi.getState().set({ tableSettings: channel.id })}
+              className="text-muted hover:bg-surface-2 hover:text-fg flex size-9 items-center justify-center rounded-lg"
+            >
+              <Settings className="size-4" />
+            </button>
+          </header>
+
+          {next && (
+            <section className="border-border bg-surface flex flex-wrap items-center gap-4 rounded-2xl border p-4">
+              <CalendarClock className="text-accent size-6" />
+              <div className="min-w-0 flex-1">
+                <p className="text-muted text-xs font-semibold tracking-widest uppercase">
+                  Próxima sessão
+                </p>
+                <p className="font-display text-lg font-bold">{sessionWhen(next.at)}</p>
+                {next.note && <p className="text-muted text-sm">{next.note}</p>}
+                <p className="text-muted mt-1 text-xs">
+                  {next.going.length || next.notGoing.length
+                    ? `${next.going.length} ${next.going.length === 1 ? 'vai' : 'vão'}`
+                    : 'Ninguém respondeu ainda'}
+                  {next.notGoing.length > 0 &&
+                    ` · ${next.notGoing.length} não ${next.notGoing.length === 1 ? 'vai' : 'vão'}`}
+                </p>
+              </div>
+              <div className="flex gap-2">
+                <Button
+                  size="sm"
+                  variant={answer === 'yes' ? 'primary' : 'secondary'}
+                  onClick={() => void rsvp('yes')}
+                >
+                  Vou
+                </Button>
+                <Button
+                  size="sm"
+                  variant={answer === 'no' ? 'primary' : 'ghost'}
+                  onClick={() => void rsvp('no')}
+                >
+                  Não vou
+                </Button>
+              </div>
+            </section>
+          )}
+
+          <section className="flex flex-col items-center gap-2 py-2">
+            {here && status.state === 'connecting' ? (
+              <Button size="lg" variant="primary" disabled>
+                <Loader2 className="animate-spin" /> Sentando à mesa…
+              </Button>
+            ) : here && (status.state === 'error' || status.state === 'disconnected') ? (
+              <div className="flex flex-col items-center gap-2 text-center">
+                <p className="text-danger flex items-center gap-2 text-sm">
+                  <WifiOff className="size-4" /> {status.message}
+                </p>
+                <Button variant="primary" onClick={() => useCall.getState().retry()}>
+                  Tentar de novo
+                </Button>
+              </div>
+            ) : (
+              <Button size="lg" variant="primary" onClick={seat}>
+                {canPublish(table.me) ? <Swords /> : <Eye />}
+                {canPublish(table.me) ? 'Sentar à mesa' : 'Assistir a mesa'}
+              </Button>
+            )}
+            {!canPublish(table.me) && (
+              <p className="text-muted text-xs">
+                Espectadores assistem e escrevem. O Mestre pode te sentar como Jogador.
+              </p>
+            )}
+            {elsewhere && (
+              <p className="text-muted text-xs">
+                Você sai de {elsewhere.name} ({elsewhere.place}).
+              </p>
+            )}
+          </section>
+
+          {(['mestre', 'jogador', 'espectador'] as const).map((tag) => {
+            const list = byTag(tag)
+            if (!list.length) return null
+            return (
+              <section key={tag}>
+                <h2 className="text-muted mb-2 text-[11px] font-semibold tracking-widest uppercase">
+                  {tag === 'mestre' ? 'Mestre' : tag === 'jogador' ? 'Jogadores' : 'Espectadores'} —{' '}
+                  {list.length}
+                </h2>
+                <ul className="grid gap-2 sm:grid-cols-2">
+                  {list.map((m) => (
+                    <li
+                      key={m.userId}
+                      className="border-border flex items-center gap-2.5 rounded-xl border px-3 py-2"
+                    >
+                      <span className="relative">
+                        <NameAvatar seed={m.userId} name={m.nickname} size="sm" src={m.avatarUrl} />
+                        <span className="absolute -right-0.5 -bottom-0.5">
+                          <StatusDot status={m.status} />
+                        </span>
+                      </span>
+                      <span className="min-w-0 flex-1 truncate text-sm font-medium">
+                        {m.nickname}
+                      </span>
+                      <span
+                        className={cn(
+                          'rounded px-1.5 py-px text-[10px] font-semibold tracking-wide',
+                          m.tag === 'mestre'
+                            ? 'bg-accent/15 text-accent'
+                            : 'bg-surface-2 text-muted',
+                        )}
+                      >
+                        {TAG_LABEL[m.tag].toUpperCase()}
+                      </span>
+                      {m.admin && (
+                        <span className="text-muted text-[10px] font-semibold">ADMIN</span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )
+          })}
+          {canRunTable(table.me) && !next && (
+            <p className="text-muted text-sm">
+              Dica: marque a próxima sessão em{' '}
+              <button
+                type="button"
+                className="text-accent underline-offset-2 hover:underline"
+                onClick={() => usePortalUi.getState().set({ tableSettings: channel.id })}
+              >
+                Configurar a mesa
+              </button>
+              . Todo o Portal fica sabendo.
+            </p>
+          )}
+        </div>
+      </div>
+      <aside className="border-border bg-surface flex w-96 shrink-0 flex-col border-l">
+        <p className="text-muted px-4 pt-3 text-[11px] font-semibold tracking-widest uppercase">
+          Chat da mesa
+        </p>
+        <ChatProvider value={chat}>
+          <ChatPanel />
+        </ChatProvider>
+      </aside>
+    </div>
+  )
+}

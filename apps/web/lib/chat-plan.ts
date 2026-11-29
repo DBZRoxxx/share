@@ -10,12 +10,14 @@ export const MAX_CLOCK_SKEW_MS = 30_000
  *   mf:<msgId>  attachment id of that message
  *   f:<fileId>  message that owns the attachment
  *   p:<fileId>  blob pathname once uploaded
+ *   r:<msgId>   set for dice rolls (written by the server only)
  */
 export const metaKey = {
   author: (msgId: string) => `m:${msgId}`,
   fileOf: (msgId: string) => `mf:${msgId}`,
   owner: (fileId: string) => `f:${fileId}`,
   path: (fileId: string) => `p:${fileId}`,
+  roll: (msgId: string) => `r:${msgId}`,
 }
 
 export interface PlannedEvent {
@@ -55,8 +57,11 @@ export async function planEvents({
   const events: ChatEvent[] = []
   for (const item of raw) {
     const parsed = chatEventSchema.safeParse(item)
-    if (parsed.success) events.push(parsed.data)
-    else rejected.push({ id: idOf(item), reason: 'invalid' })
+    if (!parsed.success) rejected.push({ id: idOf(item), reason: 'invalid' })
+    // Dice rolls are rolled and written by the server (POST /api/tables/<id>/roll).
+    else if (parsed.data.kind === 'roll')
+      rejected.push({ id: parsed.data.id, reason: 'server only' })
+    else events.push(parsed.data)
   }
 
   const fields = new Set<string>()
@@ -64,6 +69,7 @@ export async function planEvents({
     if (isChatAction(e)) {
       fields.add(metaKey.author(e.target))
       fields.add(metaKey.fileOf(e.target))
+      fields.add(metaKey.roll(e.target))
     } else {
       fields.add(metaKey.author(e.id))
       if (e.kind === 'file') fields.add(metaKey.owner(e.file.id))
@@ -100,6 +106,10 @@ export async function planEvents({
       const author = meta.get(metaKey.author(event.target))
       // Reactions to a message that has not reached the server yet are fine
       // (clients ignore orphans); changing a message needs to know its author.
+      if (event.kind !== 'react' && meta.get(metaKey.roll(event.target))) {
+        reject('rolls stay')
+        continue
+      }
       if (event.kind !== 'react') {
         if (!author) {
           reject('unknown message')

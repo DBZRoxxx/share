@@ -17,6 +17,8 @@ export interface CallTarget {
   place: string
   /** The other person of a Sussurro call. */
   peerId?: string
+  /** A Portal call in a mesa (its own screen) rather than a voice channel. */
+  channelKind?: 'voice' | 'table'
 }
 
 export type CallStatus =

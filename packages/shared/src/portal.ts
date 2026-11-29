@@ -2,6 +2,8 @@ import { z } from 'zod'
 import type { ChatEnvelope } from './chat-protocol'
 import type { ProfileStatus } from './profile'
 import type { RingEndReason } from './social'
+import type { TableNote, TableSummary } from './table'
+import type { RollResult } from './chat-protocol'
 import { PROTOCOL, ROOM_ID_ALPHABET } from './room'
 
 /**
@@ -223,7 +225,8 @@ export function parseInviteInput(input: string): string | null {
 export interface PortalChannel {
   id: string
   portalId: string
-  kind: ChannelKind
+  /** `table`: a mesa (created through /api/portals/<id>/tables). */
+  kind: ChannelKind | 'table'
   name: string
   topic: string
   position: number
@@ -231,6 +234,8 @@ export interface PortalChannel {
   roomId: string | null
   /** Seq of the newest message in a text channel (0 when empty). */
   lastSeq: number
+  /** For mesas: sessions and systems at a glance. */
+  table?: TableSummary
 }
 
 export interface Portal {
@@ -354,6 +359,8 @@ export type PortalEvent =
   | { type: 'voice'; channelId: string }
   /** Someone in the Portal came online, went offline or changed what they are doing. */
   | { type: 'members-presence' }
+  /** A mesa changed: members, tags, scene, session. */
+  | { type: 'table'; channelId: string }
 
 /** What the server publishes to one person. */
 export type UserEvent =
@@ -369,6 +376,17 @@ export type UserEvent =
       from: { id: string; nickname: string; avatarUrl: string | null }
     }
   | { type: 'ring-end'; channelId: string; reason: RingEndReason }
+  /** A note (whisper at a mesa) sent to or by the person. */
+  | { type: 'table-note'; note: TableNote }
+  /** A Mestre rolled in secret (to the mesa's Mestres only). */
+  | {
+      type: 'secret-roll'
+      channelId: string
+      from: { id: string; nickname: string }
+      expr: string
+      label?: string
+      result: RollResult
+    }
 
 export const portalEventSchema = z.custom<PortalEvent>(
   (v) => typeof v === 'object' && v !== null && typeof (v as { type?: unknown }).type === 'string',

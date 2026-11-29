@@ -4,6 +4,7 @@ import type { ResumeState } from '@shared/ipc'
 import { useEffect } from 'react'
 import { toast, Toaster } from 'sonner'
 import { CallHost } from '@/call/call-host'
+import { ScreenErrorBoundary } from '@/components/error-boundary'
 import { Logo } from '@/components/logo'
 import { TitleBar } from '@/components/title-bar'
 import { TooltipProvider } from '@/components/ui/primitives'
@@ -174,23 +175,28 @@ export function App() {
   return (
     <TooltipProvider delayDuration={400}>
       <CallHost>
-        {auth === 'loading' ? (
-          <SplashScreen />
-        ) : auth === 'signedOut' ? (
-          <LoginScreen />
-        ) : auth === 'needsProfile' ? (
-          <CompleteProfileScreen />
-        ) : view.name === 'portal' ? (
-          <PortalScreen portalId={view.portalId} channelId={view.channelId} />
-        ) : view.name === 'newPortal' ? (
-          <NewPortalScreen />
-        ) : view.name === 'friends' ? (
-          <FriendsScreen userId={view.userId} />
-        ) : view.name === 'invite' ? (
-          <InviteScreen key={view.code} code={view.code} />
-        ) : (
-          <PortalsScreen />
-        )}
+        <ScreenErrorBoundary
+          resetKey={JSON.stringify(view) + auth}
+          onReset={() => useNav.getState().goPortals()}
+        >
+          {auth === 'loading' ? (
+            <SplashScreen />
+          ) : auth === 'signedOut' ? (
+            <LoginScreen />
+          ) : auth === 'needsProfile' ? (
+            <CompleteProfileScreen />
+          ) : view.name === 'portal' ? (
+            <PortalScreen portalId={view.portalId} channelId={view.channelId} />
+          ) : view.name === 'newPortal' ? (
+            <NewPortalScreen />
+          ) : view.name === 'friends' ? (
+            <FriendsScreen userId={view.userId} />
+          ) : view.name === 'invite' ? (
+            <InviteScreen key={view.code} code={view.code} />
+          ) : (
+            <PortalsScreen />
+          )}
+        </ScreenErrorBoundary>
         <PortalSwitcher />
         <UserCardDialog />
       </CallHost>

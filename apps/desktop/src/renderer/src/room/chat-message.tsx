@@ -40,6 +40,7 @@ import { FileAttachment, ImageAttachment } from './chat-attachment'
 import { replyQuote, useChatBackend, useChatState } from './chat-context'
 import { openUserCard } from '@/components/user-card'
 import { EmojiPicker } from './emoji-picker'
+import { RollCard } from './roll-card'
 import { NameAvatar } from './media-tile'
 
 export const QUICK_REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏']
@@ -133,6 +134,13 @@ export const MessageRow = memo(function MessageRow({
     body = (
       <>
         <GifMessage gif={payload.gif} />
+        <div>{meta}</div>
+      </>
+    )
+  } else if (payload.kind === 'roll') {
+    body = (
+      <>
+        <RollCard roll={payload} />
         <div>{meta}</div>
       </>
     )

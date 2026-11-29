@@ -60,13 +60,17 @@ export async function DELETE(request: Request, { params }: Params) {
 
   const [members, channelRows] = await Promise.all([
     memberIds(ctx.db, ctx.portal.id),
-    ctx.db.select({ id: channels.id }).from(channels).where(eq(channels.portalId, ctx.portal.id)),
+    ctx.db
+      .select({ id: channels.id, kind: channels.kind })
+      .from(channels)
+      .where(eq(channels.portalId, ctx.portal.id)),
   ])
   await ctx.db.delete(portals).where(eq(portals.id, ctx.portal.id))
 
   // Files go after the rows: a failure here only leaves blobs that expire anyway.
   void deleteFiles(
     channelRows.map((c) => `channels/${c.id}/`),
+    channelRows.filter((c) => c.kind === 'table').map((c) => `tables/${c.id}/`),
     ctx.portal.iconUrl,
   ).catch((error: unknown) => console.warn('portal file cleanup failed', error))
 
@@ -75,7 +79,7 @@ export async function DELETE(request: Request, { params }: Params) {
   return new Response(null, { status: 204, headers: kit.CORS })
 }
 
-async function deleteFiles(prefixes: string[], iconUrl: string | null) {
+async function deleteFiles(prefixes: string[], publicPrefixes: string[], iconUrl: string | null) {
   for (const prefix of prefixes) {
     let cursor: string | undefined
     do {
@@ -85,6 +89,17 @@ async function deleteFiles(prefixes: string[], iconUrl: string | null) {
     } while (cursor)
   }
   const auth = publicBlobAuth()
+  // Mesa scene images live in the public store.
+  if (auth) {
+    for (const prefix of publicPrefixes) {
+      const page = await list({ prefix, limit: 1000, ...auth })
+      if (page.blobs.length)
+        await del(
+          page.blobs.map((b) => b.url),
+          auth,
+        )
+    }
+  }
   if (iconUrl && auth && iconUrl.includes('.public.blob.vercel-storage.com/')) {
     await del(iconUrl, auth)
   }

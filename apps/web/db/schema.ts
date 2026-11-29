@@ -93,7 +93,7 @@ export const joinMode = pgEnum('portal_join_mode', ['invite', 'approval'])
 export const invitePolicy = pgEnum('portal_invite_policy', ['admins', 'members'])
 export const portalRole = pgEnum('portal_role', ['admin', 'member'])
 /** `dm`: a Sussurro between two people (no Portal), see dm_threads. */
-export const channelKind = pgEnum('channel_kind', ['text', 'voice', 'dm'])
+export const channelKind = pgEnum('channel_kind', ['text', 'voice', 'dm', 'table'])
 
 export const portals = pgTable(
   'portals',
@@ -166,7 +166,7 @@ export const channels = pgTable(
     check('channels_topic_length', sql`char_length(${t.topic}) <= 120`),
     check(
       'channels_room_kind',
-      sql`(${t.kind}::text in ('voice', 'dm')) = (${t.roomId} is not null)`,
+      sql`(${t.kind}::text in ('voice', 'dm', 'table')) = (${t.roomId} is not null)`,
     ),
     check('channels_dm_portal', sql`(${t.portalId} is null) = (${t.kind}::text = 'dm')`),
   ],
@@ -315,3 +315,91 @@ export const dmThreads = pgTable(
 )
 
 export type FriendshipRow = typeof friendships.$inferSelect
+
+/**
+ * Mesas: a channel of kind `table` in a Portal, with its own members and tags
+ * (valid only at that mesa), a scene, and sessions.
+ */
+
+export const tableTag = pgEnum('table_tag', ['mestre', 'jogador', 'espectador'])
+export const rsvpAnswer = pgEnum('rsvp_answer', ['yes', 'no'])
+
+export const tables = pgTable(
+  'tables',
+  {
+    channelId: uuid('channel_id')
+      .primaryKey()
+      .references(() => channels.id, { onDelete: 'cascade' }),
+    /** System ids (shared/src/table.ts); the first is the main one. */
+    systems: text('systems').array().notNull(),
+    sceneUrl: text('scene_url'),
+    sceneCaption: text('scene_caption').notNull().default(''),
+    sessionNumber: integer('session_number').notNull().default(0),
+    /** Set while a session is running. */
+    sessionStartedAt: timestamp('session_started_at', { withTimezone: true }),
+    nextSessionAt: timestamp('next_session_at', { withTimezone: true }),
+    nextSessionNote: text('next_session_note').notNull().default(''),
+  },
+  (t) => [
+    check('tables_scene_https', sql`${t.sceneUrl} is null or ${t.sceneUrl} like 'https://%'`),
+    check('tables_systems', sql`cardinality(${t.systems}) between 1 and 10`),
+  ],
+)
+
+export const tableMembers = pgTable(
+  'table_members',
+  {
+    channelId: uuid('channel_id')
+      .notNull()
+      .references(() => channels.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    tag: tableTag('tag').notNull().default('espectador'),
+    admin: boolean('admin').notNull().default(false),
+    joinedAt: timestamp('joined_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.channelId, t.userId] }),
+    index('table_members_user').on(t.userId),
+  ],
+)
+
+/** "Vou" / "Não vou" for the session scheduled at `session_at`. */
+export const tableRsvps = pgTable(
+  'table_rsvps',
+  {
+    channelId: uuid('channel_id')
+      .notNull()
+      .references(() => channels.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    answer: rsvpAnswer('answer').notNull(),
+    sessionAt: timestamp('session_at', { withTimezone: true }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.channelId, t.userId] })],
+)
+
+/** Notes passed at the mesa (the Mestre's whispers and the answers). */
+export const tableNotes = pgTable(
+  'table_notes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    channelId: uuid('channel_id')
+      .notNull()
+      .references(() => channels.id, { onDelete: 'cascade' }),
+    fromId: uuid('from_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    toIds: uuid('to_ids').array().notNull(),
+    text: text('text').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('table_notes_channel').on(t.channelId, t.createdAt),
+    check('table_notes_length', sql`char_length(${t.text}) between 1 and 500`),
+  ],
+)
+
+export type TableRow = typeof tables.$inferSelect

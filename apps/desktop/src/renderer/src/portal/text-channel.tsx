@@ -86,7 +86,7 @@ export function TextChannelView({
 }
 
 /** Remembers how far the user read, while the channel is on screen and the app focused. */
-function useMarkRead(channelId: string, conversation: ReturnType<typeof openChannel>) {
+export function useMarkRead(channelId: string, conversation: ReturnType<typeof openChannel>) {
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | null = null
     let sent = 0

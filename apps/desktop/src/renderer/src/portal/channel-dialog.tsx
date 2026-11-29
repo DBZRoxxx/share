@@ -33,7 +33,9 @@ export function ChannelDialog({ portal }: { portal: PortalSummary }) {
             key={editing?.id ?? 'new'}
             portal={portal}
             editing={editing}
-            initialKind={'kind' in dialog ? dialog.kind : (editing?.kind ?? 'text')}
+            initialKind={
+              'kind' in dialog ? dialog.kind : editing?.kind === 'voice' ? 'voice' : 'text'
+            }
             onDone={close}
           />
         </DialogContent>

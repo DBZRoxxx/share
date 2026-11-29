@@ -1,6 +1,9 @@
 import type { ErrorResponse } from '@share/shared'
 import type { VoiceTokenResponse } from '@share/shared/portal'
+import { TABLE_TAG_ATTR, type TableTag } from '@share/shared/table'
 import { AccessToken } from 'livekit-server-sdk'
+import { tableMembers } from '@/db/schema'
+import { seatOf } from '@/lib/tables/store'
 import { requireChannel } from '@/lib/portals/access'
 import { canView } from '@/lib/portals/permissions'
 import { publishVoice } from '@/lib/portals/publish'
@@ -38,6 +41,16 @@ export async function POST(request: Request, { params }: Params) {
     return kit.json<ErrorResponse>({ error: 'Este canal não é de voz.' }, 400)
   }
 
+  // At a mesa the tag decides: spectators watch and write, without mic or camera.
+  let tag: TableTag | null = null
+  if (ctx.kind === 'portal' && ctx.channel.kind === 'table') {
+    await ctx.db
+      .insert(tableMembers)
+      .values({ channelId: ctx.channel.id, userId: ctx.user.id })
+      .onConflictDoNothing()
+    tag = (await seatOf(ctx.db, ctx.channel.id, ctx.user.id))?.tag ?? 'espectador'
+  }
+
   const who = resolveTokenIdentity(
     {
       userId: ctx.user.id,
@@ -55,11 +68,12 @@ export async function POST(request: Request, { params }: Params) {
     name: who.name,
     ttl: TOKEN_TTL,
     ...(who.metadata && { metadata: who.metadata }),
+    ...(tag && { attributes: { [TABLE_TAG_ATTR]: tag } }),
   })
   at.addGrant({
     room: roomId,
     roomJoin: true,
-    canPublish: true,
+    canPublish: tag === null || tag !== 'espectador',
     canSubscribe: true,
     canPublishData: true,
     canUpdateOwnMetadata: true,

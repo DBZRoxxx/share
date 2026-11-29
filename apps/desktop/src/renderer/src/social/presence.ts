@@ -9,6 +9,13 @@ const BEAT_MS = 60_000
 function activityOf(target: CallTarget | null, connected: boolean): Activity {
   if (!target || !connected) return null
   if (target.kind === 'dm') return { kind: 'call' }
+  if (target.channelKind === 'table') {
+    return {
+      kind: 'table',
+      portalName: target.place.slice(0, 60),
+      tableName: target.name.slice(0, 60),
+    }
+  }
   return {
     kind: 'voice',
     portalName: target.place.slice(0, 60),

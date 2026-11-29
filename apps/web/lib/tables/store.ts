@@ -1,0 +1,142 @@
+import { effectivePresence } from '@share/shared/social'
+import type {
+  TableDetail,
+  TableMember,
+  TableSeat,
+  TableSummary,
+  TableSystem,
+} from '@share/shared/table'
+import { and, eq, inArray } from 'drizzle-orm'
+import type { Db } from '@/db'
+import {
+  tableMembers,
+  tableRsvps,
+  tables,
+  users,
+  type ChannelRow,
+  type TableRow,
+} from '@/db/schema'
+import { getRedis } from '@/lib/chat-db'
+import { getPresence } from '@/lib/social/presence'
+
+export async function tableRow(db: Db, channelId: string): Promise<TableRow | null> {
+  const [row] = await db.select().from(tables).where(eq(tables.channelId, channelId)).limit(1)
+  return row ?? null
+}
+
+export async function seatOf(db: Db, channelId: string, userId: string): Promise<TableSeat | null> {
+  const [row] = await db
+    .select({ tag: tableMembers.tag, admin: tableMembers.admin })
+    .from(tableMembers)
+    .where(and(eq(tableMembers.channelId, channelId), eq(tableMembers.userId, userId)))
+    .limit(1)
+  return row ? { userId, ...row } : null
+}
+
+/** Everything the mesa screen shows. */
+export async function tableDetail(
+  db: Db,
+  channel: ChannelRow,
+  table: TableRow,
+  me: string,
+): Promise<TableDetail> {
+  const [rows, rsvps] = await Promise.all([
+    db
+      .select({
+        userId: users.id,
+        nickname: users.nickname,
+        avatarUrl: users.avatarUrl,
+        status: users.status,
+        tag: tableMembers.tag,
+        admin: tableMembers.admin,
+      })
+      .from(tableMembers)
+      .innerJoin(users, eq(users.id, tableMembers.userId))
+      .where(eq(tableMembers.channelId, channel.id)),
+    table.nextSessionAt
+      ? db
+          .select({ userId: tableRsvps.userId, answer: tableRsvps.answer })
+          .from(tableRsvps)
+          .where(
+            and(
+              eq(tableRsvps.channelId, channel.id),
+              eq(tableRsvps.sessionAt, table.nextSessionAt),
+            ),
+          )
+      : Promise.resolve([]),
+  ])
+  const redis = getRedis()
+  const live = redis
+    ? await getPresence(
+        redis,
+        rows.map((r) => r.userId),
+      ).catch(() => new Map())
+    : new Map()
+  const order = { mestre: 0, jogador: 1, espectador: 2 } as const
+  const members: TableMember[] = rows
+    .map((r) => ({ ...r, status: effectivePresence(r.status, live.get(r.userId) ?? null).status }))
+    .sort((a, b) => order[a.tag] - order[b.tag] || a.nickname.localeCompare(b.nickname))
+  const mine = members.find((m) => m.userId === me)
+  return {
+    channelId: channel.id,
+    portalId: channel.portalId!,
+    name: channel.name,
+    systems: table.systems as TableSystem[],
+    scene: { url: table.sceneUrl, caption: table.sceneCaption },
+    session: {
+      number: table.sessionNumber,
+      startedAt: table.sessionStartedAt?.toISOString() ?? null,
+      next: table.nextSessionAt
+        ? {
+            at: table.nextSessionAt.toISOString(),
+            note: table.nextSessionNote,
+            going: rsvps.filter((r) => r.answer === 'yes').map((r) => r.userId),
+            notGoing: rsvps.filter((r) => r.answer === 'no').map((r) => r.userId),
+          }
+        : null,
+    },
+    members,
+    me: mine ? { userId: me, tag: mine.tag, admin: mine.admin } : null,
+  }
+}
+
+/** Summaries of these mesas for the Portal's channel list, by channel id. */
+export async function tableSummaries(
+  db: Db,
+  channelIds: string[],
+): Promise<Map<string, TableSummary>> {
+  const out = new Map<string, TableSummary>()
+  if (!channelIds.length) return out
+  const [rows, rsvps] = await Promise.all([
+    db.select().from(tables).where(inArray(tables.channelId, channelIds)),
+    db
+      .select({
+        channelId: tableRsvps.channelId,
+        sessionAt: tableRsvps.sessionAt,
+        answer: tableRsvps.answer,
+      })
+      .from(tableRsvps)
+      .where(and(inArray(tableRsvps.channelId, channelIds), eq(tableRsvps.answer, 'yes'))),
+  ])
+  for (const t of rows) {
+    const at = t.nextSessionAt?.getTime()
+    out.set(t.channelId, {
+      systems: t.systems as TableSystem[],
+      sessionLive: !!t.sessionStartedAt,
+      nextSessionAt: t.nextSessionAt?.toISOString() ?? null,
+      going: at
+        ? rsvps.filter((r) => r.channelId === t.channelId && r.sessionAt.getTime() === at).length
+        : 0,
+    })
+  }
+  return out
+}
+
+/** User ids of a mesa's Mestres. */
+export async function mestreIds(db: Db, channelId: string): Promise<string[]> {
+  const rows = await db
+    .select({ userId: tableMembers.userId })
+    .from(tableMembers)
+    .where(and(eq(tableMembers.channelId, channelId), eq(tableMembers.tag, 'mestre')))
+  return rows.map((r) => r.userId)
+}

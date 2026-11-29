@@ -12,6 +12,8 @@ export type Activity =
   | { kind: 'voice'; portalName: string; channelName: string }
   /** In a call from a Sussurro. */
   | { kind: 'call' }
+  /** Seated (or watching) at a mesa. */
+  | { kind: 'table'; portalName: string; tableName: string }
   | null
 
 const shortText = z.string().trim().min(1).max(60)
@@ -20,6 +22,7 @@ export const activitySchema = z
   .union([
     z.object({ kind: z.literal('voice'), portalName: shortText, channelName: shortText }),
     z.object({ kind: z.literal('call') }),
+    z.object({ kind: z.literal('table'), portalName: shortText, tableName: shortText }),
   ])
   .nullable()
 
@@ -46,6 +49,7 @@ export function effectivePresence(
 export function activityLabel(activity: Activity): string | null {
   if (!activity) return null
   if (activity.kind === 'call') return 'Em chamada'
+  if (activity.kind === 'table') return `Em sessão: ${activity.tableName}`
   return `Em voz: ${activity.channelName} · ${activity.portalName}`
 }
 

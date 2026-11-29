@@ -5,6 +5,7 @@ import {
   type PortalEvent,
   type UserEvent,
 } from '@share/shared/portal'
+import type { TableNote } from '@share/shared/table'
 import { useEffect } from 'react'
 import { toast } from 'sonner'
 import { RealtimeClient } from '@/lib/realtime'
@@ -18,6 +19,7 @@ import { useFriends } from '@/stores/friends'
 import { openWhisperUserId, useNav } from '@/stores/nav'
 import { findChannel, usePortals } from '@/stores/portals'
 import { usePrefs } from '@/stores/prefs'
+import { useTables } from '@/stores/tables'
 import { closeChannels, forEachLoadedChannel, loadedChannel } from './channel-chat'
 
 /** Safety net for missed realtime events. */
@@ -72,6 +74,7 @@ export function usePortalsLive() {
       closeChannels()
       usePortals.getState().reset()
       useFriends.getState().reset()
+      useTables.getState().reset()
     }
   }, [userId])
 }
@@ -119,7 +122,56 @@ function onUserEvent(event: UserEvent) {
     case 'ring-end':
       onRingEnd(event.channelId, event.reason)
       return
+    case 'table-note':
+      onTableNote(event.note)
+      return
+    case 'secret-roll':
+      useTables.getState().addSecretRoll({
+        channelId: event.channelId,
+        from: event.from.nickname,
+        expr: event.expr,
+        label: event.label,
+        result: event.result,
+      })
+      return
   }
+}
+
+/** A note passed at a mesa: kept for the mesa screen, announced when it isn't on screen. */
+function onTableNote(note: TableNote) {
+  useTables.getState().addNote(note)
+  const me = useAuth.getState().profile?.id
+  if (!me || note.from.id === me) return
+  const { view } = useNav.getState()
+  const onScreen = view.name === 'portal' && view.channelId === note.channelId && !inBackground()
+  if (onScreen) {
+    playSound('reply')
+    return
+  }
+  const found = findChannel(note.channelId)
+  playSound('reply')
+  const open = () => {
+    void window.share.app.show()
+    if (found) useNav.getState().openPortal(found.portal.id, note.channelId)
+  }
+  if (inBackground() && usePrefs.getState().notifications.desktop) {
+    try {
+      const n = new Notification(`Bilhete de ${note.from.nickname}`, {
+        body: note.text.slice(0, 200),
+        tag: `share-note-${note.id}`,
+        silent: true,
+      })
+      n.onclick = open
+    } catch {
+      // The note waits on the mesa.
+    }
+    return
+  }
+  toast(`Bilhete de ${note.from.nickname}`, {
+    id: `note-${note.id}`,
+    description: note.text.length > 120 ? `${note.text.slice(0, 120)}…` : note.text,
+    action: found ? { label: 'Abrir a mesa', onClick: open } : undefined,
+  })
 }
 
 function onPortalEvent(portalId: string, event: PortalEvent) {
@@ -138,6 +190,10 @@ function onPortalEvent(portalId: string, event: PortalEvent) {
       return
     case 'members-presence':
       if (store.members[portalId]) void store.loadMembers(portalId)
+      return
+    case 'table':
+      if (useTables.getState().details[event.channelId])
+        void useTables.getState().load(event.channelId)
       return
     case 'members':
       void store.refreshPortal(portalId)

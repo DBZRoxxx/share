@@ -147,8 +147,10 @@ export function CallHost({ children }: { children: ReactNode }) {
           reconnecting: false,
         })
 
-        const withMic = resume ? resume.mic : prefs.joinWithMic
-        const withCamera = resume ? resume.camera : prefs.joinWithCamera
+        // A mesa's Espectadores join without publishing anything.
+        const mayPublish = room.localParticipant.permissions?.canPublish !== false
+        const withMic = mayPublish && (resume ? resume.mic : prefs.joinWithMic)
+        const withCamera = mayPublish && (resume ? resume.camera : prefs.joinWithCamera)
         if (withMic) {
           setMicEnabled(room.localParticipant, true).catch(() =>
             toast.error('Não foi possível ligar o microfone.'),
@@ -163,7 +165,7 @@ export function CallHost({ children }: { children: ReactNode }) {
             )
             .catch(() => toast.error('Não foi possível ligar a câmera.'))
         }
-        if (resume?.screen) void resumeScreenShare(controller, resume.screen)
+        if (mayPublish && resume?.screen) void resumeScreenShare(controller, resume.screen)
       } catch (error) {
         if (!isCurrent()) return
         console.error('[call] connect failed', error)

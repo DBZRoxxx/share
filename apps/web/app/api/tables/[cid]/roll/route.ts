@@ -1,0 +1,81 @@
+import { randomInt } from 'node:crypto'
+import type { ErrorResponse } from '@share/shared'
+import { rollDice } from '@share/shared/dice'
+import { canRoll, canRollSecret, rollRequestSchema, type RollResponse } from '@share/shared/table'
+import { metaKey } from '@/lib/chat-plan'
+import { readBody } from '@/lib/portals/access'
+import { appendChannelEvents } from '@/lib/portals/channel-db'
+import { publishMessages } from '@/lib/portals/publish'
+import { publishUser } from '@/lib/realtime'
+import { routeKit } from '@/lib/route-kit'
+import { forbiddenAtTable, requireTable } from '@/lib/tables/access'
+import { mestreIds } from '@/lib/tables/store'
+
+export const runtime = 'nodejs'
+export const dynamic = 'force-dynamic'
+
+const kit = routeKit('POST', { limit: 120 })
+export const OPTIONS = kit.OPTIONS
+
+type Params = { params: Promise<{ cid: string }> }
+
+/**
+ * Rolls dice at the mesa. The server rolls (nobody can fake a result) and
+ * writes the roll into the mesa's chat. A Mestre's hidden roll only tells the
+ * table that it happened; the result goes to the Mestres.
+ */
+export async function POST(request: Request, { params }: Params) {
+  const limited = kit.limit(request)
+  if (limited) return limited
+  const ctx = await requireTable(request, (await params).cid, kit.CORS)
+  if (ctx instanceof Response) return ctx
+  if (!canRoll(ctx.seat)) return forbiddenAtTable(kit.CORS, 'Espectadores só assistem.')
+  const body = await readBody(request, rollRequestSchema, kit.CORS)
+  if (body instanceof Response) return body
+  if (body.secret && !canRollSecret(ctx.seat)) {
+    return forbiddenAtTable(kit.CORS, 'Só o Mestre rola escondido.')
+  }
+  const roll = rollDice(body.expr, (sides) => randomInt(1, sides + 1))
+  if (!roll) return kit.json<ErrorResponse>({ error: 'Expressão de dados inválida.' }, 400)
+  const { expr, ...result } = roll
+  const resultOut = { terms: result.terms, modifier: result.modifier, total: result.total }
+
+  const id = `roll-${crypto.randomUUID()}`
+  const event = {
+    v: 1 as const,
+    id,
+    ts: Date.now(),
+    kind: 'roll' as const,
+    expr,
+    ...(body.label ? { label: body.label } : {}),
+    result: body.secret ? null : resultOut,
+  }
+  const stored = await appendChannelEvents(ctx.db, ctx.channel.id, ctx.user.id, [
+    {
+      id,
+      member: JSON.stringify({ from: ctx.user.id, fromName: ctx.user.nickname, event }),
+      meta: [
+        [metaKey.author(id), ctx.user.id],
+        [metaKey.roll(id), '1'],
+      ],
+    },
+  ])
+  if (stored.length) void publishMessages(ctx, stored)
+
+  if (body.secret) {
+    const others = (await mestreIds(ctx.db, ctx.channel.id)).filter((u) => u !== ctx.user.id)
+    await Promise.all(
+      others.map((userId) =>
+        publishUser(userId, {
+          type: 'secret-roll',
+          channelId: ctx.channel.id,
+          from: { id: ctx.user.id, nickname: ctx.user.nickname },
+          expr,
+          label: body.label,
+          result: resultOut,
+        }),
+      ),
+    )
+  }
+  return kit.json<RollResponse>({ expr, label: body.label, result: resultOut, secret: body.secret })
+}

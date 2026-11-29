@@ -331,7 +331,7 @@ function Composer() {
           m.from === me && !m.deleted && (m.payload.kind === 'text' || m.payload.kind === 'file'),
       )
     if (!last) return false
-    const text = last.payload.kind === 'gif' ? '' : (last.payload.text ?? '')
+    const text = 'text' in last.payload ? (last.payload.text ?? '') : ''
     state.setEditing({ id: last.payload.id, text })
     return true
   }

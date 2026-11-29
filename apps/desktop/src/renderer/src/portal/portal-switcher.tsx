@@ -1,4 +1,4 @@
-import { Hash, Search, Volume2 } from 'lucide-react'
+import { Hash, Search, Swords, Volume2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { PortalIcon } from '@/components/portal-icon'
 import { Dialog, DialogContent } from '@/components/ui/primitives'
@@ -14,7 +14,7 @@ interface Hit {
   channelId: string | null
   label: string
   sub: string
-  kind: 'portal' | 'text' | 'voice'
+  kind: 'portal' | 'text' | 'voice' | 'table'
 }
 
 const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
@@ -136,6 +136,8 @@ export function PortalSwitcher() {
                         hue={portal.iconHue}
                         size="sm"
                       />
+                    ) : hit.kind === 'table' ? (
+                      <Swords className="text-muted size-4" />
                     ) : hit.kind === 'text' ? (
                       <Hash className="text-muted size-4" />
                     ) : (

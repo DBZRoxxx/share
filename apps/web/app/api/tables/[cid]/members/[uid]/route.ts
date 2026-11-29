@@ -1,0 +1,99 @@
+import type { ErrorResponse } from '@share/shared'
+import {
+  canAdminTable,
+  canPublish,
+  tableMemberUpdateSchema,
+  type TableDetail,
+} from '@share/shared/table'
+import { and, eq } from 'drizzle-orm'
+import { z } from 'zod'
+import { tableMembers } from '@/db/schema'
+import { reseatParticipant } from '@/lib/livekit'
+import { readBody } from '@/lib/portals/access'
+import { publishPortal } from '@/lib/realtime'
+import { routeKit } from '@/lib/route-kit'
+import { forbiddenAtTable, requireTable } from '@/lib/tables/access'
+import { seatOf, tableDetail } from '@/lib/tables/store'
+
+export const runtime = 'nodejs'
+export const dynamic = 'force-dynamic'
+
+const kit = routeKit('PATCH, DELETE', { limit: 60 })
+export const OPTIONS = kit.OPTIONS
+
+type Params = { params: Promise<{ cid: string; uid: string }> }
+
+async function target(request: Request, params: Params['params']) {
+  const { cid, uid } = await params
+  const ctx = await requireTable(request, cid, kit.CORS)
+  if (ctx instanceof Response) return ctx
+  if (!canAdminTable(ctx.seat)) {
+    return forbiddenAtTable(kit.CORS, 'Só os admins da mesa mudam tags e Admin.')
+  }
+  const missing = () =>
+    kit.json<ErrorResponse>({ error: 'Essa pessoa não está na mesa.', code: 'not_found' }, 404)
+  if (!z.string().uuid().safeParse(uid).success) return missing()
+  const seat = await seatOf(ctx.db, ctx.channel.id, uid)
+  if (!seat) return missing()
+  return { ...ctx, target: seat }
+}
+
+/**
+ * Sets someone's tag (Mestre, Jogador, Espectador) or Admin at this mesa. If
+ * they are in the call, what they may publish changes right away.
+ */
+export async function PATCH(request: Request, { params }: Params) {
+  const limited = kit.limit(request)
+  if (limited) return limited
+  const ctx = await target(request, params)
+  if (ctx instanceof Response) return ctx
+  const body = await readBody(request, tableMemberUpdateSchema, kit.CORS)
+  if (body instanceof Response) return body
+  // A mesa always keeps an Admin.
+  if (body.admin === false && ctx.target.userId === ctx.user.id) {
+    const admins = (await tableDetail(ctx.db, ctx.channel, ctx.table, ctx.user.id)).members.filter(
+      (m) => m.admin,
+    )
+    if (admins.length <= 1) {
+      return kit.json<ErrorResponse>({ error: 'A mesa precisa de pelo menos um Admin.' }, 409)
+    }
+  }
+  await ctx.db
+    .update(tableMembers)
+    .set(body)
+    .where(
+      and(eq(tableMembers.channelId, ctx.channel.id), eq(tableMembers.userId, ctx.target.userId)),
+    )
+  if (body.tag && ctx.channel.roomId) {
+    void reseatParticipant(ctx.channel.roomId, ctx.target.userId, {
+      tag: body.tag,
+      canPublish: canPublish({ ...ctx.target, tag: body.tag }),
+    })
+  }
+  void publishPortal(ctx.portal.id, { type: 'table', channelId: ctx.channel.id })
+  return kit.json<TableDetail>(await tableDetail(ctx.db, ctx.channel, ctx.table, ctx.user.id))
+}
+
+/** Takes someone off the mesa (they may come back as Espectador). */
+export async function DELETE(request: Request, { params }: Params) {
+  const limited = kit.limit(request)
+  if (limited) return limited
+  const ctx = await target(request, params)
+  if (ctx instanceof Response) return ctx
+  if (ctx.target.userId === ctx.user.id) {
+    return kit.json<ErrorResponse>({ error: 'Para sair, use Sair da mesa.' }, 400)
+  }
+  await ctx.db
+    .delete(tableMembers)
+    .where(
+      and(eq(tableMembers.channelId, ctx.channel.id), eq(tableMembers.userId, ctx.target.userId)),
+    )
+  if (ctx.channel.roomId) {
+    void reseatParticipant(ctx.channel.roomId, ctx.target.userId, {
+      tag: 'espectador',
+      canPublish: false,
+    })
+  }
+  void publishPortal(ctx.portal.id, { type: 'table', channelId: ctx.channel.id })
+  return new Response(null, { status: 204, headers: kit.CORS })
+}

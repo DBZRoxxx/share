@@ -15,6 +15,10 @@ import {
 } from '@/db/schema'
 import { byPosition, toChannel } from './channels'
 import type { Membership } from './permissions'
+import type { TableSummary } from '@share/shared/table'
+import { tableSummaries } from '@/lib/tables/store'
+
+const tableIds = (rows: ChannelRow[]) => rows.filter((c) => c.kind === 'table').map((c) => c.id)
 
 export function toPortal(row: PortalRow, memberCount: number): Portal {
   return {
@@ -109,8 +113,9 @@ export async function listPortals(db: Db, userId: string): Promise<Omit<PortalsR
       : Promise.resolve([]),
   ])
   const readMap = Object.fromEntries(reads.map((r) => [r.channelId, r.lastSeq]))
+  const tableMap = await tableSummaries(db, tableIds(channelRows))
   const portalsOut: PortalSummary[] = joined.map((r) =>
-    summary(r.portal, r.role, counts.get(r.portal.id) ?? 0, channelRows, readMap),
+    summary(r.portal, r.role, counts.get(r.portal.id) ?? 0, channelRows, readMap, tableMap),
   )
   portalsOut.sort((a, b) => a.name.localeCompare(b.name))
   return {
@@ -146,6 +151,7 @@ export async function portalSummary(
     counts.get(portal.id) ?? 0,
     channelRows,
     Object.fromEntries(reads.map((r) => [r.channelId, r.lastSeq])),
+    await tableSummaries(db, tableIds(channelRows)),
   )
 }
 
@@ -155,12 +161,16 @@ function summary(
   memberCount: number,
   channelRows: ChannelRow[],
   reads: Record<string, number>,
+  tableMap: Map<string, TableSummary>,
 ): PortalSummary {
   const own = channelRows.filter((c) => c.portalId === portal.id).sort(byPosition)
   return {
     ...toPortal(portal, memberCount),
     role,
-    channels: own.map(toChannel),
+    channels: own.map((c) => {
+      const table = tableMap.get(c.id)
+      return table ? { ...toChannel(c), table } : toChannel(c)
+    }),
     reads: Object.fromEntries(own.filter((c) => c.id in reads).map((c) => [c.id, reads[c.id]!])),
   }
 }

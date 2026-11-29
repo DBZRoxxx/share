@@ -10,6 +10,10 @@ interface PortalUiState {
   settingsTab: SettingsTab | null
   channelDialog: { kind: ChannelKind } | { channel: PortalChannel } | null
   switcherOpen: boolean
+  /** "Nova mesa" dialog. */
+  newTableOpen: boolean
+  /** Mesa settings dialog for this mesa (channel id). */
+  tableSettings: string | null
   toggleMembers: () => void
   set: (partial: Partial<Omit<PortalUiState, 'set' | 'toggleMembers'>>) => void
 }
@@ -20,6 +24,8 @@ export const usePortalUi = create<PortalUiState>()((set) => ({
   settingsTab: null,
   channelDialog: null,
   switcherOpen: false,
+  newTableOpen: false,
+  tableSettings: null,
   toggleMembers: () => set((s) => ({ membersOpen: !s.membersOpen })),
   set: (partial) => set(partial),
 }))

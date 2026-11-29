@@ -35,6 +35,9 @@ import { MembersPanel } from '@/portal/members-panel'
 import { PortalSettingsDialog } from '@/portal/portal-settings'
 import { usePortalUi } from '@/portal/portal-ui'
 import { TextChannelView } from '@/portal/text-channel'
+import { sessionWhen } from '@/table/format'
+import { NewTableDialog } from '@/table/new-table-dialog'
+import { TableView } from '@/table/table-view'
 import { VoiceChannelView } from '@/portal/voice-channel'
 import { NameAvatar } from '@/room/media-tile'
 import { setMicEnabled } from '@/lib/media'
@@ -99,6 +102,8 @@ export function PortalScreen({
             <TextChannelView key={channel.id} portal={portal} channel={channel} />
           ) : channel?.kind === 'voice' ? (
             <VoiceChannelView key={channel.id} portal={portal} channel={channel} />
+          ) : channel?.kind === 'table' ? (
+            <TableView key={channel.id} portal={portal} channel={channel} />
           ) : null}
         </main>
         {membersOpen && channel?.kind === 'text' && <MembersPanel portal={portal} />}
@@ -106,6 +111,7 @@ export function PortalScreen({
       <InviteDialog portal={portal} />
       <PortalSettingsDialog portal={portal} />
       <ChannelDialog portal={portal} />
+      <NewTableDialog portal={portal} />
     </div>
   )
 }
@@ -117,6 +123,7 @@ function Sidebar({ portal, channelId }: { portal: PortalSummary; channelId: stri
   const voice = usePortals((s) => s.voice)
   const texts = portal.channels.filter((c) => c.kind === 'text')
   const voices = portal.channels.filter((c) => c.kind === 'voice')
+  const tables = portal.channels.filter((c) => c.kind === 'table')
   const inVoice = voices.reduce((n, c) => n + (voice[c.id]?.length ?? 0), 0)
   const ui = usePortalUi.getState()
 
@@ -205,11 +212,34 @@ function Sidebar({ portal, channelId }: { portal: PortalSummary; channelId: stri
             </div>
           ))}
         </Section>
-        <Section label="Mesas">
-          <p className="text-muted flex items-start gap-2 px-2 py-1 text-xs">
-            <Swords className="mt-0.5 size-3.5 shrink-0" />
-            Mesas com ficha e mapa chegam em breve.
-          </p>
+        <Section
+          label="Mesas"
+          onAdd={() => ui.set({ newTableOpen: true })}
+          addLabel="Abrir uma mesa"
+          live={tables.some((c) => c.table?.sessionLive)}
+        >
+          {tables.length === 0 && (
+            <button
+              type="button"
+              onClick={() => ui.set({ newTableOpen: true })}
+              className="text-muted hover:text-fg flex items-start gap-2 rounded-lg px-2 py-1 text-left text-xs"
+            >
+              <Swords className="mt-0.5 size-3.5 shrink-0" />
+              Nenhuma mesa ainda. Quando quiserem jogar, abram uma e escolham os sistemas.
+            </button>
+          )}
+          {tables.map((c) => (
+            <div key={c.id}>
+              <ChannelRow
+                portal={portal}
+                channel={c}
+                active={c.id === channelId}
+                unread={isUnread(portal, c)}
+                hint={tableHint(c)}
+              />
+              <VoicePeople people={voice[c.id] ?? []} />
+            </div>
+          ))}
         </Section>
       </nav>
 
@@ -239,13 +269,16 @@ function Section({
   label,
   children,
   onAdd,
+  addLabel,
   live,
 }: {
   label: string
   children: React.ReactNode
   onAdd?: () => void
+  addLabel?: string
   live?: boolean
 }) {
+  const add = addLabel ?? `Criar canal de ${label.toLowerCase()}`
   return (
     <section>
       <div className="flex items-center gap-2 px-2 pb-1">
@@ -254,11 +287,11 @@ function Section({
           <span className="text-success text-[10px] font-semibold tracking-wider">AO VIVO</span>
         )}
         {onAdd && (
-          <Tooltip content={`Criar canal de ${label.toLowerCase()}`}>
+          <Tooltip content={add}>
             <button
               type="button"
               onClick={onAdd}
-              aria-label={`Criar canal de ${label.toLowerCase()}`}
+              aria-label={add}
               className="text-muted hover:text-fg ml-auto rounded p-0.5"
             >
               <Plus className="size-3.5" />
@@ -276,13 +309,17 @@ function ChannelRow({
   channel,
   active,
   unread,
+  hint,
 }: {
   portal: PortalSummary
   channel: PortalChannel
   active: boolean
   unread: boolean
+  /** Second line (a mesa's next session). */
+  hint?: string | null
 }) {
-  const Icon = channel.kind === 'text' ? Hash : Volume2
+  const Icon = channel.kind === 'text' ? Hash : channel.kind === 'table' ? Swords : Volume2
+  const isTable = channel.kind === 'table'
   const inCall = useCall((s) => s.target?.channelId === channel.id)
   return (
     <div
@@ -299,15 +336,27 @@ function ChannelRow({
         className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left text-sm"
       >
         <Icon className={cn('size-4 shrink-0', inCall && 'text-success')} />
-        <span className="min-w-0 flex-1 truncate">{channel.name}</span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate">{channel.name}</span>
+          {hint && (
+            <span className="text-muted block truncate text-[11px] font-normal">{hint}</span>
+          )}
+        </span>
         {unread && !active && <span className="bg-fg size-1.5 rounded-full" aria-label="Novas" />}
       </button>
-      {portal.role === 'admin' && (
+      {(portal.role === 'admin' || isTable) && (
         <button
           type="button"
           aria-label={`Editar ${channel.name}`}
-          title="Editar canal"
-          onClick={() => usePortalUi.getState().set({ channelDialog: { channel } })}
+          title={isTable ? 'Configurar a mesa' : 'Editar canal'}
+          onClick={() => {
+            if (isTable) {
+              useNav.getState().openPortal(portal.id, channel.id)
+              usePortalUi.getState().set({ tableSettings: channel.id })
+            } else {
+              usePortalUi.getState().set({ channelDialog: { channel } })
+            }
+          }}
           className="text-muted hover:text-fg mr-1 rounded p-1 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100"
         >
           <Settings className="size-3.5" />
@@ -402,4 +451,14 @@ function MicToggle() {
       </button>
     </Tooltip>
   )
+}
+
+/** "Sessão ao vivo", or the next session: "sex, 28 nov · 20h · 4 vão". */
+function tableHint(channel: PortalChannel): string | null {
+  const t = channel.table
+  if (!t) return null
+  if (t.sessionLive) return 'Sessão ao vivo'
+  if (!t.nextSessionAt) return null
+  const going = t.going ? ` · ${t.going} ${t.going === 1 ? 'vai' : 'vão'}` : ''
+  return sessionWhen(t.nextSessionAt) + going
 }

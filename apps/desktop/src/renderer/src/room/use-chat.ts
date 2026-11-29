@@ -50,7 +50,8 @@ export function useChatTransport(room: Room, roomId: string, seed: ChatEnvelope[
     room.registerTextStreamHandler(TOPIC_CHAT, (reader, { identity }) => {
       void reader.readAll().then((raw) => {
         const event = parseChatEvent(raw)
-        if (!event) return
+        // Rolls only come from the server (mesa log), never from a peer.
+        if (!event || event.kind === 'roll') return
         const now = Date.now()
         if (Math.abs(event.ts - now) > MAX_CLOCK_SKEW_MS) event.ts = now
         const fromName = nameOf(identity)
@@ -77,7 +78,7 @@ export function useChatTransport(room: Room, roomId: string, seed: ChatEnvelope[
     room.registerRpcMethod(RPC_HISTORY, async ({ callerIdentity }) => {
       const messages: ChatHistory['messages'] = []
       for (const { payload, from, fromName, deleted } of useChat.getState().messages) {
-        if (deleted || payload.kind === 'file') continue
+        if (deleted || payload.kind === 'file' || payload.kind === 'roll') continue
         // v0.2 has no replies: send the plain message.
         const { replyTo: _replyTo, ...plain } = payload
         messages.push({ payload: plain, from, fromName })

@@ -9,11 +9,13 @@
     ".": "./src/index.ts",
     "./auth-link": "./src/auth-link.ts",
     "./chat": "./src/chat-protocol.ts",
+    "./dice": "./src/dice.ts",
     "./music": "./src/music.ts",
     "./portal": "./src/portal.ts",
     "./profile": "./src/profile.ts",
     "./room": "./src/room.ts",
-    "./social": "./src/social.ts"
+    "./social": "./src/social.ts",
+    "./table": "./src/table.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"
