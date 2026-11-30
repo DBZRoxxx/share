@@ -21,6 +21,7 @@ import { findChannel, usePortals } from '@/stores/portals'
 import { usePrefs } from '@/stores/prefs'
 import { useSheets } from '@/stores/sheets'
 import { useTables } from '@/stores/tables'
+import { useVtt } from '@/stores/vtt'
 import { closeChannels, forEachLoadedChannel, loadedChannel } from './channel-chat'
 
 /** Safety net for missed realtime events. */
@@ -53,6 +54,7 @@ export function usePortalsLive() {
       () => {
         refreshAll()
         forEachLoadedChannel((c) => c.resync())
+        useVtt.getState().resync()
       },
     )
     const subscribe = () =>
@@ -214,6 +216,15 @@ function onPortalEvent(portalId: string, event: PortalEvent) {
     }
     case 'sheets':
       useSheets.getState().onSheetsEvent(event.channelId)
+      return
+    case 'vtt':
+      useVtt.getState().onItemsEvent(event.channelId, event.sceneId, event.seq)
+      return
+    case 'vtt-scenes':
+      useVtt.getState().onScenesEvent(event.channelId)
+      return
+    case 'vtt-fog':
+      useVtt.getState().onFogReset(event.sceneId)
       return
     case 'members':
       void store.refreshPortal(portalId)

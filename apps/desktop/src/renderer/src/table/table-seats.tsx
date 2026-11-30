@@ -101,7 +101,10 @@ export function AroundTable({
         </div>
         {footer}
       </aside>
-      <div className="border-wood bg-felt relative flex min-w-0 flex-1 items-center justify-center rounded-[28px] border-[8px] p-1.5 shadow-[inset_0_0_60px_rgba(0,0,0,0.45)]">
+      <div
+        data-dice-area
+        className="border-wood bg-felt relative flex min-w-0 flex-1 items-center justify-center rounded-[28px] border-[8px] p-1.5 shadow-[inset_0_0_60px_rgba(0,0,0,0.45)]"
+      >
         {children}
       </div>
       <div className={cn('flex shrink-0 flex-col gap-2', !side && 'w-80')}>

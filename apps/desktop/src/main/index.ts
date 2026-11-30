@@ -6,9 +6,6 @@ import icon from '../../resources/icon.png?asset'
 import { IPC, type AppInfo } from '../shared/ipc'
 import { getAudioSupport, startAppAudio, stopAppAudio } from './app-audio'
 import { installDisplayMediaHandler, listSources, selectSource } from './capture'
-import { allowFoundryEmbeds } from './foundry-embed'
-import { foundryLocalStatus, launchFoundry } from './foundry-local'
-import { forgetFoundryLogin, getFoundryLogin, setFoundryLogin } from './foundry-logins'
 import { activeRendererEntry, cleanupHotBundles, currentVersion, markActiveBad } from './hot-update'
 import { cancelPttRecording, configurePtt, recordPttBinding, stopPtt } from './push-to-talk'
 import { consumeResume } from './resume'
@@ -98,8 +95,7 @@ if (!multiInstance && !app.requestSingleInstanceLock()) {
 
 /** Links the app may open in the browser: https, plus the local web server in dev (sign-in). */
 function isExternalUrl(url: string): boolean {
-  // http too: a mesa's Foundry server is often a plain http address (Radmin, Hamachi).
-  if (/^https?:\/\//i.test(url)) return true
+  if (/^https:\/\//i.test(url)) return true
   return !app.isPackaged && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//i.test(url)
 }
 
@@ -134,12 +130,9 @@ function createWindow() {
       // a pop-out window.
       backgroundThrottling: false,
       autoplayPolicy: 'no-user-gesture-required',
-      // Foundry VTT at a mesa (guarded in foundry-embed.ts).
-      webviewTag: true,
     },
   })
   mainWindow = win
-  allowFoundryEmbeds(win)
   applyWindowIdentity(win)
   // Pop-out stream windows group with the app in the taskbar too.
   win.webContents.on('did-create-window', (child) => applyWindowIdentity(child))
@@ -272,15 +265,6 @@ function registerIpc() {
     isPackaged: app.isPackaged,
     profile,
   }))
-  ipcMain.handle(IPC.foundryStatus, (_e, url: unknown) => foundryLocalStatus(url))
-  ipcMain.handle(IPC.foundryLaunch, (_e, url: unknown, worldId: unknown) =>
-    launchFoundry(url, worldId),
-  )
-  ipcMain.handle(IPC.foundryLoginGet, (_e, key: unknown) => getFoundryLogin(key))
-  ipcMain.handle(IPC.foundryLoginSet, (_e, key: unknown, login: unknown) =>
-    setFoundryLogin(key, login),
-  )
-  ipcMain.handle(IPC.foundryLoginForget, (_e, key: unknown) => forgetFoundryLogin(key))
   ipcMain.handle(IPC.openExternal, (_e, url: unknown) => {
     if (typeof url === 'string' && isExternalUrl(url)) return shell.openExternal(url)
   })

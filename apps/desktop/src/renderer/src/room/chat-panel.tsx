@@ -6,8 +6,10 @@ import {
   type ChatMessage,
   type Gif,
 } from '@share/shared/chat'
+import { rollCommand } from '@share/shared/dice'
 import {
   ArrowDown,
+  Dices,
   File as FileIcon,
   ImagePlay,
   MessageCircle,
@@ -19,6 +21,7 @@ import {
   X,
 } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -33,7 +36,7 @@ import { cn } from '@/lib/utils'
 import { formatBytes } from './attachments'
 import { ImageViewer } from './chat-attachment'
 import { MessageRow, Quote } from './chat-message'
-import { useChatBackend, useChatState } from './chat-context'
+import { useChatBackend, useChatState, type RollSuggestion } from './chat-context'
 import type { ChatStore, StagedFile } from './chat-store'
 import { stageFiles } from './stage-files'
 import { EmojiPicker } from './emoji-picker'
@@ -284,6 +287,8 @@ function Composer() {
     const el = ref.current
     if (!el) return
     el.style.height = 'auto'
+    // Empty, it is one line: the placeholder is cut with "…" instead of growing it.
+    if (!value) return
     el.style.height = `${Math.min(el.scrollHeight, 140)}px`
   }, [value])
 
@@ -316,6 +321,19 @@ function Composer() {
       return
     }
     if (!text) return
+    // `/r 1d20+5 Ataque` rolls at the mesa instead of sending text.
+    const command = chat.roll ? rollCommand(text) : null
+    if (command === 'invalid') {
+      toast.error('Depois do /r vêm os dados.', {
+        description: 'Exemplos: /r 1d20+5 Ataque, /r 2d6',
+      })
+      return
+    }
+    if (command && chat.roll) {
+      void chat.roll.run(command.expr, command.label)
+      state.setDraft('')
+      return
+    }
     chat.actions.sendText(text, state.replyTo)
     state.setDraft('')
     state.setReplyTo(null)
@@ -355,12 +373,77 @@ function Composer() {
     ref.current?.focus()
   }
 
+  // Typing `/r` offers rolls to fill in (arrows choose, Tab or a click fills).
+  const rolling =
+    !!chat.roll && !editing && /^\/r(oll)?(\s|$)/i.test(value) && !value.includes('\n')
+  const query = value
+    .replace(/^\/r(oll)?\s*/i, '')
+    .trim()
+    .toLowerCase()
+  const suggestions = rolling
+    ? (chat.roll?.suggestions ?? [])
+        .filter(
+          (s) =>
+            !query ||
+            s.label.toLowerCase().includes(query) ||
+            s.expr.toLowerCase().startsWith(query),
+        )
+        .slice(0, 12)
+    : []
+  const [active, setActive] = useState(-1)
+  const [dismissed, setDismissed] = useState<string | null>(null)
+  const showRolls = suggestions.length > 0 && dismissed !== value
+  const fill = (s: RollSuggestion) => {
+    setValue(`/r ${s.expr} ${s.label}`)
+    setActive(-1)
+    requestAnimationFrame(() => {
+      const el = ref.current
+      el?.focus()
+      el?.setSelectionRange(el.value.length, el.value.length)
+    })
+  }
+
   const remaining = CHAT_TEXT_MAX - value.length
   const canSend =
     !!value.trim() || staged.length > 0 || (!!editing && editingFile(chat.store, editing.id))
 
   return (
-    <div className="border-border border-t p-3">
+    <div className="border-border relative border-t p-3">
+      {showRolls && (
+        <div
+          role="listbox"
+          aria-label="Rolagens"
+          className="border-border bg-surface-2 absolute right-3 bottom-full left-3 z-20 mb-1 overflow-hidden rounded-xl border shadow-xl"
+        >
+          <p className="text-muted border-border flex items-center gap-1.5 border-b px-3 py-1.5 text-[11px]">
+            <Dices className="size-3.5" /> Rolar dados · Enter rola · Tab completa
+          </p>
+          <ul className="max-h-64 overflow-y-auto p-1">
+            {suggestions.map((s, i) => (
+              <li key={s.expr + s.label}>
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={i === active}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => fill(s)}
+                  onMouseEnter={() => setActive(i)}
+                  className={cn(
+                    'flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm',
+                    i === active ? 'bg-surface-3' : 'hover:bg-surface-3',
+                  )}
+                >
+                  <span className="min-w-0 flex-1 truncate">
+                    {s.hint ? s.label.replace(` · ${s.hint}`, '') : s.label}
+                    {s.hint && <span className="text-muted ml-1.5 text-xs">{s.hint}</span>}
+                  </span>
+                  <span className="text-muted font-mono text-xs">{s.expr}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {editing && (
         <ComposerBar
           onClose={() => chat.store.getState().setEditing(null)}
@@ -406,7 +489,10 @@ function Composer() {
           rows={1}
           value={value}
           maxLength={CHAT_TEXT_MAX}
-          onChange={(e) => setValue(e.target.value)}
+          onChange={(e) => {
+            setValue(e.target.value)
+            setActive(-1)
+          }}
           onPaste={(e) => {
             const files = [...e.clipboardData.files]
             if (!files.length || editing) return
@@ -414,6 +500,32 @@ function Composer() {
             stageFiles(chat.store, files)
           }}
           onKeyDown={(e) => {
+            if (showRolls) {
+              const n = suggestions.length
+              if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault()
+                const step = e.key === 'ArrowDown' ? 1 : -1
+                setActive((a) => (a < 0 ? (step > 0 ? 0 : n - 1) : (a + step + n) % n))
+                return
+              }
+              if (e.key === 'Tab') {
+                e.preventDefault()
+                fill(suggestions[Math.max(0, Math.min(active, n - 1))]!)
+                return
+              }
+              if (e.key === 'Enter' && !e.shiftKey && active >= 0 && active < n) {
+                e.preventDefault()
+                fill(suggestions[active]!)
+                return
+              }
+              if (e.key === 'Escape') {
+                e.preventDefault()
+                e.stopPropagation()
+                setDismissed(value)
+                setActive(-1)
+                return
+              }
+            }
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault()
               submit()
@@ -433,7 +545,7 @@ function Composer() {
             editing ? 'Editar mensagem' : staged.length ? 'Legenda (opcional)' : chat.placeholder
           }
           aria-label={chat.placeholder}
-          className="placeholder:text-muted max-h-[140px] min-h-8 flex-1 resize-none bg-transparent px-2 py-1.5 text-sm leading-5 outline-none"
+          className="placeholder:text-muted max-h-[140px] min-h-8 min-w-0 flex-1 resize-none bg-transparent px-2 py-1.5 text-sm leading-5 outline-none placeholder:truncate"
         />
         <Popover open={emojiOpen} onOpenChange={setEmojiOpen}>
           <ComposerButton label="Emojis" as={PopoverTrigger}>

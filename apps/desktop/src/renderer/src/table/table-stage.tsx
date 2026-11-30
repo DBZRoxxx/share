@@ -1,29 +1,21 @@
 import { useParticipants, useRoomContext, useTracks } from '@livekit/components-react'
-import {
-  canPublish,
-  canRunTable,
-  canSendNote,
-  TABLE_SYSTEMS,
-  type TableDetail,
-} from '@share/shared/table'
+import { canPublish, canSendNote, TABLE_SYSTEMS, type TableDetail } from '@share/shared/table'
 import { Track } from 'livekit-client'
 import {
   Camera,
   CameraOff,
-  ExternalLink,
+  DoorOpen,
   Feather,
+  Map as MapIcon,
   Maximize,
   MessageCircle,
   Mic,
   MicOff,
   Minimize,
   PhoneOff,
-  X,
-  RotateCw,
   ScrollText,
   Settings,
-  Swords,
-  DoorOpen,
+  X,
 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -40,11 +32,11 @@ import { useRoomUi } from '@/room/room-ui'
 import type { ScreenShareController } from '@/room/screen-share'
 import { SidePanel } from '@/room/side-panel'
 import { useRoomChatBackend } from '@/room/use-chat'
-import { FoundrySlot } from '@/foundry/foundry-host'
 import { SessionSheet, useSeatBars } from '@/sheets/table-characters'
 import { useCall } from '@/stores/call'
-import { useFoundry } from '@/stores/foundry'
 import { useTableCharacters } from '@/stores/sheets'
+import { useTableUi } from '@/stores/table-ui'
+import { VttBoard } from '@/vtt/vtt-board'
 import { DicePanel } from './dice-panel'
 import { AroundTable, type Spot } from './table-seats'
 import { NoteComposer, writeNote } from './notes'
@@ -89,20 +81,19 @@ export function TableStage({
   const showCallPanel = roomPanel === 'music' || roomPanel === 'people'
   const [tab, setTab] = useState<'chat' | 'dice' | 'sheet'>('chat')
   const bars = useSeatBars(id)
-  const foundryOn = !!table.foundry
-  const full = useFoundry((s) => s.fullscreen) && foundryOn
+  const full = useTableUi((s) => s.fullscreen)
   useWindowFullscreen(full)
   const hasSheets = useTableCharacters(id).length > 0
-  // Share's chat, dice and sheets stay next to the mesa (Foundry is only the VTT).
-  const asideHidden = useFoundry((s) => !!s.asideHidden[id])
+  // Share's chat, dice and sheets stay next to the map.
+  const asideHidden = useTableUi((s) => !!s.asideHidden[id])
   const asideShown = !showCallPanel && !asideHidden
   const showAside = (next: 'chat' | 'dice' | 'sheet') => {
     useRoomUi.getState().setPanel(null)
-    useFoundry.getState().setAsideHidden(id, false)
+    useTableUi.getState().setAsideHidden(id, false)
     setTab(next)
   }
   const toggleChat = () => {
-    if (asideShown && tab === 'chat') useFoundry.getState().setAsideHidden(id, true)
+    if (asideShown && tab === 'chat') useTableUi.getState().setAsideHidden(id, true)
     else showAside('chat')
   }
   const openSheet = () => {
@@ -134,7 +125,6 @@ export function TableStage({
   const mayNote = table.members.some(
     (m) => m.userId !== table.me?.userId && canSendNote(table.me, [m]),
   )
-  const firstScreen = screenTracks[0]
 
   // The side panel sits under the Mestre, in the top right corner of the mesa.
   const panel = showCallPanel ? (
@@ -169,7 +159,7 @@ export function TableStage({
         <button
           type="button"
           aria-label="Fechar o painel"
-          onClick={() => useFoundry.getState().setAsideHidden(id, true)}
+          onClick={() => useTableUi.getState().setAsideHidden(id, true)}
           className="text-muted hover:bg-surface-2 hover:text-fg rounded-lg p-1.5"
         >
           <X className="size-4" />
@@ -207,41 +197,23 @@ export function TableStage({
           ) : undefined
         }
       >
-        {spotTrack ? (
-          <div className="absolute inset-1.5 overflow-hidden rounded-[18px]">
+        <VttBoard table={table} />
+        {spotTrack && (
+          <div className="absolute inset-1.5 z-10 overflow-hidden rounded-[18px] bg-black">
             <div className="h-full w-full [&>*]:h-full">
               <MediaTile trackRef={spotTrack} variant="main" doubleClick="fullscreen" />
             </div>
-            {foundryOn ? (
-              // The game waits in the corner, like one more thing to put in the middle.
-              <button
-                type="button"
-                onClick={() => setSpot(null)}
-                className="border-wood bg-felt text-parchment absolute right-3 bottom-3 z-10 flex w-48 flex-col items-center gap-1 rounded-2xl border-4 px-3 py-3 shadow-[0_10px_28px_rgba(0,0,0,0.6)] transition hover:scale-[1.03] hover:brightness-110 xl:w-56"
-              >
-                <Swords className="size-6" />
-                <span className="font-display text-sm font-bold">Foundry</span>
-                <span className="text-parchment/70 text-xs">Clique para voltar ao jogo</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setSpot(null)}
-                className="bg-bg/80 text-fg hover:bg-bg absolute top-3 right-3 z-10 flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold shadow-lg backdrop-blur"
-              >
-                <X className="size-3.5" />
-                Tirar do destaque
-              </button>
-            )}
+            {/* The map waits in the corner, like one more thing to put in the middle. */}
+            <button
+              type="button"
+              onClick={() => setSpot(null)}
+              className="border-wood bg-felt text-parchment absolute right-3 bottom-3 z-10 flex w-48 flex-col items-center gap-1 rounded-2xl border-4 px-3 py-3 shadow-[0_10px_28px_rgba(0,0,0,0.6)] transition hover:scale-[1.03] hover:brightness-110 xl:w-56"
+            >
+              <MapIcon className="size-6" />
+              <span className="font-display text-sm font-bold">Mapa</span>
+              <span className="text-parchment/70 text-xs">Clique para voltar ao mapa</span>
+            </button>
           </div>
-        ) : foundryOn ? (
-          <FoundrySlot className="h-full w-full" />
-        ) : firstScreen ? (
-          <div className="h-full w-full max-w-4xl">
-            <MediaTile trackRef={firstScreen} variant="main" doubleClick="fullscreen" />
-          </div>
-        ) : (
-          <EmptyFelt table={table} />
         )}
       </AroundTable>
     </div>
@@ -305,7 +277,16 @@ function TableHeader({
         {table.systems.map((s) => TABLE_SYSTEMS[s].name).join(' · ')}
       </span>
       <div className="ml-auto flex items-center gap-2">
-        {table.foundry && <FoundryControls table={table} />}
+        <Tooltip content="Tela cheia: a mesa ocupa a tela inteira">
+          <button
+            type="button"
+            aria-label="Tela cheia"
+            onClick={() => useTableUi.getState().setFullscreen(true)}
+            className="text-muted hover:bg-surface-2 hover:text-fg flex size-8 items-center justify-center rounded-lg"
+          >
+            <Maximize className="size-4" />
+          </button>
+        </Tooltip>
         <Tooltip content="Próxima sessão, presença e personagens, sem sair da chamada">
           <Button size="sm" variant="ghost" onClick={onLobby}>
             <DoorOpen /> Saguão
@@ -336,62 +317,6 @@ function TableHeader({
   )
 }
 
-/** Full screen, reload, open outside. */
-function FoundryControls({ table }: { table: TableDetail }) {
-  const controls = useFoundry((s) => s.controls)
-  const icon =
-    'text-muted hover:bg-surface-2 hover:text-fg flex size-8 items-center justify-center rounded-lg'
-  return (
-    <div className="flex items-center gap-1">
-      <Tooltip content="Tela cheia: a mesa ocupa a tela inteira">
-        <button
-          type="button"
-          aria-label="Tela cheia"
-          onClick={() => useFoundry.getState().setFullscreen(true)}
-          className={icon}
-        >
-          <Maximize className="size-4" />
-        </button>
-      </Tooltip>
-      <Tooltip content="Recarregar o Foundry">
-        <button
-          type="button"
-          aria-label="Recarregar o Foundry"
-          disabled={!controls}
-          onClick={() => controls?.reload()}
-          className={icon}
-        >
-          <RotateCw className="size-4" />
-        </button>
-      </Tooltip>
-      <Tooltip content={`Abrir no navegador (${table.foundry?.label ?? ''})`}>
-        <button
-          type="button"
-          aria-label="Abrir o Foundry no navegador"
-          onClick={() => {
-            if (table.foundry) void window.share.app.openExternal(table.foundry.url)
-          }}
-          className={icon}
-        >
-          <ExternalLink className="size-4" />
-        </button>
-      </Tooltip>
-    </div>
-  )
-}
-
-/** The felt with nothing on it: no Foundry configured and nobody sharing a screen. */
-function EmptyFelt({ table }: { table: TableDetail }) {
-  return (
-    <div className="text-parchment/60 flex max-w-sm flex-col items-center gap-2 text-center text-sm">
-      <Swords className="size-8" />
-      {canRunTable(table.me)
-        ? 'Cole o endereço do Foundry em Configurar a mesa › Foundry e ele abre aqui, no meio da mesa.'
-        : 'O Mestre ainda não ligou o Foundry nesta mesa.'}
-    </div>
-  )
-}
-
 /**
  * Puts the window in full screen while the mesa is (and back when it leaves,
  * or the mesa closes). Esc or leaving full screen another way ends it.
@@ -402,7 +327,7 @@ function useWindowFullscreen(on: boolean) {
     if (!document.fullscreenElement) {
       void document.documentElement.requestFullscreen().catch(() => undefined)
     }
-    const end = () => useFoundry.getState().setFullscreen(false)
+    const end = () => useTableUi.getState().setFullscreen(false)
     const onChange = () => {
       if (!document.fullscreenElement) end()
     }
@@ -419,7 +344,7 @@ function useWindowFullscreen(on: boolean) {
     }
   }, [on])
   // Leaving the mesa leaves full screen.
-  useEffect(() => () => useFoundry.getState().setFullscreen(false), [])
+  useEffect(() => () => useTableUi.getState().setFullscreen(false), [])
 }
 
 /** The call's buttons under the cameras, in full screen. */
@@ -491,7 +416,7 @@ function FullscreenControls({
         <button
           type="button"
           aria-label="Sair da tela cheia"
-          onClick={() => useFoundry.getState().setFullscreen(false)}
+          onClick={() => useTableUi.getState().setFullscreen(false)}
           className={button()}
         >
           <Minimize className="size-4" />

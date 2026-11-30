@@ -349,6 +349,21 @@ export function ContextMenuContent({
   )
 }
 
+export function ContextMenuItem({
+  className,
+  ...props
+}: ComponentProps<typeof ContextMenuPrimitive.Item>) {
+  return (
+    <ContextMenuPrimitive.Item
+      className={cn(
+        'data-[highlighted]:bg-surface-3 [&_svg]:text-muted flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm outline-none select-none data-[disabled]:opacity-50 [&_svg]:size-4',
+        className,
+      )}
+      {...props}
+    />
+  )
+}
+
 export function ContextMenuCheckboxItem({
   className,
   children,

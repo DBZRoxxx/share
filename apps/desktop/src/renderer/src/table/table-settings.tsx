@@ -34,7 +34,6 @@ import { NameAvatar } from '@/room/media-tile'
 import { useCall } from '@/stores/call'
 import { useNav } from '@/stores/nav'
 import { usePortals } from '@/stores/portals'
-import { FoundrySettings } from '@/foundry/foundry-settings'
 import { TableSheets } from '@/sheets/table-sheets'
 import { useTables } from '@/stores/tables'
 
@@ -69,7 +68,6 @@ export function TableSettingsDialog({ table }: { table: TableDetail }) {
             <TabsList className="mx-6 mb-4 self-start">
               <TabsTrigger value="members">Membros</TabsTrigger>
               {runs && <TabsTrigger value="systems">Sistemas e fichas</TabsTrigger>}
-              {runs && <TabsTrigger value="foundry">Foundry</TabsTrigger>}
               {runs && <TabsTrigger value="session">Sessão</TabsTrigger>}
               {mayDelete && <TabsTrigger value="danger">Apagar</TabsTrigger>}
             </TabsList>
@@ -85,9 +83,6 @@ export function TableSettingsDialog({ table }: { table: TableDetail }) {
                     <TableSheets table={table} />
                   </section>
                 </div>
-              </TabsContent>
-              <TabsContent value="foundry">
-                <FoundrySettings table={table} />
               </TabsContent>
               <TabsContent value="session">
                 <Session table={table} />

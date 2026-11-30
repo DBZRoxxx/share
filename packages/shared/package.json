@@ -10,7 +10,6 @@
     "./auth-link": "./src/auth-link.ts",
     "./chat": "./src/chat-protocol.ts",
     "./dice": "./src/dice.ts",
-    "./foundry": "./src/foundry.ts",
     "./music": "./src/music.ts",
     "./portal": "./src/portal.ts",
     "./profile": "./src/profile.ts",
@@ -20,7 +19,8 @@
     "./sheet-import": "./src/sheet-import.ts",
     "./sheets": "./src/sheets/index.ts",
     "./social": "./src/social.ts",
-    "./table": "./src/table.ts"
+    "./table": "./src/table.ts",
+    "./vtt": "./src/vtt/index.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"

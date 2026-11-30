@@ -64,6 +64,20 @@
       "when": 1796015589904,
       "tag": "0008_sheet_import",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796052718636,
+      "tag": "0009_vtt",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796058068792,
+      "tag": "0010_vtt_fog",
+      "breakpoints": true
     }
   ]
 }

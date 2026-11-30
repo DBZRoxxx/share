@@ -17,9 +17,11 @@
     "release": "npm run build && electron-builder --win --publish always"
   },
   "dependencies": {
+    "@3d-dice/dice-box-threejs": "^0.0.12",
     "electron-updater": "^6.8.11",
     "loopback-capture": "4.0.0",
     "pdfjs-dist": "^6.5.438",
+    "pixi.js": "^8.23.0",
     "uiohook-napi": "^1.5.5"
   },
   "devDependencies": {
