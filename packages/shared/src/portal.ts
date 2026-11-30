@@ -1,0 +1,417 @@
+import { z } from 'zod'
+import type { ChatEnvelope } from './chat-protocol'
+import type { ProfileStatus } from './profile'
+import type { RingEndReason } from './social'
+import type { TableNote, TableSummary } from './table'
+import type { RollResult } from './chat-protocol'
+import { PROTOCOL, ROOM_ID_ALPHABET } from './room'
+
+/**
+ * Portais: a group's place with text channels and voice channels (and, later,
+ * mesas). Everything here is shared by the web API and the desktop app.
+ */
+
+export const PORTAL_NAME_MAX = 50
+export const PORTAL_DESCRIPTION_MAX = 190
+export const CHANNEL_NAME_MAX = 40
+export const CHANNEL_TOPIC_MAX = 120
+/** Channels of each kind a Portal can have. */
+export const PORTAL_CHANNELS_MAX = 50
+/** Attachments in text channels expire after this many days; messages stay. */
+export const CHANNEL_FILE_RETENTION_DAYS = 30
+
+const codePoints = (v: string) => Array.from(v).length
+const SINGLE_SPACES = /^\S+(?: \S+)*$/
+
+export const portalNameSchema = z
+  .string()
+  .trim()
+  .min(1, 'Dê um nome ao Portal')
+  .refine((v) => codePoints(v) <= PORTAL_NAME_MAX, `Máximo de ${PORTAL_NAME_MAX} caracteres`)
+  .refine((v) => SINGLE_SPACES.test(v), 'Sem espaços repetidos')
+
+export const portalDescriptionSchema = z
+  .string()
+  .trim()
+  .refine(
+    (v) => codePoints(v) <= PORTAL_DESCRIPTION_MAX,
+    `Máximo de ${PORTAL_DESCRIPTION_MAX} caracteres`,
+  )
+
+/** Letters (any script), digits, spaces between words, `-` and `_`. */
+const CHANNEL_NAME_PATTERN = /^[\p{L}\p{M}\p{N}_-]+(?: [\p{L}\p{M}\p{N}_-]+)*$/u
+
+export const channelNameSchema = z
+  .string()
+  .trim()
+  .min(1, 'Dê um nome ao canal')
+  .refine((v) => codePoints(v) <= CHANNEL_NAME_MAX, `Máximo de ${CHANNEL_NAME_MAX} caracteres`)
+  .refine((v) => CHANNEL_NAME_PATTERN.test(v), 'Use letras, números, espaço, - ou _')
+
+export const channelTopicSchema = z
+  .string()
+  .trim()
+  .refine((v) => codePoints(v) <= CHANNEL_TOPIC_MAX, `Máximo de ${CHANNEL_TOPIC_MAX} caracteres`)
+
+export const CHANNEL_KINDS = ['text', 'voice'] as const
+export const channelKindSchema = z.enum(CHANNEL_KINDS)
+export type ChannelKind = z.infer<typeof channelKindSchema>
+
+/** `invite`: anyone with a valid invite joins; `approval`: an admin accepts each person. */
+export const JOIN_MODES = ['invite', 'approval'] as const
+export const joinModeSchema = z.enum(JOIN_MODES)
+export type JoinMode = z.infer<typeof joinModeSchema>
+
+export const INVITE_POLICIES = ['admins', 'members'] as const
+export const invitePolicySchema = z.enum(INVITE_POLICIES)
+export type InvitePolicy = z.infer<typeof invitePolicySchema>
+
+export const PORTAL_ROLES = ['admin', 'member'] as const
+export const portalRoleSchema = z.enum(PORTAL_ROLES)
+export type PortalRole = z.infer<typeof portalRoleSchema>
+
+export const portalHueSchema = z.number().int().min(0).max(359)
+
+/** "Começar com" on the new Portal screen. Only a starting point. */
+export const PORTAL_TEMPLATES = {
+  grupo: {
+    label: 'Grupo de jogo',
+    hint: '#geral, #avisos e a voz Saguão',
+    channels: [
+      { kind: 'text', name: 'geral', topic: 'Recados do Portal, combinados e conversa solta' },
+      { kind: 'text', name: 'avisos', topic: 'Datas de sessão e novidades' },
+      { kind: 'voice', name: 'Saguão', topic: '' },
+    ],
+  },
+  conversa: {
+    label: 'Só conversa',
+    hint: '#geral e a voz Geral',
+    channels: [
+      { kind: 'text', name: 'geral', topic: '' },
+      { kind: 'voice', name: 'Geral', topic: '' },
+    ],
+  },
+  vazio: {
+    label: 'Do zero',
+    hint: 'Só #geral; o resto vocês criam',
+    channels: [{ kind: 'text', name: 'geral', topic: '' }],
+  },
+} as const satisfies Record<
+  string,
+  { label: string; hint: string; channels: { kind: ChannelKind; name: string; topic: string }[] }
+>
+export type PortalTemplate = keyof typeof PORTAL_TEMPLATES
+export const portalTemplateSchema = z.enum(
+  Object.keys(PORTAL_TEMPLATES) as [PortalTemplate, ...PortalTemplate[]],
+)
+
+export const portalCreateSchema = z.object({
+  name: portalNameSchema,
+  description: portalDescriptionSchema.default(''),
+  iconHue: portalHueSchema,
+  template: portalTemplateSchema,
+  joinMode: joinModeSchema.default('invite'),
+})
+export type PortalCreate = z.input<typeof portalCreateSchema>
+
+export const portalUpdateSchema = z
+  .object({
+    name: portalNameSchema,
+    description: portalDescriptionSchema,
+    iconHue: portalHueSchema,
+    iconUrl: z.string().url().max(1024).nullable(),
+    joinMode: joinModeSchema,
+    invitePolicy: invitePolicySchema,
+  })
+  .partial()
+export type PortalUpdate = z.infer<typeof portalUpdateSchema>
+
+export const channelCreateSchema = z.object({
+  kind: channelKindSchema,
+  name: channelNameSchema,
+  topic: channelTopicSchema.default(''),
+})
+export type ChannelCreate = z.input<typeof channelCreateSchema>
+
+export const channelUpdateSchema = z
+  .object({ name: channelNameSchema, topic: channelTopicSchema })
+  .partial()
+export type ChannelUpdate = z.infer<typeof channelUpdateSchema>
+
+export const channelOrderSchema = z.object({
+  ids: z
+    .array(z.string().uuid())
+    .min(1)
+    .max(PORTAL_CHANNELS_MAX * 2),
+})
+
+export const memberUpdateSchema = z.object({ role: portalRoleSchema })
+
+// ── Invites ──────────────────────────────────────────────────────────────────
+
+export const INVITE_CODE_LENGTH = 8
+const INVITE_CODE_RE = new RegExp(`^[${ROOM_ID_ALPHABET}]{${INVITE_CODE_LENGTH}}$`)
+export const inviteCodeSchema = z.string().regex(INVITE_CODE_RE)
+
+/** How long a new invite lasts, in minutes; null never expires. */
+export const INVITE_EXPIRY_OPTIONS = [30, 60, 1440, 10080, null] as const
+/** How many times a new invite can be used; null has no limit. */
+export const INVITE_USES_OPTIONS = [1, 5, 10, 25, null] as const
+
+export const inviteCreateSchema = z.object({
+  expiresInMinutes: z
+    .union([z.literal(30), z.literal(60), z.literal(1440), z.literal(10080), z.null()])
+    .default(10080),
+  maxUses: z
+    .union([z.literal(1), z.literal(5), z.literal(10), z.literal(25), z.null()])
+    .default(null),
+})
+export type InviteCreate = z.input<typeof inviteCreateSchema>
+
+export function isInviteCode(value: string): boolean {
+  return INVITE_CODE_RE.test(value)
+}
+
+/** Lowercases and drops dashes and spaces; null when it is not a code. */
+export function normalizeInviteCode(value: string): string | null {
+  const cleaned = value.trim().toLowerCase().replace(/[\s-]/g, '')
+  return isInviteCode(cleaned) ? cleaned : null
+}
+
+/** How a code is shown: upper case, e.g. `K7MQ2XPA`. */
+export function formatInviteCode(code: string): string {
+  return code.toUpperCase()
+}
+
+export function portalInviteUrl(webBaseUrl: string, code: string): string {
+  return `${webBaseUrl.replace(/\/+$/, '')}/c/${code}`
+}
+
+export function portalInviteDeepLink(code: string): string {
+  return `${PROTOCOL}://invite/${code}`
+}
+
+/**
+ * Accepts what people paste to join a Portal: the code (any case, with dashes),
+ * the https link (`https://host/c/<code>`) or the deep link (`share://invite/<code>`).
+ */
+export function parseInviteInput(input: string): string | null {
+  const value = input.trim()
+  if (!value) return null
+  const direct = normalizeInviteCode(value)
+  if (direct) return direct
+
+  let url: URL
+  try {
+    url = new URL(value)
+  } catch {
+    return null
+  }
+  if (url.protocol === `${PROTOCOL}:` || url.protocol === 'share-dev:') {
+    // share://invite/<code> → host "invite", pathname "/<code>"
+    const parts = [url.hostname, ...url.pathname.split('/')].filter(Boolean)
+    if (parts[0] !== 'invite' || !parts[1]) return null
+    return normalizeInviteCode(decodeURIComponent(parts[1]))
+  }
+  if (url.protocol === 'https:' || url.protocol === 'http:') {
+    const match = url.pathname.match(/^\/c\/([^/]+)\/?$/)
+    return match?.[1] ? normalizeInviteCode(decodeURIComponent(match[1])) : null
+  }
+  return null
+}
+
+// ── API shapes ───────────────────────────────────────────────────────────────
+
+export interface PortalChannel {
+  id: string
+  portalId: string
+  /** `table`: a mesa (created through /api/portals/<id>/tables). */
+  kind: ChannelKind | 'table'
+  name: string
+  topic: string
+  position: number
+  /** LiveKit room of a voice channel. */
+  roomId: string | null
+  /** Seq of the newest message in a text channel (0 when empty). */
+  lastSeq: number
+  /** For mesas: sessions and systems at a glance. */
+  table?: TableSummary
+}
+
+export interface Portal {
+  id: string
+  name: string
+  description: string
+  iconUrl: string | null
+  iconHue: number
+  joinMode: JoinMode
+  invitePolicy: InvitePolicy
+  ownerId: string
+  memberCount: number
+}
+
+export interface PortalSummary extends Portal {
+  /** The caller's role. */
+  role: PortalRole
+  channels: PortalChannel[]
+  /** Last read seq per text channel id, for unread counts. */
+  reads: Record<string, number>
+}
+
+/** `GET /api/portals` */
+export interface PortalsResponse {
+  portals: PortalSummary[]
+  /** Portals the caller asked to join and are waiting for an admin. */
+  pending: Pick<Portal, 'id' | 'name' | 'iconUrl' | 'iconHue'>[]
+  /** Who is in each voice channel (by channel id) right now; empty ones are left out. */
+  voice: Record<string, VoiceParticipant[]>
+}
+
+export interface PortalMember {
+  userId: string
+  nickname: string
+  avatarUrl: string | null
+  status: ProfileStatus
+  role: PortalRole
+  pending: boolean
+  owner: boolean
+  joinedAt: string
+}
+
+export interface MembersResponse {
+  members: PortalMember[]
+}
+
+export interface PortalInvite {
+  code: string
+  createdBy: { id: string; nickname: string } | null
+  maxUses: number | null
+  uses: number
+  expiresAt: string | null
+  createdAt: string
+}
+
+export interface InvitesResponse {
+  invites: PortalInvite[]
+}
+
+export type InviteState = 'ok' | 'expired' | 'exhausted' | 'revoked' | 'member' | 'pending'
+
+/** `GET /api/invites/<code>`: what the person who received the invite sees. */
+export interface InvitePreview {
+  code: string
+  state: InviteState
+  portal: Pick<
+    Portal,
+    'id' | 'name' | 'description' | 'iconUrl' | 'iconHue' | 'memberCount' | 'joinMode'
+  >
+  inviter: { nickname: string; avatarUrl: string | null } | null
+  expiresAt: string | null
+}
+
+/** `POST /api/invites/<code>/accept` */
+/** `POST /api/portals` and `GET /api/portals/<id>` */
+export interface PortalResponse {
+  portal: PortalSummary
+}
+
+/** `POST /api/channels/<id>/token`: joins a voice channel. */
+export interface VoiceTokenResponse {
+  token: string
+  url: string
+  roomId: string
+}
+
+export interface InviteAcceptResponse {
+  portalId: string
+  /** True when an admin still has to accept the person. */
+  pending: boolean
+}
+
+export interface VoiceParticipant {
+  identity: string
+  name: string
+  avatarUrl: string | null
+  /** No microphone, or it is muted. */
+  muted: boolean
+  camera: boolean
+  /** Sharing their screen ("AO VIVO"). */
+  screen: boolean
+}
+
+/** `GET /api/portals/<id>/voice`: who is in each voice channel (by channel id). */
+export interface VoiceResponse {
+  channels: Record<string, VoiceParticipant[]>
+}
+
+// ── Realtime ─────────────────────────────────────────────────────────────────
+
+/** Realtime channel with everything that happens in a Portal. */
+export const portalRealtimeChannel = (portalId: string) => `portal-${portalId}`
+/** Realtime channel with what concerns one person (added to or removed from a Portal). */
+export const userRealtimeChannel = (userId: string) => `user-${userId}`
+
+/**
+ * What the server publishes about a Portal. Messages carry the stored envelopes
+ * so clients can show them right away; anything else is a hint to refetch.
+ */
+export type PortalEvent =
+  | { type: 'messages'; channelId: string; envelopes: (ChatEnvelope & { seq: number })[] }
+  | { type: 'channels' }
+  | { type: 'portal' }
+  | { type: 'deleted' }
+  | { type: 'members' }
+  | { type: 'voice'; channelId: string }
+  /** Someone in the Portal came online, went offline or changed what they are doing. */
+  | { type: 'members-presence' }
+  /** A mesa changed: members, tags, scene, session. */
+  | { type: 'table'; channelId: string }
+  /** The sheets (templates) of a mesa changed: added, edited, published. */
+  | { type: 'sheets'; channelId: string }
+
+/** What the server publishes to one person. */
+export type UserEvent =
+  | { type: 'portals' }
+  /** Companheiros or requests changed (or one of them changed presence). */
+  | { type: 'friends' }
+  /** A Sussurro was opened with the person. */
+  | { type: 'dms' }
+  | { type: 'dm-messages'; channelId: string; envelopes: (ChatEnvelope & { seq: number })[] }
+  | {
+      type: 'ring'
+      channelId: string
+      from: { id: string; nickname: string; avatarUrl: string | null }
+    }
+  | { type: 'ring-end'; channelId: string; reason: RingEndReason }
+  /** A note (whisper at a mesa) sent to or by the person. */
+  | { type: 'table-note'; note: TableNote }
+  /** A Mestre rolled in secret (to the mesa's Mestres only). */
+  | {
+      type: 'secret-roll'
+      channelId: string
+      from: { id: string; nickname: string }
+      expr: string
+      label?: string
+      result: RollResult
+    }
+  /** A character changed or was deleted (to its owner and the mesa's Mestre only). */
+  | { type: 'character'; id: string; channelId: string; deleted?: boolean }
+  /** A Mestre published a sheet at a mesa the person sits at. */
+  | {
+      type: 'sheet-published'
+      channelId: string
+      templateId: string
+      name: string
+      tableName: string
+    }
+
+export const portalEventSchema = z.custom<PortalEvent>(
+  (v) => typeof v === 'object' && v !== null && typeof (v as { type?: unknown }).type === 'string',
+)
+export const userEventSchema = z.custom<UserEvent>(
+  (v) => typeof v === 'object' && v !== null && typeof (v as { type?: unknown }).type === 'string',
+)
+
+/** Error codes of the Portal endpoints (see ErrorResponse). */
+export type PortalErrorCode =
+  'not_found' | 'forbidden' | 'invite_invalid' | 'too_many_channels' | 'last_text_channel'

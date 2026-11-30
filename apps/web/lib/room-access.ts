@@ -106,6 +106,11 @@ export async function claimOwner(redis: Redis, roomId: string, identity: string)
   return typeof owner === 'string' && owner ? owner : identity
 }
 
+/** Hands an owned room to a new identity (a pre-account owner moving to their account). */
+export async function transferOwner(redis: Redis, roomId: string, identity: string): Promise<void> {
+  await redis.set(keys(roomId).owner, identity, { ex: TTL_S })
+}
+
 /** Sets (or with null removes) the password. Returns the new version, or null when removed. */
 export async function setRoomPassword(
   redis: Redis,

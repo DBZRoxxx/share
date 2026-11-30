@@ -79,6 +79,25 @@ export type Attachment = z.infer<typeof attachmentSchema>
 
 const messageBase = { ...base, replyTo: replyToSchema.optional() }
 
+/** A dice roll as rolled by the server (see dice.ts). */
+export const rollResultSchema = z.object({
+  terms: z
+    .array(
+      z.object({
+        dice: z.number().int().min(1).max(50),
+        sides: z.number().int().min(2).max(1000),
+        results: z.array(z.number().int()).max(50),
+        kept: z.array(z.boolean()).max(50),
+        negative: z.boolean(),
+      }),
+    )
+    .max(10),
+  modifier: z.number().int(),
+  total: z.number().int(),
+})
+
+export type RollResult = z.infer<typeof rollResultSchema>
+
 /** Payload of a chat message on the wire (the author comes from the transport). */
 export const chatPayloadSchema = z.discriminatedUnion('kind', [
   z.object({
@@ -92,6 +111,17 @@ export const chatPayloadSchema = z.discriminatedUnion('kind', [
     kind: z.literal('file'),
     text: z.string().trim().max(CHAT_TEXT_MAX).optional(),
     file: attachmentSchema,
+  }),
+  /**
+   * A dice roll at a mesa. Only the server writes these (clients can't fake a
+   * result); `result` is null for the Mestre's hidden rolls.
+   */
+  z.object({
+    ...messageBase,
+    kind: z.literal('roll'),
+    expr: z.string().max(80),
+    label: z.string().trim().max(80).optional(),
+    result: rollResultSchema.nullable(),
   }),
 ])
 
@@ -270,6 +300,7 @@ export function applyChatEvent(
     }
     case 'delete':
       if (target.from !== from) return { status: 'rejected', reason: 'not the author' }
+      if (target.payload.kind === 'roll') return { status: 'rejected', reason: 'rolls stay' }
       next = { ...target, deleted: true, reactions: {} }
       break
     case 'file-ready':
@@ -296,6 +327,10 @@ export function messageSnippet(payload: ChatPayload): { kind: ReplyTo['kind']; s
       return { kind: 'text', snippet: clip(payload.text) }
     case 'gif':
       return { kind: 'gif', snippet: 'GIF' }
+    case 'roll': {
+      const what = payload.result ? `${payload.expr} = ${payload.result.total}` : 'rolagem oculta'
+      return { kind: 'text', snippet: clip(payload.label ? `${payload.label}: ${what}` : what) }
+    }
     case 'file': {
       const image = isImageMime(payload.file.mime)
       return {

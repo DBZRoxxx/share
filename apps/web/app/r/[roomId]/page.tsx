@@ -6,7 +6,7 @@ import { Logo } from '@/components/logo'
 import { getRedis } from '@/lib/chat-db'
 import { getLatestRelease } from '@/lib/releases'
 import { getRoomName } from '@/lib/room-store'
-import { OpenInApp } from './open-in-app'
+import { OpenInApp } from '@/components/open-in-app'
 
 type Props = { params: Promise<{ roomId: string }> }
 

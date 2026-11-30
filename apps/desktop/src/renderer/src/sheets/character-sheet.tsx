@@ -1,0 +1,460 @@
+import {
+  CHARACTER_STATUS_LABEL,
+  evaluateSheet,
+  isStatic,
+  type CharacterData,
+  type CharacterResponse,
+  type CharacterStatus,
+  type FieldValue,
+  type SheetField,
+  type SheetLayout,
+} from '@share/shared/sheet'
+import { Check, Loader2, MoreHorizontal, Send, Trash2, Undo2, X } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  Input,
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuTrigger,
+} from '@/components/ui/primitives'
+import { sheetApi } from '@/lib/sheet-api'
+import { tableApi } from '@/lib/table-api'
+import { cn } from '@/lib/utils'
+import { NameAvatar } from '@/room/media-tile'
+import { useAuth } from '@/stores/auth'
+import { useSheets } from '@/stores/sheets'
+import { isFaithful, useSheetBackgrounds } from './backgrounds'
+import { boxStyle, FieldBody, SheetPaper } from './sheet-view'
+import { useFitScale } from './use-fit'
+
+const useAuthId = () => useAuth((s) => s.profile?.id ?? '')
+
+const errorText = (e: unknown, fallback = 'Não deu certo.') =>
+  e instanceof Error ? e.message : fallback
+
+export const STATUS_STYLE: Record<CharacterStatus, string> = {
+  draft: 'bg-surface-2 text-muted',
+  pending: 'bg-warning/15 text-warning',
+  approved: 'bg-success/15 text-success',
+  returned: 'bg-danger/15 text-danger',
+}
+
+export function StatusChip({ status, className }: { status: CharacterStatus; className?: string }) {
+  return (
+    <span
+      className={cn(
+        'rounded-full px-2 py-0.5 text-[10px] font-semibold tracking-wide whitespace-nowrap uppercase',
+        STATUS_STYLE[status],
+        className,
+      )}
+    >
+      {CHARACTER_STATUS_LABEL[status]}
+    </span>
+  )
+}
+
+/**
+ * A character (B11): header with status and approval, then the sheet itself,
+ * filled in place. `compact` is the drawer at the mesa during a session.
+ */
+export function CharacterSheet({
+  id,
+  compact = false,
+  onDeleted,
+}: {
+  id: string
+  compact?: boolean
+  onDeleted?: () => void
+}) {
+  const response = useSheets((s) => s.characters[id] ?? null)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    void useSheets
+      .getState()
+      .loadCharacter(id)
+      .then((r) => setFailed(!r))
+  }, [id])
+
+  if (!response) {
+    return (
+      <div className="text-muted flex flex-1 items-center justify-center text-sm">
+        {failed ? (
+          'Personagem não encontrado.'
+        ) : (
+          <Loader2 className="text-accent size-6 animate-spin" />
+        )}
+      </div>
+    )
+  }
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <CharacterHeader response={response} compact={compact} onDeleted={onDeleted} />
+      <SheetFill key={response.character.id} response={response} compact={compact} />
+    </div>
+  )
+}
+
+function CharacterHeader({
+  response,
+  compact,
+  onDeleted,
+}: {
+  response: CharacterResponse
+  compact: boolean
+  onDeleted?: () => void
+}) {
+  const { character: c, template, isMestre } = response
+  const isOwner = c.ownerId === useAuthId()
+  const [busy, setBusy] = useState(false)
+  const [returning, setReturning] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const act = async (fn: () => Promise<CharacterResponse>, done?: string) => {
+    setBusy(true)
+    try {
+      useSheets.getState().setCharacter(await fn())
+      if (done) toast(done)
+    } catch (e) {
+      toast.error(errorText(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const remove = async () => {
+    try {
+      await sheetApi.deleteCharacter(c.id)
+      useSheets.getState().dropCharacter(c.id)
+      toast(`${c.name} foi apagado.`)
+      onDeleted?.()
+    } catch (e) {
+      toast.error(errorText(e))
+    }
+  }
+
+  return (
+    <header
+      className={cn(
+        'border-border flex shrink-0 flex-col gap-2 border-b',
+        compact ? 'px-3 py-2' : 'px-6 py-3',
+      )}
+    >
+      <div className="flex items-center gap-3">
+        <NameAvatar seed={c.id} name={c.name} size={compact ? 'sm' : 'md'} src={c.portraitUrl} />
+        <div className="min-w-0 flex-1">
+          {isOwner && !compact ? (
+            <NameEditor response={response} />
+          ) : (
+            <p className="font-display truncate text-lg font-bold">{c.name}</p>
+          )}
+          <p className="text-muted truncate text-xs">
+            {template.name} · v{template.version}
+            {!isOwner && ` · de ${c.ownerName}`}
+          </p>
+        </div>
+        <StatusChip status={c.status} />
+        {isOwner && (c.status === 'draft' || c.status === 'returned') && (
+          <Button
+            size="sm"
+            variant="primary"
+            disabled={busy}
+            onClick={() =>
+              void act(
+                () => sheetApi.submit(c.id),
+                'Enviado ao Mestre. Você já pode jogar enquanto isso.',
+              )
+            }
+          >
+            <Send /> {compact ? 'Enviar' : 'Enviar para aprovação'}
+          </Button>
+        )}
+        {isMestre && c.status === 'pending' && (
+          <>
+            <Button
+              size="sm"
+              variant="primary"
+              disabled={busy}
+              onClick={() =>
+                void act(() => sheetApi.review(c.id, 'approve', ''), `${c.name} aprovado.`)
+              }
+            >
+              <Check /> Aprovar
+            </Button>
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => setReturning(true)}>
+              <Undo2 /> Devolver
+            </Button>
+          </>
+        )}
+        {isOwner && (
+          <Menu>
+            <MenuTrigger asChild>
+              <button
+                type="button"
+                aria-label="Mais ações"
+                className="text-muted hover:bg-surface-2 hover:text-fg flex size-8 items-center justify-center rounded-lg"
+              >
+                <MoreHorizontal className="size-4" />
+              </button>
+            </MenuTrigger>
+            <MenuContent align="end">
+              <MenuItem className="text-danger" onSelect={() => setConfirmDelete(true)}>
+                <Trash2 className="size-4" /> Apagar personagem
+              </MenuItem>
+            </MenuContent>
+          </Menu>
+        )}
+      </div>
+      {c.status === 'returned' && c.reviewNote && (
+        <p className="bg-danger/10 text-fg rounded-lg px-3 py-2 text-xs">
+          <span className="text-danger font-semibold">O Mestre devolveu: </span>
+          {c.reviewNote}
+        </p>
+      )}
+      {c.status === 'pending' && isOwner && !isMestre && (
+        <p className="text-muted text-xs">
+          Com o Mestre para aprovação. Enquanto isso você já pode sentar à mesa e rolar.
+        </p>
+      )}
+      <ReturnDialog
+        open={returning}
+        name={c.name}
+        onClose={() => setReturning(false)}
+        onSend={(note) =>
+          act(
+            () => sheetApi.review(c.id, 'return', note),
+            `${c.name} voltou para ${c.ownerName}.`,
+          ).then(() => setReturning(false))
+        }
+      />
+      <Dialog open={confirmDelete} onOpenChange={setConfirmDelete}>
+        {confirmDelete && (
+          <DialogContent
+            title={`Apagar ${c.name}?`}
+            description="A ficha e tudo o que está nela somem. Não dá para desfazer."
+          >
+            <div className="flex justify-end gap-2 px-6 pb-6">
+              <Button variant="ghost" onClick={() => setConfirmDelete(false)}>
+                Cancelar
+              </Button>
+              <Button variant="danger" onClick={() => void remove()}>
+                Apagar
+              </Button>
+            </div>
+          </DialogContent>
+        )}
+      </Dialog>
+    </header>
+  )
+}
+
+function NameEditor({ response }: { response: CharacterResponse }) {
+  const c = response.character
+  const [name, setName] = useState<string | null>(null)
+  const commit = async () => {
+    const next = name?.trim()
+    setName(null)
+    if (!next || next === c.name) return
+    try {
+      useSheets.getState().setCharacter(await sheetApi.patchCharacter(c.id, { name: next }))
+    } catch (e) {
+      toast.error(errorText(e))
+    }
+  }
+  return (
+    <input
+      aria-label="Nome do personagem"
+      className="font-display hover:bg-surface-2 focus:bg-surface-2 -ml-1 w-full truncate rounded-md bg-transparent px-1 text-lg font-bold outline-none"
+      value={name ?? c.name}
+      maxLength={60}
+      onChange={(e) => setName(e.target.value)}
+      onBlur={() => void commit()}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') e.currentTarget.blur()
+        if (e.key === 'Escape') setName(null)
+      }}
+    />
+  )
+}
+
+function ReturnDialog({
+  open,
+  name,
+  onClose,
+  onSend,
+}: {
+  open: boolean
+  name: string
+  onClose: () => void
+  onSend: (note: string) => Promise<void>
+}) {
+  const [note, setNote] = useState('')
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      {open && (
+        <DialogContent
+          title={`Devolver ${name}`}
+          description="Diga ao jogador o que precisa mudar."
+        >
+          <form
+            className="flex flex-col gap-3 px-6 pb-6"
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (note.trim()) void onSend(note.trim())
+            }}
+          >
+            <Input
+              autoFocus
+              value={note}
+              maxLength={300}
+              placeholder="Ex.: escolha a perícia do antecedente"
+              onChange={(e) => setNote(e.target.value)}
+            />
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="ghost" onClick={onClose}>
+                <X /> Cancelar
+              </Button>
+              <Button type="submit" variant="primary" disabled={!note.trim()}>
+                Devolver
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      )}
+    </Dialog>
+  )
+}
+
+const SAVE_DELAY_MS = 600
+
+/**
+ * The sheet, filled in place. Changes show at once and are saved in a batch a
+ * moment later; what is still unsaved stays on top of what the server sends.
+ */
+function SheetFill({ response, compact }: { response: CharacterResponse; compact: boolean }) {
+  const { character: c, template, isMestre } = response
+  const layout = template.layout as SheetLayout
+  const faithful = isFaithful(template)
+  const backgrounds = useSheetBackgrounds(faithful ? template : null)
+  const myId = useAuthId()
+  const isOwner = c.ownerId === myId
+  const [draft, setDraft] = useState<Record<string, FieldValue | null>>({})
+  const pending = useRef<Record<string, FieldValue | null>>({})
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const flush = useCallback(() => {
+    if (timer.current) clearTimeout(timer.current)
+    timer.current = null
+    const patch = pending.current
+    if (!Object.keys(patch).length) return
+    pending.current = {}
+    sheetApi
+      .patchCharacter(c.id, { data: patch })
+      .then((r) => {
+        useSheets.getState().setCharacter(r)
+        setDraft((d) => {
+          const next = { ...d }
+          for (const [k, v] of Object.entries(patch)) if (next[k] === v) delete next[k]
+          return next
+        })
+      })
+      .catch((e: unknown) => {
+        toast.error(errorText(e, 'Não deu para salvar a ficha.'))
+        setDraft((d) => {
+          const next = { ...d }
+          for (const k of Object.keys(patch)) delete next[k]
+          return next
+        })
+      })
+  }, [c.id])
+  useEffect(() => flush, [flush])
+
+  const change = (key: string, value: FieldValue | null) => {
+    setDraft((d) => ({ ...d, [key]: value }))
+    pending.current[key] = value
+    if (timer.current) clearTimeout(timer.current)
+    timer.current = setTimeout(flush, SAVE_DELAY_MS)
+  }
+
+  const data = useMemo(() => {
+    const merged: CharacterData = { ...(c.data as CharacterData) }
+    for (const [k, v] of Object.entries(draft)) {
+      if (v === null) delete merged[k]
+      else merged[k] = v
+    }
+    return merged
+  }, [c.data, draft])
+  const numbers = useMemo(() => {
+    try {
+      return evaluateSheet(layout, data)
+    } catch {
+      return {}
+    }
+  }, [layout, data])
+
+  const mayEdit = (f: SheetField) =>
+    !isStatic(f) && (f.editableBy === 'mestre' ? isMestre : isOwner || isMestre)
+
+  const roll = async (label: string, expr: string) => {
+    const full = `${label} · ${c.name}`.slice(0, 80)
+    try {
+      const res = await tableApi.roll(c.channelId, { expr, label: full })
+      toast(`${label}: ${res.result.total}`, { description: `${res.expr} · enviado à mesa` })
+    } catch (e) {
+      toast.error(errorText(e, 'Não deu para rolar.'))
+    }
+  }
+  const uploadImage = async (key: string, file: File) => {
+    if (file.size > 2 * 1024 * 1024) {
+      toast.error('A imagem precisa ter até 2 MB.')
+      return
+    }
+    try {
+      useSheets.getState().setCharacter(await sheetApi.uploadImage(c.id, key, file))
+    } catch (e) {
+      toast.error(errorText(e, 'Não deu para enviar a imagem.'))
+    }
+  }
+
+  const { ref, scale } = useFitScale(layout.size.w, {
+    padding: compact ? 16 : 64,
+    max: compact ? 2.6 : 4,
+  })
+  return (
+    <div ref={ref} className="bg-bg min-h-0 flex-1 overflow-auto">
+      <div className={cn('flex flex-col items-center', compact ? 'gap-3 p-2' : 'gap-6 p-8')}>
+        {Array.from({ length: layout.pages }, (_, page) => (
+          <SheetPaper
+            key={page}
+            size={layout.size}
+            scale={scale}
+            background={faithful ? (backgrounds?.[page] ?? null) : null}
+            aria-label={`Página ${page + 1}`}
+          >
+            {layout.fields
+              .filter((f) => f.page === page)
+              .map((f) => (
+                <div key={f.id} style={boxStyle(f, scale)}>
+                  <FieldBody
+                    field={f}
+                    value={data[f.key]}
+                    numbers={numbers}
+                    scale={scale}
+                    bare={faithful}
+                    handlers={{
+                      editable: mayEdit(f),
+                      onChange: (v) => change(f.key, v),
+                      onRoll: (l, e) => void roll(l, e),
+                      onImage: (file) => void uploadImage(f.key, file),
+                    }}
+                  />
+                </div>
+              ))}
+          </SheetPaper>
+        ))}
+      </div>
+    </div>
+  )
+}

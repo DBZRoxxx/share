@@ -1,5 +1,6 @@
 import { tokenRequestSchema, type ErrorResponse, type TokenResponse } from '@share/shared'
 import { AccessToken } from 'livekit-server-sdk'
+import { sessionFromRequest } from '@/lib/auth/session'
 import { getRedis } from '@/lib/chat-db'
 import { corsHeaders, jsonResponse, rateLimited } from '@/lib/http'
 import { createRateLimiter } from '@/lib/rate-limit'
@@ -13,7 +14,13 @@ import {
   setRoomPassword,
   touchRoomAccess,
 } from '@/lib/room-access'
+import { isPortalRoom } from '@/lib/portals/voice-rooms'
 import { claimRoomName } from '@/lib/room-store'
+import {
+  legacyIdentityAllowed,
+  resolveTokenIdentity,
+  type AccountState,
+} from '@/lib/token-identity'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -53,7 +60,32 @@ export async function POST(request: Request) {
     )
   }
 
-  const { roomId, name, identity, roomName, create, password, roomKey, ownerKey } = parsed.data
+  const { roomId, roomName, create, password, roomKey, ownerKey } = parsed.data
+
+  // Signed-in callers join as their account (see lib/token-identity).
+  let account: AccountState
+  try {
+    const lookup = await sessionFromRequest(request)
+    account =
+      lookup.kind === 'user'
+        ? {
+            userId: lookup.user.id,
+            nickname: lookup.user.nickname,
+            avatarUrl: lookup.user.avatarUrl,
+            status: lookup.user.status,
+          }
+        : lookup.kind
+  } catch (error) {
+    console.error('session lookup failed', error)
+    account = 'unavailable'
+  }
+  const who = resolveTokenIdentity(account, parsed.data, legacyIdentityAllowed())
+  if (!who.ok)
+    return json<ErrorResponse>(
+      { error: who.error, ...(who.code && { code: who.code }) },
+      who.status,
+    )
+  const { identity, name, metadata } = who
 
   // Who may enter: private rooms need a room key (or the owner's key).
   const redis = getRedis()
@@ -70,6 +102,13 @@ export async function POST(request: Request) {
   }
   if (redis) {
     try {
+      // Voice channels of Portais are only for members (/api/channels/<id>/token).
+      if (await isPortalRoom(redis, roomId)) {
+        return json<ErrorResponse>(
+          { error: 'Esta sala é de um Portal. Entre pelo Portal.', code: 'forbidden' },
+          403,
+        )
+      }
       const current = await getRoomAccess(redis, roomId)
       let owner = current.owner
       let isOwner = !!owner && owner === identity && checkOwnerKey(roomId, identity, ownerKey)
@@ -108,6 +147,7 @@ export async function POST(request: Request) {
     identity,
     name,
     ttl: TOKEN_TTL,
+    ...(metadata && { metadata }),
   })
   at.addGrant({
     room: roomId,

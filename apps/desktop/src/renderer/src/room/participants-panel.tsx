@@ -1,6 +1,6 @@
 import { useIsSpeaking, useParticipants } from '@livekit/components-react'
 import { Track, type Participant } from 'livekit-client'
-import { Camera, Link2, Mic, MicOff, MonitorUp, VolumeX } from 'lucide-react'
+import { Camera, UserPlus, Mic, MicOff, MonitorUp, VolumeX } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip } from '@/components/ui/primitives'
 import { cn } from '@/lib/utils'
@@ -9,26 +9,56 @@ import { Avatar, displayName, useMicMuted } from './media-tile'
 import { ParticipantMenu } from './participant-menu'
 
 /** People tab of the side panel. */
-export function ParticipantsPanel({ onInvite }: { onInvite: () => void }) {
+/** Splits the people list into sections: each person's section label, in display order. */
+export interface PeopleGroups {
+  order: string[]
+  of: (participant: Participant) => string
+}
+
+export function ParticipantsPanel({
+  onInvite,
+  groupOf,
+}: {
+  onInvite?: () => void
+  groupOf?: PeopleGroups
+}) {
   const participants = useParticipants()
 
   const sorted = [...participants].sort((a, b) => {
     if (a.isLocal !== b.isLocal) return a.isLocal ? -1 : 1
     return displayName(a).localeCompare(displayName(b), 'pt-BR')
   })
+  const sections = groupOf
+    ? groupOf.order
+        .map((label) => ({ label, people: sorted.filter((p) => groupOf.of(p) === label) }))
+        .filter((s) => s.people.length > 0)
+    : [{ label: '', people: sorted }]
 
   return (
     <>
-      <ul className="flex-1 overflow-y-auto px-2 pt-1" aria-label="Pessoas na sala">
-        {sorted.map((p) => (
-          <ParticipantRow key={p.identity} participant={p} />
+      <div className="flex-1 overflow-y-auto px-2 pt-1">
+        {sections.map((section) => (
+          <section key={section.label || 'all'} aria-label={section.label || 'Pessoas na voz'}>
+            {section.label && (
+              <h3 className="text-muted px-2 pt-3 pb-1 text-[11px] font-semibold tracking-widest uppercase">
+                {section.label} — {section.people.length}
+              </h3>
+            )}
+            <ul>
+              {section.people.map((p) => (
+                <ParticipantRow key={p.identity} participant={p} />
+              ))}
+            </ul>
+          </section>
         ))}
-      </ul>
-      <div className="border-border border-t p-3">
-        <Button variant="secondary" className="w-full" onClick={onInvite}>
-          <Link2 /> Copiar link de convite
-        </Button>
       </div>
+      {onInvite && (
+        <div className="border-border border-t p-3">
+          <Button variant="secondary" className="w-full" onClick={onInvite}>
+            <UserPlus /> Convidar pessoas
+          </Button>
+        </div>
+      )}
     </>
   )
 }

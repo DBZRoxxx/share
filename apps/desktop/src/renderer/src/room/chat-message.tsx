@@ -37,10 +37,11 @@ import {
 import { cn, hueFor } from '@/lib/utils'
 import { saveAttachment, useAttachments } from './attachments'
 import { FileAttachment, ImageAttachment } from './chat-attachment'
-import { useChat } from './chat-store'
+import { replyQuote, useChatBackend, useChatState } from './chat-context'
+import { openUserCard } from '@/components/user-card'
 import { EmojiPicker } from './emoji-picker'
+import { RollCard } from './roll-card'
 import { NameAvatar } from './media-tile'
-import { chatActions, replyQuote } from './use-chat'
 
 export const QUICK_REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏']
 
@@ -92,6 +93,7 @@ export const MessageRow = memo(function MessageRow({
   onOpenImage,
   nameOf,
 }: MessageRowProps) {
+  const chat = useChatBackend()
   const { payload } = message
   const [menuOpen, setMenuOpen] = useState(false)
   const [reactOpen, setReactOpen] = useState(false)
@@ -135,6 +137,13 @@ export const MessageRow = memo(function MessageRow({
         <div>{meta}</div>
       </>
     )
+  } else if (payload.kind === 'roll') {
+    body = (
+      <>
+        <RollCard roll={payload} />
+        <div>{meta}</div>
+      </>
+    )
   } else {
     const uploaded = !!message.uploaded
     body = (
@@ -166,15 +175,29 @@ export const MessageRow = memo(function MessageRow({
       )}
     >
       <div className="w-7 shrink-0 pt-0.5">
-        {!grouped && <NameAvatar seed={message.from} name={message.fromName} size="xs" />}
+        {!grouped && (
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-hidden="true"
+            onClick={() => !own && openUserCard(message.from)}
+            className={cn('block rounded-full', !own && 'cursor-pointer')}
+          >
+            <NameAvatar seed={message.from} name={message.fromName} size="xs" />
+          </button>
+        )}
       </div>
       <div className="min-w-0 flex-1 py-0.5">
         {!grouped && (
-          <p
-            className="truncate text-xs font-semibold"
-            style={{ color: authorColor(message.from) }}
-          >
-            {message.fromName}
+          <p className="truncate text-xs font-semibold">
+            <button
+              type="button"
+              onClick={() => !own && openUserCard(message.from)}
+              className={cn(!own && 'hover:underline')}
+              style={{ color: authorColor(message.from) }}
+            >
+              {message.fromName}
+            </button>
             {own && <span className="text-muted font-normal"> (você)</span>}
           </p>
         )}
@@ -200,7 +223,7 @@ export const MessageRow = memo(function MessageRow({
               <ReactionPicker
                 onPick={(emoji) => {
                   setReactOpen(false)
-                  chatActions.react(message, emoji, localIdentity)
+                  chat.actions.react(message, emoji, localIdentity)
                 }}
                 current={message.reactions?.[localIdentity]}
               />
@@ -208,7 +231,7 @@ export const MessageRow = memo(function MessageRow({
           </Popover>
           <ToolbarButton
             label="Responder"
-            onClick={() => useChat.getState().setReplyTo(replyQuote(message))}
+            onClick={() => chat.store.getState().setReplyTo(replyQuote(message))}
           >
             <Reply />
           </ToolbarButton>
@@ -221,7 +244,7 @@ export const MessageRow = memo(function MessageRow({
               className="min-w-44"
               onCloseAutoFocus={(e) => e.preventDefault()}
             >
-              <MenuItem onSelect={() => useChat.getState().setReplyTo(replyQuote(message))}>
+              <MenuItem onSelect={() => chat.store.getState().setReplyTo(replyQuote(message))}>
                 <Reply /> Responder
               </MenuItem>
               {textOf(message) && (
@@ -238,8 +261,7 @@ export const MessageRow = memo(function MessageRow({
               {payload.kind === 'file' && message.uploaded && (
                 <MenuItem
                   onSelect={() => {
-                    const roomId = chatActions.roomId()
-                    if (roomId) void saveAttachment(roomId, payload.file)
+                    void saveAttachment(chat.id, payload.file)
                   }}
                 >
                   <Download /> Salvar arquivo
@@ -248,7 +270,9 @@ export const MessageRow = memo(function MessageRow({
               {own && (payload.kind === 'text' || payload.kind === 'file') && (
                 <MenuItem
                   onSelect={() =>
-                    useChat.getState().setEditing({ id: payload.id, text: textOf(message) ?? '' })
+                    chat.store
+                      .getState()
+                      .setEditing({ id: payload.id, text: textOf(message) ?? '' })
                   }
                 >
                   <Pencil /> Editar
@@ -326,7 +350,7 @@ function GifMessage({ gif }: { gif: Gif }) {
 
 /** Thumbnail of the quoted message when it is an image we have. */
 function useQuotedThumb(id: string): string | null {
-  const original = useChat((s) => s.messages.find((m) => m.payload.id === id))
+  const original = useChatState((s) => s.messages.find((m) => m.payload.id === id))
   const file = original?.payload.kind === 'file' ? original.payload.file : null
   const state = useAttachments((s) => (file ? s.files[file.id] : undefined))
   if (!file || !isImageMime(file.mime)) return null
@@ -341,8 +365,11 @@ export function Quote({
   /** In the composer (not clickable). */
   compact?: boolean
 }) {
+  const chat = useChatBackend()
   const thumb = useQuotedThumb(replyTo.id)
-  const exists = useChat((s) => s.messages.some((m) => m.payload.id === replyTo.id && !m.deleted))
+  const exists = useChatState((s) =>
+    s.messages.some((m) => m.payload.id === replyTo.id && !m.deleted),
+  )
   const color = authorColor(replyTo.from)
   const Icon = replyTo.kind === 'image' ? ImageIcon : replyTo.kind === 'file' ? Paperclip : null
   const content = (
@@ -367,7 +394,7 @@ export function Quote({
     <button
       type="button"
       className={cn(cls, 'hover:bg-surface-3 mt-1 transition-colors')}
-      onClick={() => useChat.getState().setHighlight(replyTo.id)}
+      onClick={() => chat.store.getState().setHighlight(replyTo.id)}
       title="Ir para a mensagem"
     >
       {content}
@@ -384,6 +411,7 @@ function Reactions({
   localIdentity: string
   nameOf: (identity: string) => string
 }) {
+  const chat = useChatBackend()
   const entries = Object.entries(message.reactions ?? {})
   if (!entries.length) return null
   const groups = new Map<string, string[]>()
@@ -398,7 +426,7 @@ function Reactions({
           <Tooltip key={emoji} content={`${names.join(', ')} reagiu com ${emoji}`}>
             <button
               type="button"
-              onClick={() => chatActions.react(message, emoji, localIdentity)}
+              onClick={() => chat.actions.react(message, emoji, localIdentity)}
               className={cn(
                 'flex h-6 items-center gap-1 rounded-full border px-2 text-xs transition-colors',
                 mine

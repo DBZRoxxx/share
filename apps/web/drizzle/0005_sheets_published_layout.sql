@@ -1,0 +1,1 @@
+ALTER TABLE "table_sheets" ADD COLUMN "published_layout" jsonb;

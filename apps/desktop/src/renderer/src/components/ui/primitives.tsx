@@ -194,11 +194,11 @@ export function Slider({
       className={cn('relative flex h-5 w-full touch-none items-center select-none', className)}
       {...props}
     >
-      <SliderPrimitive.Track className="relative h-1.5 grow overflow-hidden rounded-full bg-white/20">
-        <SliderPrimitive.Range className="absolute h-full bg-white" />
+      <SliderPrimitive.Track className="bg-fg/20 relative h-1.5 grow overflow-hidden rounded-full">
+        <SliderPrimitive.Range className="bg-accent absolute h-full" />
       </SliderPrimitive.Track>
       <SliderPrimitive.Thumb
-        className="focus-visible:ring-accent block size-3.5 rounded-full bg-white shadow outline-none focus-visible:ring-2"
+        className="focus-visible:ring-accent bg-fg block size-3.5 rounded-full shadow outline-none focus-visible:ring-2"
         aria-label={thumbLabel}
       />
     </SliderPrimitive.Root>

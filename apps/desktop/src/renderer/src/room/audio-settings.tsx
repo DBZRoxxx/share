@@ -458,7 +458,7 @@ function Segmented<T extends string>({
           className={cn(
             'flex h-8 items-center justify-center gap-2 rounded-lg text-sm font-medium transition-colors [&_svg]:size-4',
             value === o.value
-              ? 'bg-accent text-white'
+              ? 'bg-accent text-accent-fg'
               : 'text-muted hover:bg-surface-3 hover:text-fg',
           )}
         >

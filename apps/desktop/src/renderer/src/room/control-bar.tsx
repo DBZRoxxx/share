@@ -1,6 +1,7 @@
 import { useLocalParticipant, useParticipants } from '@livekit/components-react'
 import {
   Camera,
+  Eye,
   CameraOff,
   LayoutGrid,
   Loader2,
@@ -67,7 +68,7 @@ function ControlButton({
           danger
             ? 'bg-danger/15 text-danger hover:bg-danger/25'
             : active
-              ? 'bg-accent hover:bg-accent-hover text-white'
+              ? 'bg-accent hover:bg-accent-hover text-accent-fg'
               : 'bg-surface-2 text-fg hover:bg-surface-3',
           live && 'ring-success ring-offset-surface ring-2 ring-offset-2',
         )}
@@ -84,7 +85,7 @@ function Badge({ children, accent }: { children: ReactNode; accent?: boolean }) 
     <span
       className={cn(
         'absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[11px] font-semibold',
-        accent ? 'bg-accent ring-surface text-white ring-2' : 'bg-fg text-bg',
+        accent ? 'bg-accent ring-surface text-accent-fg ring-2' : 'bg-fg text-bg',
       )}
     >
       {children}
@@ -131,9 +132,20 @@ export function useMediaToggles() {
 export function ControlBar({
   controller,
   onLeave,
+  watchOnly,
+  hideLayout,
+  leaveLabel = 'Sair da voz',
+  chat,
 }: {
+  /** The view's own chat (the mesa's): what the Chat button shows and does. */
+  chat?: { active: boolean; toggle: () => void }
   controller: ScreenShareController
   onLeave: () => void
+  /** Can't publish (a mesa's Espectador): why, shown instead of mic, camera and screen. */
+  watchOnly?: string
+  /** The view has its own layout (the mesa). */
+  hideLayout?: boolean
+  leaveLabel?: string
 }) {
   const media = useMediaToggles()
   const share = useScreenShareState(controller)
@@ -169,79 +181,91 @@ export function ControlBar({
       </div>
 
       <div className="flex items-center gap-2">
-        <ControlButton
-          label={
-            media.isMicrophoneEnabled
-              ? pttKey
-                ? `Desligar microfone · segure ${pttKey} para falar`
-                : 'Desligar microfone'
-              : 'Ligar microfone'
-          }
-          shortcut="Ctrl+Shift+M"
-          active={media.isMicrophoneEnabled}
-          live={media.isMicrophoneEnabled && transmitting}
-          busy={media.busy === 'mic'}
-          onClick={() => void media.toggleMic()}
-        >
-          {media.isMicrophoneEnabled ? <Mic /> : <MicOff />}
-        </ControlButton>
-        <ControlButton
-          label={media.isCameraEnabled ? 'Desligar câmera' : 'Ligar câmera'}
-          shortcut="Ctrl+Shift+V"
-          active={media.isCameraEnabled}
-          busy={media.busy === 'camera'}
-          onClick={() => void media.toggleCamera()}
-        >
-          {media.isCameraEnabled ? <Camera /> : <CameraOff />}
-        </ControlButton>
-
-        {sharing ? (
+        {watchOnly ? (
+          <Tooltip content={watchOnly}>
+            <span className="bg-surface-2 text-muted flex h-12 items-center gap-2 rounded-2xl px-4 text-sm">
+              <Eye className="size-4" /> Assistindo
+            </span>
+          </Tooltip>
+        ) : (
           <>
             <ControlButton
-              label="Trocar o que está sendo compartilhado"
-              onClick={() => setPickerOpen(true)}
+              label={
+                media.isMicrophoneEnabled
+                  ? pttKey
+                    ? `Desligar microfone · segure ${pttKey} para falar`
+                    : 'Desligar microfone'
+                  : 'Ligar microfone'
+              }
+              shortcut="Ctrl+Shift+M"
+              active={media.isMicrophoneEnabled}
+              live={media.isMicrophoneEnabled && transmitting}
+              busy={media.busy === 'mic'}
+              onClick={() => void media.toggleMic()}
             >
-              <Repeat2 />
+              {media.isMicrophoneEnabled ? <Mic /> : <MicOff />}
             </ControlButton>
-            <Tooltip content="Parar de compartilhar" shortcut="Ctrl+Shift+S">
-              <Button
-                variant="danger"
-                className="h-12 rounded-2xl px-5"
-                onClick={() => void controller.stop()}
-              >
-                <MonitorOff className="size-5" /> Parar
-              </Button>
-            </Tooltip>
-          </>
-        ) : (
-          <Tooltip content="Compartilhar tela" shortcut="Ctrl+Shift+S">
-            <Button
-              variant="primary"
-              className="h-12 rounded-2xl px-5"
-              disabled={share.status === 'starting'}
-              onClick={() => setPickerOpen(true)}
+            <ControlButton
+              label={media.isCameraEnabled ? 'Desligar câmera' : 'Ligar câmera'}
+              shortcut="Ctrl+Shift+V"
+              active={media.isCameraEnabled}
+              busy={media.busy === 'camera'}
+              onClick={() => void media.toggleCamera()}
             >
-              {share.status === 'starting' ? (
-                <Loader2 className="size-5 animate-spin" />
-              ) : (
-                <MonitorUp className="size-5" />
-              )}
-              Compartilhar tela
-            </Button>
-          </Tooltip>
+              {media.isCameraEnabled ? <Camera /> : <CameraOff />}
+            </ControlButton>
+
+            {sharing ? (
+              <>
+                <ControlButton
+                  label="Trocar o que está sendo compartilhado"
+                  onClick={() => setPickerOpen(true)}
+                >
+                  <Repeat2 />
+                </ControlButton>
+                <Tooltip content="Parar de compartilhar" shortcut="Ctrl+Shift+S">
+                  <Button
+                    variant="danger"
+                    className="h-12 rounded-2xl px-5"
+                    onClick={() => void controller.stop()}
+                  >
+                    <MonitorOff className="size-5" /> Parar
+                  </Button>
+                </Tooltip>
+              </>
+            ) : (
+              <Tooltip content="Compartilhar tela" shortcut="Ctrl+Shift+S">
+                <Button
+                  variant="primary"
+                  className="h-12 rounded-2xl px-5"
+                  disabled={share.status === 'starting'}
+                  onClick={() => setPickerOpen(true)}
+                >
+                  {share.status === 'starting' ? (
+                    <Loader2 className="size-5 animate-spin" />
+                  ) : (
+                    <MonitorUp className="size-5" />
+                  )}
+                  Compartilhar tela
+                </Button>
+              </Tooltip>
+            )}
+          </>
         )}
 
-        <ControlButton
-          label={layout === 'grid' ? 'Modo destaque' : 'Modo grade'}
-          shortcut="Ctrl+Shift+L"
-          onClick={() => setLayout(layout === 'grid' ? 'spotlight' : 'grid')}
-        >
-          {layout === 'grid' ? <RectangleHorizontal /> : <LayoutGrid />}
-        </ControlButton>
+        {!hideLayout && (
+          <ControlButton
+            label={layout === 'grid' ? 'Modo destaque' : 'Modo grade'}
+            shortcut="Ctrl+Shift+L"
+            onClick={() => setLayout(layout === 'grid' ? 'spotlight' : 'grid')}
+          >
+            {layout === 'grid' ? <RectangleHorizontal /> : <LayoutGrid />}
+          </ControlButton>
+        )}
 
         <div className="bg-border mx-1 h-8 w-px" />
 
-        <ControlButton label="Sair da sala" danger onClick={onLeave}>
+        <ControlButton label={leaveLabel} danger onClick={onLeave}>
           <PhoneOff />
         </ControlButton>
       </div>
@@ -250,10 +274,10 @@ export function ControlBar({
         <ControlButton
           label="Chat"
           shortcut="Ctrl+Shift+C"
-          active={panel === 'chat'}
-          onClick={() => togglePanel('chat')}
+          active={chat ? chat.active : panel === 'chat'}
+          onClick={() => (chat ? chat.toggle() : togglePanel('chat'))}
           badge={
-            unread > 0 && panel !== 'chat' ? (
+            !chat && unread > 0 && panel !== 'chat' ? (
               <Badge accent>{unread > 99 ? '99+' : unread}</Badge>
             ) : undefined
           }
@@ -277,7 +301,7 @@ export function ControlBar({
           <Music />
         </ControlButton>
         <ControlButton
-          label="Pessoas na sala"
+          label="Pessoas na voz"
           active={panel === 'people'}
           onClick={() => togglePanel('people')}
           badge={<Badge>{participants.length}</Badge>}

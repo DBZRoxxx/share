@@ -1,22 +1,32 @@
 @import 'tailwindcss';
 
 @theme {
-  --font-sans: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  /* Mesa Virtual: dark wood, parchment text, amber accent. Fonts ship with the
+     app (@fontsource, imported in main.tsx), so they work offline. */
+  --font-sans: 'Inter Variable', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --font-display: 'Cinzel', Georgia, 'Times New Roman', serif;
   --font-mono: 'Cascadia Mono', Consolas, ui-monospace, monospace;
 
-  --color-bg: #0a0b10;
-  --color-surface: #12141c;
-  --color-surface-2: #1a1d28;
-  --color-surface-3: #232736;
-  --color-border: #262a38;
-  --color-muted: #8b90a5;
-  --color-fg: #eef0f6;
-  --color-accent: #7c6cff;
-  --color-accent-hover: #8f82ff;
-  --color-danger: #ef4444;
-  --color-danger-hover: #f05a5a;
-  --color-success: #22c55e;
+  --color-bg: #14100c;
+  --color-surface: #1e1813;
+  --color-surface-2: #2a2119;
+  --color-surface-3: #3a2e22;
+  --color-border: #3a2e22;
+  --color-muted: #c9b993;
+  --color-fg: #f3e9d2;
+  --color-accent: #e0a43a;
+  --color-accent-hover: #ebb757;
+  /* Text on accent backgrounds (amber is light: dark text reads better). */
+  --color-accent-fg: #1a120a;
+  --color-danger: #d9534a;
+  --color-danger-hover: #e2675f;
+  --color-success: #7fbf5f;
   --color-warning: #f59e0b;
+  /* Tabletop materials, for the table and handouts. */
+  --color-parchment: #efe2c2;
+  --color-ink: #2a1e10;
+  --color-felt: #1d3a2c;
+  --color-wood: #5a3d22;
 
   --animate-fade-in: fade-in 150ms ease-out;
   --animate-scale-in: scale-in 150ms ease-out;

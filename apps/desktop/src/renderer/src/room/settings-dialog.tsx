@@ -1,5 +1,4 @@
-import { RoomContext, useLocalParticipant, useRoomContext } from '@livekit/components-react'
-import { DISPLAY_NAME_MAX } from '@share/shared'
+import { RoomContext, useRoomContext } from '@livekit/components-react'
 import type { MainSettings } from '@shared/ipc'
 import {
   Bell,
@@ -14,12 +13,12 @@ import {
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
+import { ConnectedAccounts, ProfileEditor } from '@/components/profile-editor'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
   DialogContent,
   Field,
-  Input,
   Select,
   Slider,
   Tabs,
@@ -45,7 +44,7 @@ interface TabDef {
 }
 
 const TABS: TabDef[] = [
-  { value: 'profile', label: 'Você', icon: UserRound, roomOnly: true },
+  { value: 'profile', label: 'Você', icon: UserRound },
   { value: 'audio', label: 'Voz e áudio', icon: Mic },
   { value: 'video', label: 'Vídeo', icon: Video, roomOnly: true },
   { value: 'notifications', label: 'Notificações', icon: Bell },
@@ -91,11 +90,11 @@ export function SettingsDialog() {
               </TabsList>
             </div>
             <div className="border-border min-h-0 flex-1 overflow-y-auto border-t px-6 pt-5 pb-6">
+              <TabsContent value="profile" className="outline-none">
+                <ProfileSection />
+              </TabsContent>
               {room && (
                 <RoomContext.Provider value={room}>
-                  <TabsContent value="profile" className="outline-none">
-                    <ProfileSection />
-                  </TabsContent>
                   <TabsContent value="video" className="outline-none">
                     <VideoSection />
                   </TabsContent>
@@ -118,43 +117,15 @@ export function SettingsDialog() {
   )
 }
 
-/** The user's name in the room. */
+/** The account: profile, connected Google/Discord accounts and sign out. */
 function ProfileSection() {
-  const { localParticipant } = useLocalParticipant()
-  const prefs = usePrefs()
-  const [name, setName] = useState(prefs.name)
-
-  const saveName = async () => {
-    const trimmed = name.trim()
-    if (!trimmed || trimmed === localParticipant.name) return
-    prefs.set({ name: trimmed })
-    try {
-      await localParticipant.setName(trimmed)
-      toast.success('Apelido atualizado')
-    } catch {
-      toast.error('Não foi possível atualizar o apelido.')
-    }
-  }
-
   return (
-    <section className="flex flex-col gap-3">
-      <Field label="Apelido">
-        <div className="flex gap-2">
-          <Input
-            value={name}
-            maxLength={DISPLAY_NAME_MAX}
-            onChange={(e) => setName(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && void saveName()}
-          />
-          <Button
-            onClick={() => void saveName()}
-            disabled={!name.trim() || name.trim() === localParticipant.name}
-          >
-            Salvar
-          </Button>
-        </div>
-      </Field>
-    </section>
+    <div className="flex flex-col gap-8">
+      <ProfileEditor />
+      <div className="border-border border-t pt-6">
+        <ConnectedAccounts />
+      </div>
+    </div>
   )
 }
 
@@ -223,7 +194,7 @@ function NotificationsSection() {
     <section className="flex flex-col gap-3">
       <ToggleRow
         label="Mensagens novas"
-        hint="Avisa cada mensagem no chat da sala."
+        hint="Avisa cada mensagem nos canais e no chat da voz."
         checked={n.messages}
         onChange={(v) => setN({ messages: v })}
       />
@@ -241,7 +212,7 @@ function NotificationsSection() {
       />
       <ToggleRow
         label="Entrada e saída de pessoas"
-        hint="Som (e aviso) quando alguém entra ou sai da sala."
+        hint="Som (e aviso) quando alguém entra ou sai da voz."
         checked={n.joinLeave}
         onChange={(v) => setN({ joinLeave: v })}
       />
@@ -295,7 +266,7 @@ function AppSection() {
     <section className="flex flex-col gap-3">
       <ToggleRow
         label="Ao fechar, continuar rodando na bandeja"
-        hint="Fechar a janela não tira você da sala. Para sair de vez, use o ícone do Share perto do relógio."
+        hint="Fechar a janela não tira você da voz. Para sair de vez, use o ícone do Share perto do relógio."
         checked={settings?.closeToTray ?? true}
         onChange={(v) => void window.share.settings.set({ closeToTray: v }).then(setSettings)}
       />

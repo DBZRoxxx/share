@@ -4,7 +4,7 @@ import {
   type TrackReferenceOrPlaceholder,
 } from '@livekit/components-react'
 import { Track } from 'livekit-client'
-import { Link2, MonitorUp, X } from 'lucide-react'
+import { MonitorUp, UserPlus, X } from 'lucide-react'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { bestGrid } from '@/lib/layout'
@@ -90,7 +90,7 @@ function EmptyState({
   onDismiss,
 }: {
   onShare: () => void
-  onInvite: () => void
+  onInvite?: () => void
   onDismiss: () => void
 }) {
   return (
@@ -99,9 +99,11 @@ function EmptyState({
       <Button size="sm" variant="primary" onClick={onShare}>
         <MonitorUp /> Compartilhar tela
       </Button>
-      <Button size="sm" variant="ghost" onClick={onInvite}>
-        <Link2 /> Copiar convite
-      </Button>
+      {onInvite && (
+        <Button size="sm" variant="ghost" onClick={onInvite}>
+          <UserPlus /> Convidar
+        </Button>
+      )}
       <Button
         size="icon-sm"
         variant="ghost"
@@ -116,7 +118,7 @@ function EmptyState({
   )
 }
 
-export function Stage({ onInvite }: { onInvite: () => void }) {
+export function Stage({ onInvite }: { onInvite?: () => void }) {
   const showOwnScreen = usePrefs((s) => s.showOwnScreen)
   const layout = useRoomUi((s) => s.layout)
   const spotlightKey = useRoomUi((s) => s.spotlightKey)

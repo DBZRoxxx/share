@@ -1,4 +1,3 @@
-import { useRoomContext } from '@livekit/components-react'
 import {
   CHAT_TEXT_MAX,
   dayLabel,
@@ -34,12 +33,11 @@ import { cn } from '@/lib/utils'
 import { formatBytes } from './attachments'
 import { ImageViewer } from './chat-attachment'
 import { MessageRow, Quote } from './chat-message'
-import { useChat, type StagedFile } from './chat-store'
+import { useChatBackend, useChatState } from './chat-context'
+import type { ChatStore, StagedFile } from './chat-store'
 import { stageFiles } from './stage-files'
 import { EmojiPicker } from './emoji-picker'
 import { GifPicker } from './gif-picker'
-import { displayName } from './media-tile'
-import { chatActions } from './use-chat'
 
 /** Consecutive messages from the same person within this window are grouped. */
 const GROUP_WINDOW_MS = 5 * 60_000
@@ -54,12 +52,12 @@ function isGrouped(prev: ChatMessage | undefined, m: ChatMessage): boolean {
 }
 
 export function ChatPanel() {
-  const messages = useChat((s) => s.messages)
-  const unsynced = useChat((s) => s.unsynced)
-  const highlight = useChat((s) => s.highlight)
-  const markRead = useChat((s) => s.markRead)
-  const room = useRoomContext()
-  const localIdentity = room.localParticipant.identity
+  const messages = useChatState((s) => s.messages)
+  const unsynced = useChatState((s) => s.unsynced)
+  const highlight = useChatState((s) => s.highlight)
+  const markRead = useChatState((s) => s.markRead)
+  const chat = useChatBackend()
+  const localIdentity = chat.me
   const listRef = useRef<HTMLDivElement>(null)
   const atBottomRef = useRef(true)
   const [showJump, setShowJump] = useState(false)
@@ -70,11 +68,11 @@ export function ChatPanel() {
 
   const nameOf = useCallback(
     (identity: string) => {
-      const p = room.getParticipantByIdentity(identity)
-      if (p) return displayName(p)
-      return messages.find((m) => m.from === identity)?.fromName ?? 'Alguém'
+      return (
+        chat.nameOf(identity) ?? messages.find((m) => m.from === identity)?.fromName ?? 'Alguém'
+      )
     },
-    [room, messages],
+    [chat, messages],
   )
   const openImage = useCallback((file: Attachment, url: string) => setViewing({ file, url }), [])
 
@@ -114,9 +112,9 @@ export function ChatPanel() {
     listRef.current
       ?.querySelector(`[data-msg="${CSS.escape(highlight)}"]`)
       ?.scrollIntoView({ block: 'center', behavior: 'smooth' })
-    const t = setTimeout(() => useChat.getState().setHighlight(null), 1600)
+    const t = setTimeout(() => chat.store.getState().setHighlight(null), 1600)
     return () => clearTimeout(t)
-  }, [highlight])
+  }, [highlight, chat])
 
   const onScroll = () => {
     const el = listRef.current
@@ -172,7 +170,7 @@ export function ChatPanel() {
         if (!e.dataTransfer.files.length) return
         e.preventDefault()
         e.stopPropagation()
-        stageFiles([...e.dataTransfer.files])
+        stageFiles(chat.store, [...e.dataTransfer.files])
       }}
     >
       <div className="relative min-h-0 flex-1">
@@ -200,7 +198,7 @@ export function ChatPanel() {
           <button
             type="button"
             onClick={jump}
-            className="bg-accent hover:bg-accent-hover animate-fade-in absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium text-white shadow-lg"
+            className="bg-accent hover:bg-accent-hover animate-fade-in text-accent-fg absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium shadow-lg"
           >
             <ArrowDown className="size-3.5" /> Novas mensagens
           </button>
@@ -234,11 +232,12 @@ function DaySeparator({ ts }: { ts: number }) {
 }
 
 function DeleteDialog({ message, onClose }: { message: ChatMessage | null; onClose: () => void }) {
+  const chat = useChatBackend()
   return (
     <Dialog open={!!message} onOpenChange={(open) => !open && onClose()}>
       <DialogContent
         title="Apagar mensagem?"
-        description="Ela será apagada para todos na sala. Não dá para desfazer."
+        description={`Ela será apagada para todos ${chat.audience}. Não dá para desfazer.`}
         className="w-[min(420px,calc(100vw-2rem))]"
       >
         <div className="flex justify-end gap-2 px-6 pb-5">
@@ -250,7 +249,7 @@ function DeleteDialog({ message, onClose }: { message: ChatMessage | null; onClo
           <Button
             variant="danger"
             onClick={() => {
-              if (message) chatActions.remove(message)
+              if (message) chat.actions.remove(message)
               onClose()
             }}
           >
@@ -263,11 +262,11 @@ function DeleteDialog({ message, onClose }: { message: ChatMessage | null; onClo
 }
 
 function Composer() {
-  const room = useRoomContext()
-  const draft = useChat((s) => s.draft)
-  const editing = useChat((s) => s.editing)
-  const replyTo = useChat((s) => s.replyTo)
-  const staged = useChat((s) => s.staged)
+  const chat = useChatBackend()
+  const draft = useChatState((s) => s.draft)
+  const editing = useChatState((s) => s.editing)
+  const replyTo = useChatState((s) => s.replyTo)
+  const staged = useChatState((s) => s.staged)
   const ref = useRef<HTMLTextAreaElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const [emojiOpen, setEmojiOpen] = useState(false)
@@ -275,9 +274,9 @@ function Composer() {
   const value = editing ? editing.text : draft
 
   const setValue = (text: string) => {
-    const chat = useChat.getState()
-    if (chat.editing) chat.setEditing({ ...chat.editing, text })
-    else chat.setDraft(text)
+    const state = chat.store.getState()
+    if (state.editing) state.setEditing({ ...state.editing, text })
+    else state.setDraft(text)
   }
 
   // Auto-grow up to ~6 lines.
@@ -298,42 +297,42 @@ function Composer() {
   }, [editing?.id, replyTo?.id])
 
   const submit = () => {
-    const chat = useChat.getState()
+    const state = chat.store.getState()
     const text = value.trim()
-    if (chat.editing) {
-      const target = chat.messages.find((m) => m.payload.id === chat.editing!.id)
-      if (target && (text || target.payload.kind === 'file')) chatActions.edit(target, text)
-      chat.setEditing(null)
+    if (state.editing) {
+      const target = state.messages.find((m) => m.payload.id === state.editing!.id)
+      if (target && (text || target.payload.kind === 'file')) chat.actions.edit(target, text)
+      state.setEditing(null)
       return
     }
-    if (chat.staged.length) {
-      const files = chat.staged
-      useChat.setState({ staged: [] })
-      chat.setDraft('')
-      chat.setReplyTo(null)
-      void chatActions.sendFiles(files, text, chat.replyTo).finally(() => {
+    if (state.staged.length) {
+      const files = state.staged
+      chat.store.setState({ staged: [] })
+      state.setDraft('')
+      state.setReplyTo(null)
+      void chat.actions.sendFiles(files, text, state.replyTo).finally(() => {
         for (const f of files) if (f.preview) URL.revokeObjectURL(f.preview)
       })
       return
     }
     if (!text) return
-    chatActions.sendText(text, chat.replyTo)
-    chat.setDraft('')
-    chat.setReplyTo(null)
+    chat.actions.sendText(text, state.replyTo)
+    state.setDraft('')
+    state.setReplyTo(null)
   }
 
   const editLast = () => {
-    const chat = useChat.getState()
-    const me = room.localParticipant.identity
-    const last = [...chat.messages]
+    const state = chat.store.getState()
+    const me = chat.me
+    const last = [...state.messages]
       .reverse()
       .find(
         (m) =>
           m.from === me && !m.deleted && (m.payload.kind === 'text' || m.payload.kind === 'file'),
       )
     if (!last) return false
-    const text = last.payload.kind === 'gif' ? '' : (last.payload.text ?? '')
-    chat.setEditing({ id: last.payload.id, text })
+    const text = 'text' in last.payload ? (last.payload.text ?? '') : ''
+    state.setEditing({ id: last.payload.id, text })
     return true
   }
 
@@ -351,19 +350,20 @@ function Composer() {
 
   const pickGif = (gif: Gif, query: string) => {
     setGifOpen(false)
-    chatActions.sendGif(gif, query, useChat.getState().replyTo)
-    useChat.getState().setReplyTo(null)
+    chat.actions.sendGif(gif, query, chat.store.getState().replyTo)
+    chat.store.getState().setReplyTo(null)
     ref.current?.focus()
   }
 
   const remaining = CHAT_TEXT_MAX - value.length
-  const canSend = !!value.trim() || staged.length > 0 || (!!editing && editingFile(editing.id))
+  const canSend =
+    !!value.trim() || staged.length > 0 || (!!editing && editingFile(chat.store, editing.id))
 
   return (
     <div className="border-border border-t p-3">
       {editing && (
         <ComposerBar
-          onClose={() => useChat.getState().setEditing(null)}
+          onClose={() => chat.store.getState().setEditing(null)}
           closeLabel="Cancelar edição (Esc)"
         >
           <span className="text-accent flex items-center gap-1.5 text-xs font-semibold">
@@ -373,7 +373,7 @@ function Composer() {
       )}
       {replyTo && !editing && (
         <ComposerBar
-          onClose={() => useChat.getState().setReplyTo(null)}
+          onClose={() => chat.store.getState().setReplyTo(null)}
           closeLabel="Cancelar resposta"
         >
           <Quote replyTo={replyTo} compact />
@@ -396,7 +396,7 @@ function Composer() {
           multiple
           hidden
           onChange={(e) => {
-            stageFiles([...(e.target.files ?? [])])
+            stageFiles(chat.store, [...(e.target.files ?? [])])
             e.target.value = ''
             ref.current?.focus()
           }}
@@ -411,17 +411,17 @@ function Composer() {
             const files = [...e.clipboardData.files]
             if (!files.length || editing) return
             e.preventDefault()
-            stageFiles(files)
+            stageFiles(chat.store, files)
           }}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault()
               submit()
             } else if (e.key === 'Escape') {
-              const chat = useChat.getState()
-              if (chat.editing) chat.setEditing(null)
-              else if (chat.replyTo) chat.setReplyTo(null)
-              else if (chat.staged.length) chat.unstage()
+              const state = chat.store.getState()
+              if (state.editing) state.setEditing(null)
+              else if (state.replyTo) state.setReplyTo(null)
+              else if (state.staged.length) state.unstage()
               else return
               e.preventDefault()
               e.stopPropagation()
@@ -430,9 +430,9 @@ function Composer() {
             }
           }}
           placeholder={
-            editing ? 'Editar mensagem' : staged.length ? 'Legenda (opcional)' : 'Mensagem'
+            editing ? 'Editar mensagem' : staged.length ? 'Legenda (opcional)' : chat.placeholder
           }
-          aria-label="Mensagem para a sala"
+          aria-label={chat.placeholder}
           className="placeholder:text-muted max-h-[140px] min-h-8 flex-1 resize-none bg-transparent px-2 py-1.5 text-sm leading-5 outline-none"
         />
         <Popover open={emojiOpen} onOpenChange={setEmojiOpen}>
@@ -473,8 +473,8 @@ function Composer() {
   )
 }
 
-function editingFile(id: string): boolean {
-  return useChat.getState().messages.find((m) => m.payload.id === id)?.payload.kind === 'file'
+function editingFile(store: ChatStore, id: string): boolean {
+  return store.getState().messages.find((m) => m.payload.id === id)?.payload.kind === 'file'
 }
 
 function ComposerBar({
@@ -503,7 +503,7 @@ function ComposerBar({
 }
 
 function StagedTray({ staged }: { staged: StagedFile[] }) {
-  const unstage = useChat((s) => s.unstage)
+  const unstage = useChatState((s) => s.unstage)
   return (
     <div className="animate-fade-in mb-2 flex gap-2 overflow-x-auto pb-1">
       {staged.map((s) => (
@@ -560,7 +560,7 @@ function ComposerButton({
       className={cn(
         'flex size-8 shrink-0 items-center justify-center rounded-xl transition-colors disabled:opacity-40 [&_svg]:size-[18px]',
         primary
-          ? 'bg-accent hover:bg-accent-hover disabled:text-muted text-white disabled:bg-transparent'
+          ? 'bg-accent hover:bg-accent-hover disabled:text-muted text-accent-fg disabled:bg-transparent'
           : 'text-muted hover:bg-surface-3 hover:text-fg data-[state=open]:bg-surface-3 data-[state=open]:text-fg',
       )}
     >
