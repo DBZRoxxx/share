@@ -1,7 +1,11 @@
 import type { PortalChannel, PortalSummary, VoiceParticipant } from '@share/shared/portal'
+import { parseParticipantMeta } from '@share/shared'
+import type { TableTag } from '@share/shared/table'
 import {
   ArrowLeft,
   ChevronDown,
+  Crown,
+  Eye,
   Hash,
   LogOut,
   Mic,
@@ -11,10 +15,11 @@ import {
   Settings,
   Swords,
   UserPlus,
+  Video,
   Volume2,
 } from 'lucide-react'
-import { useEffect } from 'react'
-import { useLocalParticipant } from '@livekit/components-react'
+import { useEffect, useMemo } from 'react'
+import { useLocalParticipant, useParticipants } from '@livekit/components-react'
 import { toast } from 'sonner'
 import { PortalIcon } from '@/components/portal-icon'
 import { TitleBar } from '@/components/title-bar'
@@ -45,6 +50,7 @@ import { useAuth } from '@/stores/auth'
 import { useCall } from '@/stores/call'
 import { goToCall, useNav } from '@/stores/nav'
 import { isUnread, usePortals } from '@/stores/portals'
+import { useTables } from '@/stores/tables'
 
 /** A Portal: its channels on the left, the open channel in the middle, members on the right. */
 export function PortalScreen({
@@ -208,7 +214,7 @@ function Sidebar({ portal, channelId }: { portal: PortalSummary; channelId: stri
           {voices.map((c) => (
             <div key={c.id}>
               <ChannelRow portal={portal} channel={c} active={c.id === channelId} unread={false} />
-              <VoicePeople people={voice[c.id] ?? []} />
+              <VoicePeople channel={c} people={voice[c.id] ?? NOBODY} />
             </div>
           ))}
         </Section>
@@ -216,7 +222,7 @@ function Sidebar({ portal, channelId }: { portal: PortalSummary; channelId: stri
           label="Mesas"
           onAdd={() => ui.set({ newTableOpen: true })}
           addLabel="Abrir uma mesa"
-          live={tables.some((c) => c.table?.sessionLive)}
+          live={tables.some((c) => (voice[c.id]?.length ?? 0) > 0)}
         >
           {tables.length === 0 && (
             <button
@@ -237,7 +243,7 @@ function Sidebar({ portal, channelId }: { portal: PortalSummary; channelId: stri
                 unread={isUnread(portal, c)}
                 hint={tableHint(c)}
               />
-              <VoicePeople people={voice[c.id] ?? []} />
+              <VoicePeople channel={c} people={voice[c.id] ?? NOBODY} />
             </div>
           ))}
         </Section>
@@ -331,8 +337,17 @@ function ChannelRow({
     >
       <button
         type="button"
-        onClick={() => useNav.getState().openPortal(portal.id, channel.id)}
+        onClick={() => openChannelRow(portal, channel)}
         aria-current={active ? 'page' : undefined}
+        title={
+          channel.kind === 'voice'
+            ? inCall
+              ? undefined
+              : 'Entrar na voz'
+            : isTable && !inCall
+              ? 'Sentar à mesa'
+              : undefined
+        }
         className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left text-sm"
       >
         <Icon className={cn('size-4 shrink-0', inCall && 'text-success')} />
@@ -366,16 +381,112 @@ function ChannelRow({
   )
 }
 
-function VoicePeople({ people }: { people: VoiceParticipant[] }) {
+const NOBODY: VoiceParticipant[] = []
+const NO_TAGS = new Map<string, TableTag>()
+
+/**
+ * Like Discord: clicking a voice channel or a mesa opens it and joins the call
+ * right away (switching from any other call). Text channels just open.
+ */
+function openChannelRow(portal: PortalSummary, channel: PortalChannel) {
+  useNav.getState().openPortal(portal.id, channel.id)
+  if (channel.kind === 'text' || !channel.roomId) return
+  useCall.getState().join({
+    kind: 'portal',
+    portalId: portal.id,
+    channelId: channel.id,
+    roomId: channel.roomId,
+    name: channel.name,
+    place: portal.name,
+    ...(channel.kind === 'table' && { channelKind: 'table' as const }),
+  })
+}
+
+/**
+ * Who is in a voice channel or mesa, under it. The call the user is in shows
+ * LiveKit's own state (who is speaking, right now); the others show what the
+ * server last told (microphone, camera and screen).
+ */
+function VoicePeople({ channel, people }: { channel: PortalChannel; people: VoiceParticipant[] }) {
+  const live = useCall((s) => s.target?.channelId === channel.id && s.status.state === 'connected')
+  const members = useTables((s) => s.details[channel.id]?.members)
+  const tags = useMemo(
+    () => (members ? new Map(members.map((m) => [m.userId, m.tag])) : NO_TAGS),
+    [members],
+  )
+  if (live) return <LiveVoicePeople tags={tags} />
+  return <PeopleList people={people.map((p) => ({ ...p, speaking: false }))} tags={tags} />
+}
+
+function LiveVoicePeople({ tags }: { tags: Map<string, TableTag> }) {
+  const participants = useParticipants()
+  const people = participants.map((p) => ({
+    identity: p.identity,
+    name: p.name || p.identity.slice(0, 8),
+    avatarUrl: parseParticipantMeta(p.metadata)?.avatarUrl ?? null,
+    muted: !p.isMicrophoneEnabled,
+    camera: p.isCameraEnabled,
+    screen: p.isScreenShareEnabled,
+    speaking: p.isSpeaking,
+  }))
+  return <PeopleList people={people} tags={tags} />
+}
+
+type VoiceRow = VoiceParticipant & { speaking: boolean }
+const TAG_ORDER: Record<TableTag, number> = { mestre: 0, jogador: 1, espectador: 2 }
+
+function PeopleList({ people, tags }: { people: VoiceRow[]; tags: Map<string, TableTag> }) {
   if (!people.length) return null
+  // At a mesa: the Mestre first, then the players, then who is watching.
+  const rows = tags.size
+    ? [...people].sort(
+        (a, b) =>
+          TAG_ORDER[tags.get(a.identity) ?? 'espectador'] -
+          TAG_ORDER[tags.get(b.identity) ?? 'espectador'],
+      )
+    : people
   return (
-    <ul className="mb-1 ml-6 flex flex-col gap-0.5">
-      {people.map((p) => (
-        <li key={p.identity} className="text-muted flex items-center gap-2 px-2 py-0.5 text-xs">
-          <NameAvatar seed={p.identity} name={p.name} size="xs" src={p.avatarUrl} />
-          <span className="truncate">{p.name}</span>
-        </li>
-      ))}
+    <ul className="mb-1 ml-5 flex flex-col gap-px" aria-label="Na voz">
+      {rows.map((p) => {
+        const tag = tags.get(p.identity)
+        return (
+          <li
+            key={p.identity}
+            className={cn(
+              'flex items-center gap-2 rounded-md px-2 py-1 text-[13px]',
+              p.speaking ? 'text-fg' : 'text-muted',
+            )}
+          >
+            <NameAvatar
+              seed={p.identity}
+              name={p.name}
+              size="xs"
+              src={p.avatarUrl ?? undefined}
+              speaking={p.speaking}
+            />
+            <span className="min-w-0 flex-1 truncate">{p.name}</span>
+            {tag === 'mestre' && (
+              <Crown className="text-warning size-3.5 shrink-0" aria-label="Mestre" />
+            )}
+            {p.screen && (
+              <span className="bg-danger rounded px-1 text-[9px] leading-4 font-bold tracking-wider text-white">
+                AO VIVO
+              </span>
+            )}
+            {p.camera && <Video className="size-3.5 shrink-0" aria-label="Câmera ligada" />}
+            {tag === 'espectador' ? (
+              <Eye className="size-3.5 shrink-0" aria-label="Assistindo" />
+            ) : (
+              p.muted && (
+                <MicOff
+                  className="text-danger size-3.5 shrink-0"
+                  aria-label="Microfone desligado"
+                />
+              )
+            )}
+          </li>
+        )
+      })}
     </ul>
   )
 }
@@ -453,11 +564,10 @@ function MicToggle() {
   )
 }
 
-/** "Sessão ao vivo", or the next session: "sex, 28 nov · 20h · 4 vão". */
+/** The next session: "sex, 28 nov · 20h · 4 vão". */
 function tableHint(channel: PortalChannel): string | null {
   const t = channel.table
   if (!t) return null
-  if (t.sessionLive) return 'Sessão ao vivo'
   if (!t.nextSessionAt) return null
   const going = t.going ? ` · ${t.going} ${t.going === 1 ? 'vai' : 'vão'}` : ''
   return sessionWhen(t.nextSessionAt) + going

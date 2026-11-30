@@ -1,6 +1,6 @@
 import { tableSheetAddSchema, type TableSheetsResponse } from '@share/shared/sheet'
-import { BUILTIN_SHEETS, blankSheet } from '@share/shared/sheets'
-import { canRunTable, type TableSystem } from '@share/shared/table'
+import { BUILTIN_SHEETS, blankSheet, isBuiltinSystem } from '@share/shared/sheets'
+import { canRunTable } from '@share/shared/table'
 import type { ErrorResponse } from '@share/shared'
 import { sheetTemplates, tableSheets } from '@/db/schema'
 import { readBody } from '@/lib/portals/access'
@@ -41,7 +41,7 @@ export async function POST(request: Request, { params }: Params) {
   if (!canRunTable(ctx.seat)) return forbiddenAtTable(kit.CORS, 'Só o Mestre adiciona fichas.')
   const body = await readBody(request, tableSheetAddSchema, kit.CORS)
   if (body instanceof Response) return body
-  const builtin = body.system in BUILTIN_SHEETS ? BUILTIN_SHEETS[body.system as TableSystem] : null
+  const builtin = isBuiltinSystem(body.system) ? BUILTIN_SHEETS[body.system] : null
   if (!builtin && body.system !== 'custom') {
     return kit.json<ErrorResponse>({ error: 'Sistema desconhecido.' }, 400)
   }

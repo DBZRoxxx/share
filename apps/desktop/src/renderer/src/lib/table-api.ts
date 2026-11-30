@@ -18,12 +18,6 @@ export const tableApi = {
     apiCall<TableDetail>(`/api/tables/${id}`, send('PATCH', input)),
   remove: (id: string) => apiCall<void>(`/api/tables/${id}`, send('DELETE')),
   join: (id: string) => apiCall<TableDetail>(`/api/tables/${id}/join`, send('POST')),
-  uploadScene: (id: string, image: Blob) =>
-    apiCall<TableDetail>(`/api/tables/${id}/scene`, {
-      method: 'POST',
-      body: image,
-      headers: { 'Content-Type': image.type || 'image/webp' },
-    }),
   setMember: (
     id: string,
     userId: string,
@@ -41,6 +35,4 @@ export const tableApi = {
   unschedule: (id: string) => apiCall<TableDetail>(`/api/tables/${id}/schedule`, send('DELETE')),
   rsvp: (id: string, answer: 'yes' | 'no') =>
     apiCall<TableDetail>(`/api/tables/${id}/rsvp`, send('POST', { answer })),
-  session: (id: string, action: 'start' | 'end') =>
-    apiCall<TableDetail>(`/api/tables/${id}/session`, send('POST', { action })),
 }

@@ -1,4 +1,5 @@
 import type { PortalSummary } from '@share/shared/portal'
+import { BUILTIN_SHEETS } from '@share/shared/sheets'
 import {
   TABLE_NAME_MAX,
   TABLE_SYSTEM_IDS,
@@ -11,6 +12,7 @@ import { useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, Field, Input } from '@/components/ui/primitives'
+import { sheetApi } from '@/lib/sheet-api'
 import { tableApi } from '@/lib/table-api'
 import { cn } from '@/lib/utils'
 import { usePortalUi } from '@/portal/portal-ui'
@@ -57,6 +59,7 @@ function NewTableForm({ portal, onDone }: { portal: PortalSummary; onDone: () =>
       await usePortals.getState().refreshPortal(portal.id)
       onDone()
       useNav.getState().openPortal(portal.id, detail.channelId)
+      if (systems.includes('custom')) void offerSheetEditor(detail.channelId)
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Não deu para criar a mesa.')
       setBusy(false)
@@ -83,8 +86,7 @@ function NewTableForm({ portal, onDone }: { portal: PortalSummary; onDone: () =>
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-1 text-sm font-medium">Sistemas</legend>
         <p className="text-muted -mt-1 mb-1 text-xs">
-          Escolha um ou mais. O primeiro escolhido define as rolagens rápidas; as fichas de cada
-          sistema chegam numa próxima versão.
+          Escolha um ou os dois. O primeiro escolhido define as rolagens rápidas da mesa.
         </p>
         <div className="grid gap-2 sm:grid-cols-2">
           {TABLE_SYSTEM_IDS.map((id) => {
@@ -98,22 +100,27 @@ function NewTableForm({ portal, onDone }: { portal: PortalSummary; onDone: () =>
                 aria-checked={on}
                 onClick={() => toggle(id)}
                 className={cn(
-                  'border-border flex items-center gap-2.5 rounded-xl border p-3 text-left text-sm transition-colors',
+                  'border-border flex items-start gap-2.5 rounded-xl border p-3 text-left text-sm transition-colors',
                   on ? 'border-accent bg-accent/10' : 'hover:bg-surface-2',
                 )}
               >
                 <span
                   className={cn(
-                    'flex size-5 shrink-0 items-center justify-center rounded-md border text-[11px] font-bold',
+                    'mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-md border text-[11px] font-bold',
                     on ? 'border-accent bg-accent text-accent-fg' : 'border-border',
                   )}
                 >
                   {on ? index === 0 ? <Check className="size-3.5" /> : index + 1 : null}
                 </span>
-                <span className="font-medium">{TABLE_SYSTEMS[id].name}</span>
-                {index === 0 && (
-                  <span className="text-accent ml-auto text-[10px] font-semibold">PRINCIPAL</span>
-                )}
+                <span className="flex min-w-0 flex-col">
+                  <span className="flex items-center gap-2 font-medium">
+                    {TABLE_SYSTEMS[id].name}
+                    {index === 0 && systems.length > 1 && (
+                      <span className="text-accent text-[10px] font-semibold">PRINCIPAL</span>
+                    )}
+                  </span>
+                  <span className="text-muted text-xs">{TABLE_SYSTEMS[id].blurb}</span>
+                </span>
               </button>
             )
           })}
@@ -124,4 +131,19 @@ function NewTableForm({ portal, onDone }: { portal: PortalSummary; onDone: () =>
       </Button>
     </form>
   )
+}
+
+/** A "Sistema próprio" mesa starts with a blank sheet: offer to build it now. */
+async function offerSheetEditor(channelId: string) {
+  const sheets = await sheetApi.tableSheets(channelId).catch(() => null)
+  const blank = sheets?.sheets.find((s) => !(s.template.system in BUILTIN_SHEETS))
+  if (!blank) return
+  toast('Monte a ficha do seu sistema', {
+    description: 'Ela fica em rascunho até você publicar; aí os jogadores criam os personagens.',
+    duration: 15_000,
+    action: {
+      label: 'Montar a ficha',
+      onClick: () => useNav.getState().openSheetEditor(blank.template.id, channelId),
+    },
+  })
 }

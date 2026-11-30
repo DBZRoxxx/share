@@ -7,8 +7,9 @@ import {
   type TableDetail,
   type TableTag,
 } from '@share/shared/table'
-import { CalendarClock, Eye, Loader2, Settings, Swords, WifiOff } from 'lucide-react'
-import { useEffect, useMemo } from 'react'
+import { ArrowLeft, CalendarClock, Eye, Loader2, Settings, Swords, WifiOff } from 'lucide-react'
+import type { Room } from 'livekit-client'
+import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { StatusDot } from '@/components/account-ui'
 import { Button } from '@/components/ui/button'
@@ -26,7 +27,7 @@ import { usePortals } from '@/stores/portals'
 import { LobbyCharacters, useTableFichas } from '@/sheets/table-characters'
 import { useTables } from '@/stores/tables'
 import { canStartHere, StartFoundry, useLocalFoundry } from '@/foundry/local-foundry'
-import { sessionWhen, sessionsPlayed } from './format'
+import { sessionWhen } from './format'
 import { TableSettingsDialog } from './table-settings'
 import { TableStage } from './table-stage'
 
@@ -42,6 +43,9 @@ export function TableView({ portal, channel }: { portal: PortalSummary; channel:
   const myId = useAuth((s) => s.profile?.id ?? '')
   const here = useCall((s) => s.target?.channelId === channel.id)
   const status = useCall((s) => s.status)
+  // "Saguão" during a call: the lobby over the stage, for this connection only
+  // (joining again lands on the mesa).
+  const [lobbyFor, setLobbyFor] = useState<Room | null>(null)
 
   // Opening the mesa takes a place at it (as Espectador the first time).
   useEffect(() => {
@@ -79,17 +83,29 @@ export function TableView({ portal, channel }: { portal: PortalSummary; channel:
   }
 
   const settings = <TableSettingsDialog table={detail} />
-  if (here && status.state === 'connected') {
+  const room = here && status.state === 'connected' ? status.room : null
+  if (here && status.state === 'connected' && lobbyFor !== room) {
     return (
       <>
-        <TableStage table={detail} chat={backend} controller={status.controller} />
+        <TableStage
+          table={detail}
+          chat={backend}
+          controller={status.controller}
+          onLobby={() => setLobbyFor(room)}
+        />
         {settings}
       </>
     )
   }
   return (
     <>
-      <Lobby portal={portal} channel={channel} table={detail} chat={backend} />
+      <Lobby
+        portal={portal}
+        channel={channel}
+        table={detail}
+        chat={backend}
+        onBack={room ? () => setLobbyFor(null) : undefined}
+      />
       {settings}
     </>
   )
@@ -133,11 +149,14 @@ function Lobby({
   channel,
   table,
   chat,
+  onBack,
 }: {
   portal: PortalSummary
   channel: PortalChannel
   table: TableDetail
   chat: ChatBackend
+  /** Opened from "Saguão" during the call: back to the mesa. */
+  onBack?: () => void
 }) {
   const here = useCall((s) => s.target?.channelId === channel.id)
   const status = useCall((s) => s.status)
@@ -186,14 +205,11 @@ function Lobby({
               <p className="text-muted text-sm">
                 {table.systems.map((s) => TABLE_SYSTEMS[s].name).join(' · ')}
               </p>
-              <p className="text-muted mt-1 text-xs">
-                {table.session.startedAt
-                  ? `Sessão ${table.session.number} acontecendo agora`
-                  : table.session.number
-                    ? sessionsPlayed(table.session.number)
-                    : 'Nenhuma sessão jogada ainda'}
-                {inVoice > 0 && ` · ${inVoice} na mesa`}
-              </p>
+              {inVoice > 0 && (
+                <p className="text-muted mt-1 text-xs">
+                  {inVoice === 1 ? '1 pessoa na mesa agora' : `${inVoice} pessoas na mesa agora`}
+                </p>
+              )}
             </div>
             <button
               type="button"
@@ -242,7 +258,11 @@ function Lobby({
           )}
 
           <section className="flex flex-col items-center gap-2 py-2">
-            {here && status.state === 'connecting' ? (
+            {onBack ? (
+              <Button size="lg" variant="primary" onClick={onBack}>
+                <ArrowLeft /> Voltar à mesa
+              </Button>
+            ) : here && status.state === 'connecting' ? (
               <Button size="lg" variant="primary" disabled>
                 <Loader2 className="animate-spin" /> Sentando à mesa…
               </Button>
@@ -261,7 +281,7 @@ function Lobby({
                 {canPublish(table.me) ? 'Sentar à mesa' : 'Assistir a mesa'}
               </Button>
             )}
-            {!canPublish(table.me) && (
+            {!onBack && !canPublish(table.me) && (
               <p className="text-muted text-xs">
                 Espectadores assistem e escrevem. O Mestre pode te sentar como Jogador.
               </p>

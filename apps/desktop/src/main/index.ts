@@ -8,6 +8,7 @@ import { getAudioSupport, startAppAudio, stopAppAudio } from './app-audio'
 import { installDisplayMediaHandler, listSources, selectSource } from './capture'
 import { allowFoundryEmbeds } from './foundry-embed'
 import { foundryLocalStatus, launchFoundry } from './foundry-local'
+import { forgetFoundryLogin, getFoundryLogin, setFoundryLogin } from './foundry-logins'
 import { activeRendererEntry, cleanupHotBundles, currentVersion, markActiveBad } from './hot-update'
 import { cancelPttRecording, configurePtt, recordPttBinding, stopPtt } from './push-to-talk'
 import { consumeResume } from './resume'
@@ -275,6 +276,11 @@ function registerIpc() {
   ipcMain.handle(IPC.foundryLaunch, (_e, url: unknown, worldId: unknown) =>
     launchFoundry(url, worldId),
   )
+  ipcMain.handle(IPC.foundryLoginGet, (_e, key: unknown) => getFoundryLogin(key))
+  ipcMain.handle(IPC.foundryLoginSet, (_e, key: unknown, login: unknown) =>
+    setFoundryLogin(key, login),
+  )
+  ipcMain.handle(IPC.foundryLoginForget, (_e, key: unknown) => forgetFoundryLogin(key))
   ipcMain.handle(IPC.openExternal, (_e, url: unknown) => {
     if (typeof url === 'string' && isExternalUrl(url)) return shell.openExternal(url)
   })

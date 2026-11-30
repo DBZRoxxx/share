@@ -3,7 +3,6 @@ import {
   LocalAudioTrack,
   ScreenSharePresets,
   VideoPreset,
-  VideoPresets,
   type AudioCaptureOptions,
   type LocalParticipant,
   type RoomOptions,
@@ -69,15 +68,28 @@ export const CODEC_LABELS: Record<PreferredCodec, string> = {
   av1: 'AV1 (mais eficiente, mais CPU)',
 }
 
+/**
+ * The camera at up to 1080p60. A camera that can't do 60 fps at 1080p gives
+ * what it can (these are ideals, not requirements).
+ */
 export const CAMERA_CAPTURE: VideoCaptureOptions = {
-  resolution: { width: 1920, height: 1080, frameRate: 30 },
+  resolution: { width: 1920, height: 1080, frameRate: 60 },
 }
 
+/**
+ * Every layer at 60 fps: the small ones are what the portraits at a mesa and
+ * the grid tiles receive, and livekit-client's presets stop them at 20 to 30.
+ * When the CPU or the network can't keep up, resolution drops before frame rate.
+ */
 export function cameraPublishOptions(codec: PreferredCodec): TrackPublishOptions {
   return {
     videoCodec: codec,
-    videoEncoding: { maxBitrate: 3_500_000, maxFramerate: 30 },
-    videoSimulcastLayers: [VideoPresets.h360, VideoPresets.h720],
+    videoEncoding: { maxBitrate: 6_000_000, maxFramerate: 60 },
+    videoSimulcastLayers: [
+      new VideoPreset(640, 360, 800_000, 60),
+      new VideoPreset(1280, 720, 2_800_000, 60),
+    ],
+    degradationPreference: 'maintain-framerate',
   }
 }
 

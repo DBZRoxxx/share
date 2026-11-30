@@ -5,7 +5,7 @@ import { readBody } from '@/lib/portals/access'
 import { publishPortal } from '@/lib/realtime'
 import { routeKit } from '@/lib/route-kit'
 import { requireTable } from '@/lib/tables/access'
-import { tableDetail } from '@/lib/tables/store'
+import { tableDetail, upcoming } from '@/lib/tables/store'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -23,7 +23,7 @@ export async function POST(request: Request, { params }: Params) {
   if (ctx instanceof Response) return ctx
   const body = await readBody(request, rsvpSchema, kit.CORS)
   if (body instanceof Response) return body
-  const at = ctx.table.nextSessionAt
+  const at = upcoming(ctx.table.nextSessionAt)
   if (!at) return kit.json<ErrorResponse>({ error: 'Não há sessão marcada.' }, 409)
   await ctx.db.batch([
     ctx.db

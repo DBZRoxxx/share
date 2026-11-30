@@ -231,6 +231,7 @@ function CallSession({
   useMusicTransport(room, target.roomId, musicSeed, onMusicCarry)
   useResumeProvider(target, room, controller)
   useRoomAudio(room)
+  useVoiceStateAnnounce(target, room)
 
   // The app-wide settings dialog shows this call's devices while connected.
   useEffect(() => {
@@ -377,4 +378,38 @@ function useShortcuts(controller: ScreenShareController) {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [controller, toggleCamera, toggleMic])
+}
+
+/** How long to wait after a change before telling the Portal (toggles come in bursts). */
+const VOICE_STATE_DEBOUNCE_MS = 700
+
+/**
+ * Turning the microphone, camera or screen on or off tells the Portal, so the
+ * list under each voice channel (and mesa) shows it to everyone, like Discord.
+ */
+function useVoiceStateAnnounce(target: CallTarget, room: Room) {
+  useEffect(() => {
+    if (target.kind !== 'portal') return
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const announce = () => {
+      if (timer) clearTimeout(timer)
+      timer = setTimeout(() => {
+        void portalApi.voiceState(target.channelId).catch(() => undefined)
+      }, VOICE_STATE_DEBOUNCE_MS)
+    }
+    const onMute = (_: unknown, participant: Participant) => {
+      if (participant === room.localParticipant) announce()
+    }
+    room.on(RoomEvent.LocalTrackPublished, announce)
+    room.on(RoomEvent.LocalTrackUnpublished, announce)
+    room.on(RoomEvent.TrackMuted, onMute)
+    room.on(RoomEvent.TrackUnmuted, onMute)
+    return () => {
+      if (timer) clearTimeout(timer)
+      room.off(RoomEvent.LocalTrackPublished, announce)
+      room.off(RoomEvent.LocalTrackUnpublished, announce)
+      room.off(RoomEvent.TrackMuted, onMute)
+      room.off(RoomEvent.TrackUnmuted, onMute)
+    }
+  }, [target.kind, target.channelId, room])
 }

@@ -1,6 +1,6 @@
 import type { VoiceParticipant } from '@share/shared/portal'
 import { parseParticipantMeta } from '@share/shared'
-import { RoomServiceClient } from 'livekit-server-sdk'
+import { RoomServiceClient, TrackSource, type ParticipantInfo } from 'livekit-server-sdk'
 
 let service: RoomServiceClient | null = null
 
@@ -15,6 +15,10 @@ export function roomService(): RoomServiceClient | null {
   )
   return service
 }
+
+/** Whether someone has an unmuted track of this kind. */
+const publishing = (p: ParticipantInfo, source: TrackSource) =>
+  p.tracks.some((t) => t.source === source && !t.muted)
 
 /** Who is in each of these rooms right now; rooms nobody is in are left out. */
 export async function roomParticipants(
@@ -39,6 +43,9 @@ export async function roomParticipants(
             identity: p.identity,
             name: p.name || p.identity.slice(0, 8),
             avatarUrl: parseParticipantMeta(p.metadata)?.avatarUrl ?? null,
+            muted: !publishing(p, TrackSource.MICROPHONE),
+            camera: publishing(p, TrackSource.CAMERA),
+            screen: publishing(p, TrackSource.SCREEN_SHARE),
           })),
         )
       }),

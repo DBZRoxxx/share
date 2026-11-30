@@ -120,6 +120,9 @@ export const portalApi = {
       send('POST'),
     ),
   leftVoice: (channelId: string) => apiCall<void>(`/api/channels/${channelId}/left`, send('POST')),
+  /** The user's microphone, camera or screen changed: the Portal's lists show it. */
+  voiceState: (channelId: string) =>
+    apiCall<void>(`/api/channels/${channelId}/voice-state`, send('POST')),
 }
 
 /** Wraps account errors as chat errors, which the chat sync knows how to retry. */

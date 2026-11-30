@@ -141,11 +141,25 @@ export interface FoundryLocalStatus {
   worlds: FoundryWorld[]
 }
 
+/** A Foundry login remembered on this computer for one person at one mesa. */
+export interface FoundryLogin {
+  /** The Foundry server it was used on (only offered back to the same one). */
+  origin: string
+  username: string
+  password: string
+}
+
 export interface ShareApi {
   /** Foundry VTT installed here (absent on app shells older than this feature). */
   foundry?: {
     status(url: string): Promise<FoundryLocalStatus>
     launch(url: string, worldId: string | null): Promise<{ ok: boolean; error?: string }>
+    /** Logins by `<shareUserId>:<channelId>` (absent on older app shells). */
+    login?: {
+      get(key: string): Promise<FoundryLogin | null>
+      set(key: string, login: FoundryLogin): Promise<void>
+      forget(key: string): Promise<void>
+    }
   }
   app: {
     info(): Promise<AppInfo>
@@ -203,6 +217,9 @@ export const IPC = {
   openExternal: 'app:open-external',
   foundryStatus: 'foundry:status',
   foundryLaunch: 'foundry:launch',
+  foundryLoginGet: 'foundry:login-get',
+  foundryLoginSet: 'foundry:login-set',
+  foundryLoginForget: 'foundry:login-forget',
   getSources: 'capture:get-sources',
   selectSource: 'capture:select',
   audioSupport: 'capture:audio-support',

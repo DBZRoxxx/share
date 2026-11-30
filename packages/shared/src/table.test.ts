@@ -7,10 +7,10 @@ import {
   canRunTable,
   canSendNote,
   rollRequestSchema,
-  seatPlace,
   tableCreateSchema,
   tableNameSchema,
   type TableSeat,
+  normalizeSystems,
 } from './table'
 
 const seat = (userId: string, tag: TableSeat['tag'], admin = false): TableSeat => ({
@@ -63,25 +63,20 @@ describe('mesa schemas', () => {
       false,
     )
     expect(tableCreateSchema.safeParse({ name: 'X', systems: ['gurps'] }).success).toBe(false)
-    expect(tableCreateSchema.parse({ name: 'X', systems: ['coc7', 'dnd5e'] }).systems[0]).toBe(
-      'coc7',
+    expect(tableCreateSchema.safeParse({ name: 'X', systems: ['coc7'] }).success).toBe(false)
+    expect(tableCreateSchema.parse({ name: 'X', systems: ['custom', 'dnd5e'] }).systems[0]).toBe(
+      'custom',
     )
+  })
+
+  it('reads systems Share no longer offers as the group own system', () => {
+    expect(normalizeSystems(['dnd5e'])).toEqual(['dnd5e'])
+    expect(normalizeSystems(['ordem-paranormal', 'dnd5e', 'coc7'])).toEqual(['custom', 'dnd5e'])
+    expect(normalizeSystems([])).toEqual(['custom'])
   })
 
   it('only accepts real dice expressions', () => {
     expect(rollRequestSchema.parse({ expr: '1d20+5' })).toEqual({ expr: '1d20+5', secret: false })
     expect(rollRequestSchema.safeParse({ expr: 'drop table' }).success).toBe(false)
-  })
-})
-
-describe('seatPlace', () => {
-  it('alternates sides, front to back', () => {
-    expect([0, 1, 2, 3, 4].map(seatPlace)).toEqual([
-      { side: 'left', row: 0 },
-      { side: 'right', row: 0 },
-      { side: 'left', row: 1 },
-      { side: 'right', row: 1 },
-      { side: 'left', row: 2 },
-    ])
   })
 })

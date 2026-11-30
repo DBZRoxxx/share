@@ -122,8 +122,8 @@ describe('cleanValue', () => {
 })
 
 describe('built-in sheets', () => {
-  it('has one per default system', () => {
-    expect(Object.keys(BUILTIN_SHEETS).sort()).toEqual([...TABLE_SYSTEM_IDS].sort())
+  it('belongs to systems a mesa can choose', () => {
+    for (const id of Object.keys(BUILTIN_SHEETS)) expect(TABLE_SYSTEM_IDS).toContain(id)
   })
 
   for (const [system, { build }] of Object.entries(BUILTIN_SHEETS)) {

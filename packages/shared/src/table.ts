@@ -20,21 +20,14 @@ export interface QuickRoll {
   expr: string
 }
 
-/** The systems a mesa can be created with. Sheets per system come in a later phase. */
+/**
+ * The systems a mesa can be created with: D&D 5e (its SRD is open, so Share
+ * ships a full sheet) or the group's own system, whose sheet the Mestre builds.
+ */
 export const TABLE_SYSTEMS = {
-  'ordem-paranormal': {
-    name: 'Ordem Paranormal',
-    quick: [
-      { label: 'Teste (1 dado)', expr: '1d20' },
-      { label: 'Teste (2 dados)', expr: '2d20kh1' },
-      { label: 'Teste (3 dados)', expr: '3d20kh1' },
-      { label: 'Desvantagem', expr: '2d20kl1' },
-      { label: 'Dano 1d6', expr: '1d6' },
-      { label: 'Dano 1d8', expr: '1d8' },
-    ],
-  },
   dnd5e: {
     name: 'D&D 5e (SRD)',
+    blurb: 'Ficha pronta, com as regras abertas do SRD 5.1.',
     quick: [
       { label: 'd20', expr: '1d20' },
       { label: 'Vantagem', expr: '2d20kh1' },
@@ -46,29 +39,9 @@ export const TABLE_SYSTEMS = {
       { label: 'd12', expr: '1d12' },
     ],
   },
-  tormenta20: {
-    name: 'Tormenta20',
-    quick: [
-      { label: 'Teste', expr: '1d20' },
-      { label: 'd6', expr: '1d6' },
-      { label: 'd8', expr: '1d8' },
-      { label: 'd10', expr: '1d10' },
-      { label: 'd12', expr: '1d12' },
-    ],
-  },
-  coc7: {
-    name: 'Call of Cthulhu 7e',
-    quick: [
-      { label: 'Teste (d100)', expr: '1d100' },
-      { label: 'Bônus', expr: '2d100kl1' },
-      { label: 'Penalidade', expr: '2d100kh1' },
-      { label: 'Sanidade 1d6', expr: '1d6' },
-      { label: 'd4', expr: '1d4' },
-      { label: 'd8', expr: '1d8' },
-    ],
-  },
-  pf2e: {
-    name: 'Pathfinder 2e',
+  custom: {
+    name: 'Sistema próprio',
+    blurb: 'Você monta a ficha do zero, no editor de fichas.',
     quick: [
       { label: 'd20', expr: '1d20' },
       { label: 'd4', expr: '1d4' },
@@ -76,9 +49,10 @@ export const TABLE_SYSTEMS = {
       { label: 'd8', expr: '1d8' },
       { label: 'd10', expr: '1d10' },
       { label: 'd12', expr: '1d12' },
+      { label: 'd100', expr: '1d100' },
     ],
   },
-} as const satisfies Record<string, { name: string; quick: readonly QuickRoll[] }>
+} as const satisfies Record<string, { name: string; blurb: string; quick: readonly QuickRoll[] }>
 
 export type TableSystem = keyof typeof TABLE_SYSTEMS
 export const TABLE_SYSTEM_IDS = Object.keys(TABLE_SYSTEMS) as TableSystem[]
@@ -89,6 +63,19 @@ export const tableSystemsSchema = z
   .min(1, 'Escolha pelo menos um sistema')
   .max(TABLE_SYSTEM_IDS.length)
   .refine((list) => new Set(list).size === list.length, 'Sistema repetido')
+
+/**
+ * A mesa's stored systems as they are today: systems Share no longer offers
+ * (mesas made before) count as the group's own system.
+ */
+export function normalizeSystems(stored: readonly string[]): TableSystem[] {
+  const out: TableSystem[] = []
+  for (const s of stored) {
+    const id: TableSystem = s in TABLE_SYSTEMS ? (s as TableSystem) : 'custom'
+    if (!out.includes(id)) out.push(id)
+  }
+  return out.length ? out : ['custom']
+}
 
 export const TABLE_TAGS = ['mestre', 'jogador', 'espectador'] as const
 export const tableTagSchema = z.enum(TABLE_TAGS)
@@ -167,11 +154,6 @@ export const tableMemberUpdateSchema = z
     'Nada para mudar',
   )
 
-/** Where a Jogador's seat is: alternating sides, front to back (0 left, 1 right, 2 left…). */
-export function seatPlace(seat: number): { side: 'left' | 'right'; row: number } {
-  return { side: seat % 2 === 0 ? 'left' : 'right', row: Math.floor(seat / 2) }
-}
-
 export const rollRequestSchema = z.object({
   expr: z
     .string()
@@ -198,7 +180,6 @@ export const tableScheduleSchema = z.object({
 })
 
 export const rsvpSchema = z.object({ answer: z.enum(['yes', 'no']) })
-export const sessionActionSchema = z.object({ action: z.enum(['start', 'end']) })
 
 // ── Permissions (pure, shared by the server and the app) ─────────────────────
 
@@ -210,7 +191,7 @@ export interface TableSeat {
 
 /** Changes tags, Admin and the mesa's settings. */
 export const canAdminTable = (me: TableSeat | null) => !!me?.admin
-/** Starts and ends sessions, schedules them, changes the scene. */
+/** Schedules sessions and runs the mesa (Foundry, characters). */
 export const canRunTable = (me: TableSeat | null) => !!me && (me.tag === 'mestre' || me.admin)
 /** Rolls hidden from the players. */
 export const canRollSecret = (me: TableSeat | null) => me?.tag === 'mestre'
@@ -246,9 +227,6 @@ export interface TableMember {
 }
 
 export interface TableSession {
-  number: number
-  /** Running session started at (ISO); null between sessions. */
-  startedAt: string | null
   /** Next scheduled session (ISO), its note, and who answered. */
   next: { at: string; note: string; going: string[]; notGoing: string[] } | null
 }
@@ -272,7 +250,6 @@ export interface TableDetail {
 /** Summary of a mesa in the Portal's channel list. */
 export interface TableSummary {
   systems: TableSystem[]
-  sessionLive: boolean
   nextSessionAt: string | null
   going: number
 }

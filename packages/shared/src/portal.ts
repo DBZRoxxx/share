@@ -332,6 +332,11 @@ export interface VoiceParticipant {
   identity: string
   name: string
   avatarUrl: string | null
+  /** No microphone, or it is muted. */
+  muted: boolean
+  camera: boolean
+  /** Sharing their screen ("AO VIVO"). */
+  screen: boolean
 }
 
 /** `GET /api/portals/<id>/voice`: who is in each voice channel (by channel id). */

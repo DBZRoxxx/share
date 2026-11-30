@@ -1,11 +1,11 @@
 import { foundryAddress } from '@share/shared/foundry'
 import { effectivePresence } from '@share/shared/social'
-import type {
-  TableDetail,
-  TableMember,
-  TableSeat,
-  TableSummary,
-  TableSystem,
+import {
+  normalizeSystems,
+  type TableDetail,
+  type TableMember,
+  type TableSeat,
+  type TableSummary,
 } from '@share/shared/table'
 import { and, desc, eq, inArray } from 'drizzle-orm'
 import type { Db } from '@/db'
@@ -20,6 +20,14 @@ import {
 } from '@/db/schema'
 import { getRedis } from '@/lib/chat-db'
 import { getPresence } from '@/lib/social/presence'
+
+/** A scheduled session stays up until 12 hours after its time, then is past. */
+const SCHEDULE_GRACE_MS = 12 * 3_600_000
+
+/** The scheduled session, unless it is already past. */
+export function upcoming(at: Date | null, now = Date.now()): Date | null {
+  return at && at.getTime() + SCHEDULE_GRACE_MS > now ? at : null
+}
 
 export async function tableRow(db: Db, channelId: string): Promise<TableRow | null> {
   const [row] = await db.select().from(tables).where(eq(tables.channelId, channelId)).limit(1)
@@ -92,20 +100,19 @@ export async function tableDetail(
     }))
     .sort((a, b) => order[a.tag] - order[b.tag] || a.nickname.localeCompare(b.nickname))
   const mine = members.find((m) => m.userId === me)
+  const nextAt = upcoming(table.nextSessionAt)
   return {
     channelId: channel.id,
     portalId: channel.portalId!,
     name: channel.name,
-    systems: table.systems as TableSystem[],
+    systems: normalizeSystems(table.systems),
     scene: { url: table.sceneUrl, caption: table.sceneCaption },
     foundry: foundryAddress(table.foundryUrl),
     mestreLabel: table.mestreLabel,
     session: {
-      number: table.sessionNumber,
-      startedAt: table.sessionStartedAt?.toISOString() ?? null,
-      next: table.nextSessionAt
+      next: nextAt
         ? {
-            at: table.nextSessionAt.toISOString(),
+            at: nextAt.toISOString(),
             note: table.nextSessionNote,
             going: rsvps.filter((r) => r.answer === 'yes').map((r) => r.userId),
             notGoing: rsvps.filter((r) => r.answer === 'no').map((r) => r.userId),
@@ -136,11 +143,11 @@ export async function tableSummaries(
       .where(and(inArray(tableRsvps.channelId, channelIds), eq(tableRsvps.answer, 'yes'))),
   ])
   for (const t of rows) {
-    const at = t.nextSessionAt?.getTime()
+    const next = upcoming(t.nextSessionAt)
+    const at = next?.getTime()
     out.set(t.channelId, {
-      systems: t.systems as TableSystem[],
-      sessionLive: !!t.sessionStartedAt,
-      nextSessionAt: t.nextSessionAt?.toISOString() ?? null,
+      systems: normalizeSystems(t.systems),
+      nextSessionAt: next?.toISOString() ?? null,
       going: at
         ? rsvps.filter((r) => r.channelId === t.channelId && r.sessionAt.getTime() === at).length
         : 0,

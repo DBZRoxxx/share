@@ -22,15 +22,3 @@ export function sessionWhen(iso: string, now = new Date()): string {
   const time = timeFormat.format(at).replace(':00', 'h').replace(':', 'h')
   return `${label} · ${time}`
 }
-
-/** "1h23" or "12 min" since a moment. */
-export function elapsed(iso: string, now = Date.now()): string {
-  const min = Math.max(0, Math.floor((now - new Date(iso).getTime()) / 60_000))
-  if (min < 60) return `${min} min`
-  return `${Math.floor(min / 60)}h${String(min % 60).padStart(2, '0')}`
-}
-
-/** "1 sessão jogada", "14 sessões jogadas". */
-export function sessionsPlayed(n: number): string {
-  return n === 1 ? '1 sessão jogada' : `${n} sessões jogadas`
-}

@@ -7,8 +7,12 @@ import {
   type SheetTemplate,
   type TableSheet,
 } from '@share/shared/sheet'
-import { BUILTIN_SHEETS } from '@share/shared/sheets'
-import type { TableSystem } from '@share/shared/table'
+import {
+  BUILTIN_SHEETS,
+  CUSTOM_SHEET_NAME,
+  blankSheet,
+  isBuiltinSystem,
+} from '@share/shared/sheets'
 import { and, desc, eq, type SQL } from 'drizzle-orm'
 import type { Db } from '@/db'
 import {
@@ -51,8 +55,9 @@ export function toCharacter(row: CharacterRow, ownerName: string): Character {
 }
 
 /**
- * Inserts for a new mesa: a template per system, copied from its ready-made
- * sheet, attached and already published so players can start right away.
+ * Inserts for a new mesa: a template per system. A ready-made sheet is attached
+ * already published so players can start right away; "Sistema próprio" gets a
+ * blank draft for the Mestre to build.
  */
 export function seedTableSheets(
   db: Db,
@@ -61,9 +66,23 @@ export function seedTableSheets(
   systems: string[],
   userId: string,
 ) {
-  const known = systems.filter((s): s is TableSystem => s in BUILTIN_SHEETS)
-  return known.flatMap((system) => {
+  return systems.flatMap((system) => {
     const id = crypto.randomUUID()
+    if (system === 'custom') {
+      // The group's own system: a blank page the Mestre builds, then publishes.
+      return [
+        db.insert(sheetTemplates).values({
+          id,
+          portalId,
+          system,
+          name: CUSTOM_SHEET_NAME,
+          layout: blankSheet(),
+          createdBy: userId,
+        }),
+        db.insert(tableSheets).values({ channelId, templateId: id }),
+      ]
+    }
+    if (!isBuiltinSystem(system)) return []
     const { name, build } = BUILTIN_SHEETS[system]
     const layout = build()
     return [

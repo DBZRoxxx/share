@@ -3,9 +3,7 @@ import {
   canRunTable,
   DEFAULT_MESTRE_LABEL,
   MESTRE_LABEL_MAX,
-  seatPlace,
   TABLE_SEATS_MAX,
-  SCENE_CAPTION_MAX,
   TABLE_SYSTEM_IDS,
   TABLE_SYSTEMS,
   TAG_LABEL,
@@ -13,7 +11,7 @@ import {
   type TableSystem,
   type TableTag,
 } from '@share/shared/table'
-import { Check, ImagePlus, Loader2, Trash2, UserX, X } from 'lucide-react'
+import { Check, Loader2, Trash2, UserX, X } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -51,7 +49,7 @@ const save = (p: Promise<TableDetail>) =>
       return null
     })
 
-/** Configurar a mesa: members and tags, systems, the next session, the scene. */
+/** Configurar a mesa: members and tags, systems, Foundry, the next session. */
 export function TableSettingsDialog({ table }: { table: TableDetail }) {
   const open = usePortalUi((s) => s.tableSettings === table.channelId)
   const portalRole = usePortals((s) => s.portals.find((p) => p.id === table.portalId)?.role)
@@ -73,7 +71,6 @@ export function TableSettingsDialog({ table }: { table: TableDetail }) {
               {runs && <TabsTrigger value="systems">Sistemas e fichas</TabsTrigger>}
               {runs && <TabsTrigger value="foundry">Foundry</TabsTrigger>}
               {runs && <TabsTrigger value="session">Sessão</TabsTrigger>}
-              {runs && <TabsTrigger value="scene">Cena</TabsTrigger>}
               {mayDelete && <TabsTrigger value="danger">Apagar</TabsTrigger>}
             </TabsList>
             <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6">
@@ -94,9 +91,6 @@ export function TableSettingsDialog({ table }: { table: TableDetail }) {
               </TabsContent>
               <TabsContent value="session">
                 <Session table={table} />
-              </TabsContent>
-              <TabsContent value="scene">
-                <Scene table={table} />
               </TabsContent>
               <TabsContent value="danger">
                 <Danger table={table} onDone={close} />
@@ -131,8 +125,9 @@ function Members({ table }: { table: TableDetail }) {
     <div className="flex flex-col gap-3">
       <p className="text-muted text-xs">
         Tags e Admin valem só nesta mesa. Em outra mesa do mesmo Portal, a mesma pessoa pode ter
-        outro papel. Espectadores assistem e escrevem, sem microfone nem câmera. Cada Jogador tem um
-        lugar fixo à mesa (bom para transmitir: as câmeras não mudam de lugar).
+        outro papel. Espectadores assistem e escrevem, sem microfone nem câmera. Cada Jogador tem
+        uma posição fixa na coluna de câmeras, de cima para baixo (bom para transmitir: ninguém muda
+        de lugar).
       </p>
       {canRunTable(table.me) && <MestrePlate table={table} />}
       <ul className="flex flex-col gap-2">
@@ -162,11 +157,11 @@ function Members({ table }: { table: TableDetail }) {
                   />
                 </div>
                 {m.tag === 'jogador' && (
-                  <div className="w-36">
+                  <div className="w-28">
                     <Select
-                      aria-label={`Lugar de ${m.nickname}`}
+                      aria-label={`Posição de ${m.nickname} na coluna`}
                       value={m.seat === null ? undefined : String(m.seat)}
-                      placeholder="Sem lugar"
+                      placeholder="Sem posição"
                       onValueChange={(v) =>
                         void save(
                           tableApi.setMember(table.channelId, m.userId, { seat: Number(v) }),
@@ -176,12 +171,9 @@ function Members({ table }: { table: TableDetail }) {
                         const who = table.members.find(
                           (o) => o.seat === seat && o.userId !== m.userId,
                         )
-                        const place = seatPlace(seat)
                         return {
                           value: String(seat),
-                          label: `Lugar ${seat + 1} · ${place.side === 'left' ? 'esq.' : 'dir.'}${
-                            who ? ` (troca com ${who.nickname})` : ''
-                          }`,
+                          label: `${seat + 1}º${who ? ` · troca com ${who.nickname}` : ''}`,
                         }
                       })}
                     />
@@ -266,8 +258,8 @@ function Systems({ table }: { table: TableDetail }) {
   return (
     <div className="flex flex-col gap-3">
       <p className="text-muted text-xs">
-        O primeiro sistema é o principal: define as rolagens rápidas da mesa. Para trazer a ficha
-        pronta de um sistema, use Adicionar ficha abaixo.
+        O primeiro sistema é o principal: define as rolagens rápidas da mesa. As fichas da mesa
+        ficam logo abaixo: a do D&D 5e vem pronta, e a do sistema próprio você monta no editor.
       </p>
       <div className="grid gap-2 sm:grid-cols-2">
         {TABLE_SYSTEM_IDS.map((id) => {
@@ -346,75 +338,9 @@ function Session({ table }: { table: TableDetail }) {
         )}
       </div>
       <p className="text-muted text-xs">
-        Quem responder &quot;Vou&quot; aparece no aviso da mesa. Ao iniciar a sessão, ela conta como
-        a sessão {table.session.number + 1}.
+        Quem responder &quot;Vou&quot; aparece no aviso da mesa. A marcação some sozinha 12 horas
+        depois do horário.
       </p>
-    </div>
-  )
-}
-
-function Scene({ table }: { table: TableDetail }) {
-  const [caption, setCaption] = useState(table.scene.caption)
-  const [busy, setBusy] = useState(false)
-  const upload = async (file: File) => {
-    if (file.size > 4 * 1024 * 1024) {
-      toast.error('A imagem precisa ter até 4 MB.')
-      return
-    }
-    setBusy(true)
-    await save(tableApi.uploadScene(table.channelId, file))
-    setBusy(false)
-  }
-  return (
-    <div className="flex flex-col gap-4">
-      <div className="border-border bg-felt flex aspect-video items-center justify-center overflow-hidden rounded-2xl border">
-        {table.scene.url ? (
-          <img src={table.scene.url} alt="Cena atual" className="h-full w-full object-contain" />
-        ) : (
-          <span className="text-parchment/60 text-sm">Sem cena</span>
-        )}
-      </div>
-      <div className="flex gap-2">
-        <Button asChild disabled={busy}>
-          <label className="cursor-pointer">
-            {busy ? <Loader2 className="animate-spin" /> : <ImagePlus />} Escolher imagem
-            <input
-              type="file"
-              accept="image/png,image/jpeg,image/webp"
-              hidden
-              onChange={(e) => {
-                const file = e.target.files?.[0]
-                e.target.value = ''
-                if (file) void upload(file)
-              }}
-            />
-          </label>
-        </Button>
-        {table.scene.url && (
-          <Button
-            variant="ghost"
-            onClick={() => void save(tableApi.update(table.channelId, { sceneUrl: null }))}
-          >
-            <X /> Tirar cena
-          </Button>
-        )}
-      </div>
-      <Field label="Legenda" hint={`${caption.length}/${SCENE_CAPTION_MAX}`}>
-        <div className="flex gap-2">
-          <Input
-            value={caption}
-            onChange={(e) => setCaption(e.target.value)}
-            maxLength={SCENE_CAPTION_MAX}
-            placeholder="Cripta · goteiras e vento"
-          />
-          <Button
-            disabled={caption === table.scene.caption}
-            onClick={() => void save(tableApi.update(table.channelId, { sceneCaption: caption }))}
-          >
-            Salvar
-          </Button>
-        </div>
-      </Field>
     </div>
   )
 }

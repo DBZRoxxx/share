@@ -26,7 +26,7 @@ export const writeNote = (to: string[] = []) => useNoteComposer.setState({ to })
  * Notes passed to the user at this mesa, as parchment cards in a corner:
  * the Mestre's whispers, answers, and the user's hidden rolls.
  */
-export function NotesStack({ table }: { table: TableDetail }) {
+export function NotesStack({ table, className }: { table: TableDetail; className?: string }) {
   const all = useTables((s) => s.notes[table.channelId] ?? NO_NOTES)
   const dismissed = useTables((s) => s.dismissed)
   const me = table.me?.userId
@@ -38,7 +38,12 @@ export function NotesStack({ table }: { table: TableDetail }) {
 
   if (!received.length) return null
   return (
-    <div className="pointer-events-none absolute top-3 right-3 z-20 flex w-72 flex-col gap-2">
+    <div
+      className={cn(
+        'pointer-events-none absolute z-20 flex flex-col gap-2',
+        className ?? 'top-3 right-3 w-72',
+      )}
+    >
       {received.map((n) => (
         <article
           key={n.id}

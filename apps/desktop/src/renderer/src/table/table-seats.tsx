@@ -3,7 +3,6 @@ import {
   canRunTable,
   DEFAULT_PLAYER_LABEL,
   MESTRE_LABEL_MAX,
-  seatPlace,
   type TableDetail,
   type TableMember,
 } from '@share/shared/table'
@@ -28,11 +27,12 @@ export interface Spot {
 }
 
 /**
- * The mesa as everyone sees it (and as a stream shows it): the Mestre's
- * portrait at the head, each Jogador's portrait at their own seat down the
- * sides, and the game in the middle. Seats come from the mesa, not from who
- * is connected, so nobody moves when someone drops or between sessions; an
- * empty seat shows the person's avatar until they are back.
+ * The mesa as everyone sees it (and as a stream shows it): the Jogadores'
+ * portraits in a column on the left, in seat order, the game in the middle
+ * using the whole height, and the Mestre in the top right corner, over the
+ * side panel. Seats come from the mesa, not from who is connected, so nobody
+ * moves when someone drops or between sessions; a seat whose person is away
+ * shows their avatar until they are back.
  */
 export function AroundTable({
   table,
@@ -42,50 +42,30 @@ export function AroundTable({
   bars,
   spot,
   onSpot,
-  hideSeats,
+  side,
+  footer,
   children,
 }: {
   table: TableDetail
   participants: Participant[]
   tracks: Map<string, TrackReferenceOrPlaceholder>
-  /** Shared screens by identity, shown next to their owner's portrait. */
+  /** Shared screens by identity, shown under their owner's portrait. */
   screens: Map<string, TrackReferenceOrPlaceholder>
   bars: SeatBars
   spot: Spot | null
   /** Clicking a portrait or a screen puts it in the spotlight (again: takes it out). */
   onSpot: (spot: Spot) => void
-  /** Only the middle (Foundry over the whole stage). */
-  hideSeats: boolean
+  /** Under the Mestre on the right (chat, dice, sheet), as wide as it is. */
+  side?: ReactNode
+  /** Under the column of Jogadores (full screen: the call's buttons). */
+  footer?: ReactNode
   children: ReactNode
 }) {
   const online = new Map(participants.map((p) => [p.identity, p]))
   const mestre = table.members.find((m) => m.tag === 'mestre') ?? null
   const seated = seatedJogadores(table.members)
-  const rows = seated.length ? Math.max(...seated.map((s) => seatPlace(s.seat).row)) + 1 : 0
-  const side = (which: 'left' | 'right') =>
-    Array.from(
-      { length: rows },
-      (_, row) =>
-        seated.find((s) => {
-          const place = seatPlace(s.seat)
-          return place.side === which && place.row === row
-        }) ?? null,
-    )
-  const left = side('left')
-  const right = side('right')
   const known = new Set(table.members.filter((m) => m.tag !== 'espectador').map((m) => m.userId))
   const watching = participants.filter((p) => !known.has(p.identity))
-
-  if (hideSeats) {
-    return (
-      <div className="bg-wood/40 relative flex min-w-0 flex-1 flex-col p-1.5">
-        <div className="border-wood bg-felt relative min-h-0 flex-1 rounded-2xl border-4 p-1">
-          {children}
-        </div>
-        <NotesStack table={table} />
-      </div>
-    )
-  }
 
   const seatProps = (member: TableMember): SeatProps => ({
     member,
@@ -96,76 +76,59 @@ export function AroundTable({
     spot: spot?.identity === member.userId ? spot.source : null,
     onSpot: (source) => onSpot({ identity: member.userId, source }),
   })
+  const rename = canRunTable(table.me)
+    ? (label: string) => renameMestre(table.channelId, label)
+    : undefined
 
   return (
-    <div className="bg-wood/40 relative flex min-w-0 flex-1 flex-col gap-3 px-3 pt-3 pb-2">
-      <section aria-label="Cabeceira" className="flex shrink-0 justify-center">
-        {mestre ? (
-          <Seat
-            props={seatProps(mestre)}
-            screenSide="right"
-            portrait={(p) => (
-              <Portrait
-                {...p}
-                label={table.mestreLabel}
-                variant="mestre"
-                onRename={
-                  canRunTable(table.me)
-                    ? (label) => renameMestre(table.channelId, label)
-                    : undefined
-                }
-              />
-            )}
-          />
-        ) : (
-          <p className="text-parchment/50 py-6 text-xs italic">A mesa está sem Mestre.</p>
-        )}
-      </section>
-      {/* A grid keeps both sides in step: seat 1 and seat 2 share a row whoever is there. */}
-      <div
-        className="grid min-h-0 flex-1 gap-x-3 gap-y-2"
-        style={{
-          gridTemplateColumns: rows > 0 ? 'auto minmax(0, 1fr) auto' : 'minmax(0, 1fr)',
-          gridTemplateRows: `repeat(${Math.max(rows, 1)}, minmax(0, 1fr))`,
-        }}
-      >
-        {rows > 0 &&
-          left.map((m, row) => (
-            <SeatCell
-              key={`l${row}`}
-              member={m}
-              rows={rows}
-              seatProps={seatProps}
-              column={1}
-              row={row}
-            />
+    <div className="bg-wood/40 flex min-w-0 flex-1 gap-2 p-2">
+      <aside aria-label="Jogadores" className="flex w-44 shrink-0 flex-col gap-2 xl:w-52">
+        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-1 pt-1 pb-1">
+          {seated.map((m) => (
+            <Seat key={m.userId} props={seatProps(m)}>
+              {(p) => (
+                <Portrait {...p} label={m.characterName ?? DEFAULT_PLAYER_LABEL} variant="player" />
+              )}
+            </Seat>
           ))}
-        <div
-          className="border-wood bg-felt relative flex min-w-0 items-center justify-center rounded-[28px] border-[8px] p-1.5 shadow-[inset_0_0_60px_rgba(0,0,0,0.45)]"
-          style={{ gridColumn: rows > 0 ? 2 : 1, gridRow: `1 / span ${Math.max(rows, 1)}` }}
-        >
-          {children}
+          {(watching.length > 0 || seated.length === 0) && (
+            <p className="text-muted text-center text-xs">
+              {seated.length === 0 && 'Nenhum jogador na mesa ainda.'}
+              {seated.length === 0 && watching.length > 0 && ' · '}
+              {watching.length > 0 && `Assistindo: ${watching.map(displayName).join(', ')}`}
+            </p>
+          )}
         </div>
-        {rows > 0 &&
-          right.map((m, row) => (
-            <SeatCell
-              key={`r${row}`}
-              member={m}
-              rows={rows}
-              seatProps={seatProps}
-              column={3}
-              row={row}
-            />
-          ))}
+        {footer}
+      </aside>
+      <div className="border-wood bg-felt relative flex min-w-0 flex-1 items-center justify-center rounded-[28px] border-[8px] p-1.5 shadow-[inset_0_0_60px_rgba(0,0,0,0.45)]">
+        {children}
       </div>
-      {(watching.length > 0 || seated.length === 0) && (
-        <p className="text-muted shrink-0 truncate text-center text-xs">
-          {seated.length === 0 && 'Nenhum jogador na mesa ainda.'}
-          {seated.length === 0 && watching.length > 0 && ' · '}
-          {watching.length > 0 && `Assistindo: ${watching.map(displayName).join(', ')}`}
-        </p>
-      )}
-      <NotesStack table={table} />
+      <div className={cn('flex shrink-0 flex-col gap-2', !side && 'w-80')}>
+        <section
+          aria-label="Mestre"
+          className="relative mx-auto w-full max-w-80 shrink-0 px-1 pt-1"
+        >
+          {mestre ? (
+            <Seat props={seatProps(mestre)}>
+              {(p) => (
+                <Portrait {...p} label={table.mestreLabel} variant="mestre" onRename={rename} />
+              )}
+            </Seat>
+          ) : (
+            <p className="text-parchment/50 py-6 text-center text-xs italic">
+              A mesa está sem Mestre.
+            </p>
+          )}
+          {/* Sussurros hang under the Mestre, over the top of the panel. */}
+          <NotesStack table={table} className="inset-x-1 top-full mt-2" />
+        </section>
+        {side && (
+          <div className="flex min-h-0 flex-1 overflow-hidden rounded-2xl [&>aside]:border-l-0">
+            {side}
+          </div>
+        )}
+      </div>
     </div>
   )
 }
@@ -203,47 +166,25 @@ type SeatProps = {
   onSpot: (source: Spot['source']) => void
 }
 
-/** A seat: the portrait and, while they share their screen, the screen beside it. */
-function Seat({
-  props,
-  portrait,
-  screenSide,
-  width,
-}: {
-  props: SeatProps
-  portrait: (p: SeatProps) => ReactNode
-  /** Beside the portrait (the head of the mesa) or under it (the sides). */
-  screenSide: 'left' | 'right' | 'below'
-  width?: string
-}) {
-  const screen = props.screen && (
-    <ScreenTile
-      track={props.screen}
-      name={props.member.nickname}
-      spotlighted={props.spot === 'screen'}
-      onSpot={() => props.onSpot('screen')}
-      className={width ?? 'w-48 xl:w-56'}
-    />
-  )
-  if (screenSide === 'below') {
-    // The screen hangs under the portrait without moving it: seats stay put.
-    return (
-      <div className={cn('relative flex flex-col items-center', width)}>
-        <div className="flex w-full justify-center">{portrait(props)}</div>
-        {screen && <div className="absolute inset-x-0 top-full z-10 mt-2">{screen}</div>}
-      </div>
-    )
-  }
+/** A seat: the portrait and, while they share their screen, the screen under it. */
+function Seat({ props, children }: { props: SeatProps; children: (p: SeatProps) => ReactNode }) {
   return (
-    <div className="flex items-center gap-2">
-      {screenSide === 'left' && screen}
-      <div className={cn('flex justify-center', width)}>{portrait(props)}</div>
-      {screenSide === 'right' && screen}
+    <div className="flex flex-col gap-2">
+      {children(props)}
+      {props.screen && (
+        <ScreenTile
+          track={props.screen}
+          name={props.member.nickname}
+          spotlighted={props.spot === 'screen'}
+          onSpot={() => props.onSpot('screen')}
+          className="w-full"
+        />
+      )}
     </div>
   )
 }
 
-/** Someone's shared screen, next to their portrait; click to put it in the middle. */
+/** Someone's shared screen, under their portrait; click to put it in the middle. */
 function ScreenTile({
   track,
   name,
@@ -281,56 +222,11 @@ function ScreenTile({
   )
 }
 
-/** Portrait width: smaller as rows pile up, so every seat fits beside the game. */
-const seatWidth = (rows: number) =>
-  rows <= 3 ? 'w-36 xl:w-40' : rows === 4 ? 'w-28 xl:w-32' : 'w-24 xl:w-28'
-
-/** One seat in the grid (empty seats keep their cell so nobody shifts). */
-function SeatCell({
-  member,
-  rows,
-  seatProps,
-  column,
-  row,
-}: {
-  member: TableMember | null
-  rows: number
-  seatProps: (m: TableMember) => SeatProps
-  column: number
-  row: number
-}) {
-  return (
-    <section
-      aria-label={member ? `Lugar de ${member.nickname}` : 'Lugar vazio'}
-      className="flex min-h-0 items-center justify-center"
-      style={{ gridColumn: column, gridRow: row + 1 }}
-    >
-      {member ? (
-        <Seat
-          props={seatProps(member)}
-          // Down the sides, the screen goes under the portrait (saves width).
-          screenSide="below"
-          width={seatWidth(rows)}
-          portrait={(p) => (
-            <Portrait
-              {...p}
-              label={member.characterName ?? DEFAULT_PLAYER_LABEL}
-              variant="player"
-            />
-          )}
-        />
-      ) : (
-        <div className={seatWidth(rows)} />
-      )}
-    </section>
-  )
-}
-
 const FRAME = {
   mestre:
-    'w-48 xl:w-56 bg-[linear-gradient(145deg,#f6dc8a,#c8902e_35%,#7a5216_65%,#e8b955)] shadow-[0_0_24px_rgba(224,164,58,0.35),0_10px_24px_rgba(0,0,0,0.5)]',
+    'bg-[linear-gradient(145deg,#f6dc8a,#c8902e_35%,#7a5216_65%,#e8b955)] shadow-[0_0_24px_rgba(224,164,58,0.35),0_10px_24px_rgba(0,0,0,0.5)]',
   player:
-    'w-full bg-[linear-gradient(145deg,#c89a66,#7a5230_40%,#4a2f19_70%,#a87a4a)] shadow-[0_8px_18px_rgba(0,0,0,0.45)]',
+    'bg-[linear-gradient(145deg,#c89a66,#7a5230_40%,#4a2f19_70%,#a87a4a)] shadow-[0_8px_18px_rgba(0,0,0,0.45)]',
 }
 const PLATE = {
   mestre:
@@ -360,12 +256,7 @@ function Portrait({
 }) {
   const here = !!participant && !!track
   return (
-    <figure
-      className={cn(
-        'relative flex shrink-0 flex-col items-center',
-        variant === 'mestre' ? '' : 'w-full',
-      )}
-    >
+    <figure className="relative flex w-full shrink-0 flex-col items-center">
       <div
         role={here ? 'button' : undefined}
         tabIndex={here ? 0 : undefined}
@@ -378,6 +269,7 @@ function Portrait({
         }
         className={cn(
           'rounded-[20px] p-[5px]',
+          'w-full',
           FRAME[variant],
           here && 'cursor-pointer',
           !here && 'saturate-50',

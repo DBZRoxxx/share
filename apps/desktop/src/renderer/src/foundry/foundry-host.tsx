@@ -7,6 +7,7 @@ import { useAuth } from '@/stores/auth'
 import { useCall } from '@/stores/call'
 import { useFoundry } from '@/stores/foundry'
 import { useTables } from '@/stores/tables'
+import { useFoundryAutoJoin } from './auto-join'
 import { canStartHere, StartFoundry, useLocalFoundry } from './local-foundry'
 
 /** Electron's <webview> element (only the methods used here). */
@@ -16,6 +17,7 @@ type WebviewElement = HTMLElement & {
   setZoomFactor: (factor: number) => void
   executeJavaScript: (code: string) => Promise<unknown>
   isLoading: () => boolean
+  getURL: () => string
 }
 
 /** Foundry needs a window of at least 1024 × 768 CSS pixels. */
@@ -78,6 +80,9 @@ export function FoundryHost() {
   )
   const address = useTables((s) => (channelId ? (s.details[channelId]?.foundry ?? null) : null))
   const myId = useAuth((s) => s.profile?.id ?? null)
+  const isMestre = useTables((s) =>
+    channelId ? s.details[channelId]?.me?.tag === 'mestre' : false,
+  )
   const [generation, setGeneration] = useState(0)
   const rebuilds = useRef<number[]>([])
   if (!channelId || !address || !myId) return null
@@ -95,6 +100,8 @@ export function FoundryHost() {
       channelId={channelId}
       address={address}
       partition={`persist:foundry-${myId}`}
+      loginKey={`${myId}:${channelId}`}
+      isMestre={isMestre}
       onStuck={rebuild}
     />
   )
@@ -104,14 +111,20 @@ function FoundryFrame({
   channelId,
   address,
   partition,
+  loginKey,
+  isMestre,
   onStuck,
 }: {
   channelId: string
   address: FoundryAddress
   partition: string
+  /** Where this person's Foundry login for this mesa is kept (this computer). */
+  loginKey: string
+  isMestre: boolean
   onStuck: () => void
 }) {
   const ref = useRef<WebviewElement>(null)
+  useFoundryAutoJoin(ref, loginKey, isMestre)
   const slot = useFoundry((s) => s.slot)
   const status = useFoundry((s) => s.status)
   const error = useFoundry((s) => s.error)

@@ -1,6 +1,6 @@
 import type { TableSheet } from '@share/shared/sheet'
-import { BUILTIN_SHEETS } from '@share/shared/sheets'
-import { TABLE_SYSTEM_IDS, type TableDetail } from '@share/shared/table'
+import { BUILTIN_SHEETS, BUILTIN_SYSTEM_IDS } from '@share/shared/sheets'
+import type { TableDetail } from '@share/shared/table'
 import { EyeOff, FilePlus2, Loader2, PencilRuler, Send } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
@@ -58,7 +58,7 @@ export function TableSheets({ table }: { table: TableDetail }) {
             </Button>
           </MenuTrigger>
           <MenuContent align="end">
-            {TABLE_SYSTEM_IDS.map((id) => (
+            {BUILTIN_SYSTEM_IDS.map((id) => (
               <MenuItem
                 key={id}
                 onSelect={() =>
@@ -111,7 +111,8 @@ export function TableSheets({ table }: { table: TableDetail }) {
                   </span>
                 </div>
                 <p className="text-muted text-xs">
-                  {t.system === 'custom' ? 'Ficha própria' : 'Folha pronta'} · versão {t.version}
+                  {t.system in BUILTIN_SHEETS ? 'Folha pronta' : 'Ficha própria'} · versão{' '}
+                  {t.version}
                   {s.publishedVersion ? ` · jogadores têm a v${s.publishedVersion}` : ''} ·{' '}
                   {used === 1 ? '1 personagem' : `${used} personagens`} · {t.layout.pages}{' '}
                   {t.layout.pages === 1 ? 'página' : 'páginas'}

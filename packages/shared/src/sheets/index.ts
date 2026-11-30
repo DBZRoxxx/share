@@ -1,19 +1,17 @@
 import type { SheetLayout } from '../sheet'
-import type { TableSystem } from '../table'
-import { coc7Sheet } from './coc7'
 import { dnd5eSheet } from './dnd5e'
-import { ordemParanormalSheet } from './ordem-paranormal'
-import { pf2eSheet } from './pf2e'
-import { tormenta20Sheet } from './tormenta20'
 
-/** The ready-made sheet of each default system. */
-export const BUILTIN_SHEETS: Record<TableSystem, { name: string; build: () => SheetLayout }> = {
-  'ordem-paranormal': { name: 'Ordem Paranormal', build: ordemParanormalSheet },
+/** The ready-made sheets (systems with open rules). "Sistema próprio" starts from a blank page. */
+export const BUILTIN_SHEETS = {
   dnd5e: { name: 'D&D 5e (SRD)', build: dnd5eSheet },
-  tormenta20: { name: 'Tormenta20', build: tormenta20Sheet },
-  coc7: { name: 'Call of Cthulhu 7e', build: coc7Sheet },
-  pf2e: { name: 'Pathfinder 2e', build: pf2eSheet },
-}
+} as const satisfies Record<string, { name: string; build: () => SheetLayout }>
+
+export type BuiltinSystem = keyof typeof BUILTIN_SHEETS
+export const BUILTIN_SYSTEM_IDS = Object.keys(BUILTIN_SHEETS) as BuiltinSystem[]
+export const isBuiltinSystem = (s: string): s is BuiltinSystem => s in BUILTIN_SHEETS
+
+/** The name of the sheet a "Sistema próprio" mesa starts with. */
+export const CUSTOM_SHEET_NAME = 'Ficha do sistema'
 
 /** A blank page for a sheet made from scratch. */
 export function blankSheet(): SheetLayout {
