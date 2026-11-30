@@ -4,9 +4,11 @@ import {
   type CharacterData,
   type CharacterSummary,
   type SheetLayout,
+  type SheetOrigin,
   type SheetTemplate,
   type TableSheet,
 } from '@share/shared/sheet'
+import type { SheetPdfInfo } from '@share/shared/sheet-import'
 import {
   BUILTIN_SHEETS,
   CUSTOM_SHEET_NAME,
@@ -35,8 +37,20 @@ export function toTemplate(row: SheetTemplateRow): SheetTemplate {
     layout: row.layout as SheetLayout,
     version: row.version,
     updatedAt: row.updatedAt.toISOString(),
+    origin: row.origin as SheetOrigin,
+    pdf: pdfInfo(row.pdf),
   }
 }
+
+/** What a template stores about its PDF, as the app sees it (no declaration details). */
+export function pdfInfo(stored: unknown): SheetPdfInfo | null {
+  if (!stored || typeof stored !== 'object') return null
+  const { declaredBy: _by, declaredAt: _at, ...info } = stored as StoredPdfInfo
+  return info
+}
+
+/** The `pdf` column: the info plus who declared they may use the file, and when. */
+export type StoredPdfInfo = SheetPdfInfo & { declaredBy: string; declaredAt: string }
 
 export function toCharacter(row: CharacterRow, ownerName: string): Character {
   return {
@@ -77,6 +91,7 @@ export function seedTableSheets(
           system,
           name: CUSTOM_SHEET_NAME,
           layout: blankSheet(),
+          origin: 'blank',
           createdBy: userId,
         }),
         db.insert(tableSheets).values({ channelId, templateId: id }),
@@ -129,7 +144,11 @@ export function publishedTemplate(
   template: SheetTemplateRow,
   link: { publishedLayout: unknown; publishedVersion: number | null },
 ): SheetTemplate {
-  const base = toTemplate(template)
+  const full = toTemplate(template)
+  // Players do not need the import's review, only whether the PDF is behind the fields.
+  const base = full.pdf
+    ? { ...full, pdf: { ...full.pdf, review: {}, ignored: [], formulas: [] } }
+    : full
   if (!link.publishedLayout) return base
   return {
     ...base,

@@ -57,6 +57,7 @@ export async function POST(request: Request, { params }: Params) {
       system: body.system,
       name: builtin?.name ?? 'Ficha nova',
       layout: builtin ? builtin.build() : blankSheet(),
+      origin: builtin ? 'builtin' : 'blank',
       createdBy: ctx.user.id,
     }),
     ctx.db.insert(tableSheets).values({ channelId: ctx.channel.id, templateId: id }),

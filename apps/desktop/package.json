@@ -19,6 +19,7 @@
   "dependencies": {
     "electron-updater": "^6.8.11",
     "loopback-capture": "4.0.0",
+    "pdfjs-dist": "^6.5.438",
     "uiohook-napi": "^1.5.5"
   },
   "devDependencies": {

@@ -17,6 +17,7 @@
     "./room": "./src/room.ts",
     "./sheet": "./src/sheet.ts",
     "./sheet-formula": "./src/sheet-formula.ts",
+    "./sheet-import": "./src/sheet-import.ts",
     "./sheets": "./src/sheets/index.ts",
     "./social": "./src/social.ts",
     "./table": "./src/table.ts"

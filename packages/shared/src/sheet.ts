@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { parseDice } from './dice'
+import type { SheetPdfInfo } from './sheet-import'
 import {
   evaluateFormula,
   FORMULA_MAX,
@@ -85,6 +86,8 @@ export const sheetFieldSchema = z.discriminatedUnion('type', [
     type: z.literal('number'),
     /** Computed (read-only) when set. */
     formula: formula.optional(),
+    /** Roll when clicked (e.g. `1d20+{@furtividade}`): a skill total from a PDF. */
+    roll: formula.optional(),
     default: z.number().optional(),
   }),
   z.object({
@@ -155,27 +158,10 @@ export function layoutProblem(layout: { pages: number; fields: SheetField[] }): 
     ids.add(f.id)
     if (f.page >= layout.pages) return `“${f.label || f.key}” está numa página que não existe`
   }
-  // Derived names (`_mod`, `_max`) count as keys too.
+  const all = sheetKeys(layout.fields)
   for (const f of layout.fields) {
-    if (f.type === 'attribute') keys.add(`${f.key}_mod`)
-    if (f.type === 'resource') keys.add(`${f.key}_max`)
-  }
-  for (const f of layout.fields) {
-    for (const source of formulasOf(f)) {
-      try {
-        if (source.kind === 'roll') {
-          for (const part of source.text.match(/\{([^{}]*)\}/g) ?? [])
-            parseFormula(part.slice(1, -1))
-        } else {
-          parseFormula(source.text)
-        }
-      } catch (error) {
-        return `“${f.label || f.key}”: ${error instanceof FormulaError ? error.message : 'fórmula inválida'}`
-      }
-      for (const ref of formulaRefs(source.text)) {
-        if (!keys.has(ref)) return `“${f.label || f.key}” usa @${ref}, que não existe`
-      }
-    }
+    const problem = fieldFormulaProblem(f, all)
+    if (problem) return problem
   }
   try {
     evaluateSheet(layout as SheetLayout, {})
@@ -185,9 +171,40 @@ export function layoutProblem(layout: { pages: number; fields: SheetField[] }): 
   return null
 }
 
+/** Every name a formula can use: the keys plus the derived `_mod` and `_max`. */
+export function sheetKeys(fields: SheetField[]): Set<string> {
+  const keys = new Set<string>()
+  for (const f of fields) {
+    keys.add(f.key)
+    if (f.type === 'attribute') keys.add(`${f.key}_mod`)
+    if (f.type === 'resource') keys.add(`${f.key}_max`)
+  }
+  return keys
+}
+
+/** The first thing wrong with one field's formulas and rolls (given the sheet's keys), or null. */
+export function fieldFormulaProblem(f: SheetField, keys: Set<string>): string | null {
+  for (const source of formulasOf(f)) {
+    try {
+      if (source.kind === 'roll') {
+        for (const part of source.text.match(/\{([^{}]*)\}/g) ?? []) parseFormula(part.slice(1, -1))
+      } else {
+        parseFormula(source.text)
+      }
+    } catch (error) {
+      return `“${f.label || f.key}”: ${error instanceof FormulaError ? error.message : 'fórmula inválida'}`
+    }
+    for (const ref of formulaRefs(source.text)) {
+      if (!keys.has(ref)) return `“${f.label || f.key}” usa @${ref}, que não existe`
+    }
+  }
+  return null
+}
+
 function formulasOf(f: SheetField): { kind: 'formula' | 'roll'; text: string }[] {
   const out: { kind: 'formula' | 'roll'; text: string }[] = []
   if (f.type === 'number' && f.formula) out.push({ kind: 'formula', text: f.formula })
+  if (f.type === 'number' && f.roll) out.push({ kind: 'roll', text: f.roll })
   if (f.type === 'attribute' && f.mod) out.push({ kind: 'formula', text: f.mod })
   if (f.type === 'attribute' && f.roll) out.push({ kind: 'roll', text: f.roll })
   if (f.type === 'resource' && f.max) out.push({ kind: 'formula', text: f.max })
@@ -362,6 +379,8 @@ export const sheetSystemSchema = z.string().regex(/^[a-z0-9-]{2,32}$/)
 
 // ── API shapes ───────────────────────────────────────────────────────────────
 
+export type SheetOrigin = 'builtin' | 'blank' | 'pdf'
+
 export interface SheetTemplate {
   id: string
   portalId: string
@@ -371,6 +390,10 @@ export interface SheetTemplate {
   layout: SheetLayout
   version: number
   updatedAt: string
+  /** A ready-made sheet, one built from scratch, or one imported from a PDF. */
+  origin: SheetOrigin
+  /** Imported from a PDF: the review and the background (only for who may see it). */
+  pdf: SheetPdfInfo | null
 }
 
 export type TableSheetState = 'draft' | 'published' | 'unpublished'

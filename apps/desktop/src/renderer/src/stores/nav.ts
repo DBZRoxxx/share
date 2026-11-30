@@ -19,6 +19,10 @@ export type View =
   | { name: 'character'; id: string; back: View }
   /** The sheet editor (B13) for a template of a mesa. */
   | { name: 'sheetEditor'; templateId: string; channelId: string; back: View }
+  /** Importing a sheet from a PDF into a mesa (B14). */
+  | { name: 'sheetImport'; channelId: string; back: View }
+  /** Reviewing an imported sheet over its PDF (B15). */
+  | { name: 'sheetReview'; templateId: string; channelId: string; back: View }
 
 const LAST_CHANNEL_KEY = 'share-last-channel'
 
@@ -45,6 +49,9 @@ interface NavState {
   /** Opens a character, coming back to the current screen. */
   openCharacter: (id: string) => void
   openSheetEditor: (templateId: string, channelId: string) => void
+  openSheetImport: (channelId: string) => void
+  /** Opens the review of an imported sheet; from the import, it takes its place. */
+  openSheetReview: (templateId: string, channelId: string) => void
   /** Goes back from a character or the editor. */
   back: () => void
 }
@@ -68,12 +75,18 @@ export const useNav = create<NavState>()((set, get) => ({
   openCharacter: (id) => set((s) => ({ view: { name: 'character', id, back: s.view } })),
   openSheetEditor: (templateId, channelId) =>
     set((s) => ({ view: { name: 'sheetEditor', templateId, channelId, back: s.view } })),
-  back: () =>
-    set((s) =>
-      s.view.name === 'character' || s.view.name === 'sheetEditor'
-        ? { view: s.view.back }
-        : { view: { name: 'portals' } },
-    ),
+  openSheetImport: (channelId) =>
+    set((s) => ({ view: { name: 'sheetImport', channelId, back: s.view } })),
+  openSheetReview: (templateId, channelId) =>
+    set((s) => ({
+      view: {
+        name: 'sheetReview',
+        templateId,
+        channelId,
+        back: s.view.name === 'sheetImport' ? s.view.back : s.view,
+      },
+    })),
+  back: () => set((s) => ({ view: 'back' in s.view ? s.view.back : { name: 'portals' } })),
 }))
 
 /** The channel on screen, if a Portal is open. */

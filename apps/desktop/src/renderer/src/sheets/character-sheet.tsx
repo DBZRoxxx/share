@@ -28,6 +28,7 @@ import { cn } from '@/lib/utils'
 import { NameAvatar } from '@/room/media-tile'
 import { useAuth } from '@/stores/auth'
 import { useSheets } from '@/stores/sheets'
+import { isFaithful, useSheetBackgrounds } from './backgrounds'
 import { boxStyle, FieldBody, SheetPaper } from './sheet-view'
 import { useFitScale } from './use-fit'
 
@@ -335,6 +336,8 @@ const SAVE_DELAY_MS = 600
 function SheetFill({ response, compact }: { response: CharacterResponse; compact: boolean }) {
   const { character: c, template, isMestre } = response
   const layout = template.layout as SheetLayout
+  const faithful = isFaithful(template)
+  const backgrounds = useSheetBackgrounds(faithful ? template : null)
   const myId = useAuthId()
   const isOwner = c.ownerId === myId
   const [draft, setDraft] = useState<Record<string, FieldValue | null>>({})
@@ -423,7 +426,13 @@ function SheetFill({ response, compact }: { response: CharacterResponse; compact
     <div ref={ref} className="bg-bg min-h-0 flex-1 overflow-auto">
       <div className={cn('flex flex-col items-center', compact ? 'gap-3 p-2' : 'gap-6 p-8')}>
         {Array.from({ length: layout.pages }, (_, page) => (
-          <SheetPaper key={page} size={layout.size} scale={scale} aria-label={`Página ${page + 1}`}>
+          <SheetPaper
+            key={page}
+            size={layout.size}
+            scale={scale}
+            background={faithful ? (backgrounds?.[page] ?? null) : null}
+            aria-label={`Página ${page + 1}`}
+          >
             {layout.fields
               .filter((f) => f.page === page)
               .map((f) => (
@@ -433,6 +442,7 @@ function SheetFill({ response, compact }: { response: CharacterResponse; compact
                     value={data[f.key]}
                     numbers={numbers}
                     scale={scale}
+                    bare={faithful}
                     handlers={{
                       editable: mayEdit(f),
                       onChange: (v) => change(f.key, v),

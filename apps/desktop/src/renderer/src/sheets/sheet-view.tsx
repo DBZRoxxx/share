@@ -23,22 +23,37 @@ export function SheetPaper({
   scale,
   children,
   className,
+  background,
+  backgroundOpacity = 1,
   ...rest
 }: {
   size: { w: number; h: number }
   scale: number
   children: ReactNode
   className?: string
+  /** The page of an imported PDF, behind the fields (ficha fiel). */
+  background?: string | null
+  backgroundOpacity?: number
 } & Omit<React.ComponentProps<'div'>, 'children'>) {
   return (
     <div
       {...rest}
       className={cn(
-        'bg-parchment text-ink relative shrink-0 overflow-hidden rounded-sm shadow-xl shadow-black/40',
+        'text-ink relative shrink-0 overflow-hidden rounded-sm shadow-xl shadow-black/40',
+        background ? 'bg-white' : 'bg-parchment',
         className,
       )}
       style={{ width: size.w * scale, height: size.h * scale, ...rest.style }}
     >
+      {background && (
+        <img
+          src={background}
+          alt=""
+          draggable={false}
+          className="pointer-events-none absolute inset-0 h-full w-full select-none"
+          style={{ opacity: backgroundOpacity }}
+        />
+      )}
       {children}
     </div>
   )
@@ -72,6 +87,7 @@ export function FieldBody({
   numbers,
   scale,
   preview = false,
+  bare = false,
   handlers,
 }: {
   field: SheetField
@@ -79,8 +95,22 @@ export function FieldBody({
   numbers: SheetNumbers
   scale: number
   preview?: boolean
+  /** Over a PDF page (ficha fiel): no labels or borders, the page prints them. */
+  bare?: boolean
   handlers: FieldHandlers
 }) {
+  if (bare) {
+    return (
+      <BareFieldBody
+        field={f}
+        value={value}
+        numbers={numbers}
+        scale={scale}
+        preview={preview}
+        handlers={handlers}
+      />
+    )
+  }
   const text = TEXT_MM[f.size ?? 'md'] * scale
   const label = LABEL_MM * scale
   const align = f.align ?? 'left'
@@ -156,10 +186,11 @@ export function FieldBody({
     case 'number': {
       const computed = isComputed(f)
       const n = computed ? numbers[f.key] : (asNumber(value) ?? f.default)
+      const rollable = !!f.roll && !!handlers.onRoll && !preview
       return (
         <div
           className={cn(
-            'border-ink/50 flex h-full flex-col justify-center rounded-sm border px-[4%]',
+            'border-ink/50 relative flex h-full flex-col justify-center rounded-sm border px-[4%]',
             computed && 'bg-ink/5',
           )}
         >
@@ -177,6 +208,9 @@ export function FieldBody({
               style={{ fontSize: text, textAlign: align }}
               onCommit={(v) => handlers.onChange(v)}
             />
+          )}
+          {rollable && (
+            <RollCorner size={label * 1.6} label={f.label} onRoll={() => roll(f.label, f.roll)} />
           )}
         </div>
       )
@@ -421,6 +455,277 @@ export function FieldBody({
   }
 }
 
+/** A small dice in the corner of a field that rolls it. */
+function RollCorner({ size, label, onRoll }: { size: number; label: string; onRoll: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onRoll}
+      aria-label={`Rolar ${label}`}
+      title={`Rolar ${label}`}
+      className="hover:text-accent absolute top-0 right-0 rounded-sm opacity-60 hover:opacity-100"
+      style={{ padding: size * 0.15 }}
+    >
+      <Dices style={{ width: size, height: size }} />
+    </button>
+  )
+}
+
+/**
+ * A field over a PDF page (ficha fiel): only what the player writes or
+ * clicks, in the printed box, without labels or borders of its own.
+ */
+function BareFieldBody({
+  field: f,
+  value,
+  numbers,
+  scale,
+  preview,
+  handlers,
+}: {
+  field: SheetField
+  value: FieldValue | undefined
+  numbers: SheetNumbers
+  scale: number
+  preview: boolean
+  handlers: FieldHandlers
+}) {
+  const box = f.h * scale
+  const text = Math.min(TEXT_MM[f.size ?? 'md'] * scale, box * 0.72)
+  const align = f.align ?? (f.type === 'number' || f.type === 'attribute' ? 'center' : 'left')
+  const editable = handlers.editable && !preview
+  const input =
+    'h-full w-full min-w-0 bg-transparent px-[3%] outline-none hover:bg-sky-500/5 focus:bg-sky-500/10 disabled:opacity-100'
+  const roll = (template: string | undefined) => {
+    if (!template || !handlers.onRoll) return
+    const expr = rollExpression(template, numbers)
+    if (expr) handlers.onRoll(f.label, expr)
+  }
+  const dice = Math.min(box * 0.7, 4 * scale)
+
+  switch (f.type) {
+    case 'title':
+      return null
+
+    case 'text':
+      return (
+        <input
+          aria-label={f.label || f.key}
+          className={input}
+          style={{ fontSize: text, textAlign: align }}
+          value={typeof value === 'string' ? value : ''}
+          disabled={!editable}
+          readOnly={preview}
+          tabIndex={preview ? -1 : undefined}
+          maxLength={500}
+          onChange={(e) => handlers.onChange(e.target.value)}
+        />
+      )
+
+    case 'longtext':
+      return (
+        <textarea
+          aria-label={f.label || f.key}
+          className={cn(input, 'resize-none py-[1%] leading-snug')}
+          style={{ fontSize: Math.min(TEXT_MM[f.size ?? 'md'] * scale * 0.9, box) }}
+          value={typeof value === 'string' ? value : ''}
+          disabled={!editable}
+          readOnly={preview}
+          tabIndex={preview ? -1 : undefined}
+          maxLength={5000}
+          onChange={(e) => handlers.onChange(e.target.value)}
+        />
+      )
+
+    case 'number':
+    case 'attribute': {
+      const computed = f.type === 'number' && isComputed(f)
+      const n = computed ? numbers[f.key] : (asNumber(value) ?? f.default)
+      const template = f.roll
+      const rollable = !!template && !!handlers.onRoll && !preview
+      if (computed || preview) {
+        return (
+          <button
+            type="button"
+            disabled={!rollable}
+            onClick={() => roll(template)}
+            title={rollable ? `Rolar ${f.label}` : undefined}
+            className="enabled:hover:bg-accent/15 flex h-full w-full items-center gap-[4%] px-[3%] font-semibold disabled:cursor-default"
+            style={{ fontSize: text, justifyContent: alignFlex(align) }}
+          >
+            {n ?? ''}
+            {rollable && <Dices className="opacity-50" style={{ width: dice, height: dice }} />}
+          </button>
+        )
+      }
+      return (
+        <div className="relative h-full w-full">
+          <NumberInput
+            label={f.label || f.key}
+            value={n}
+            disabled={!editable}
+            className={cn(input, 'font-semibold')}
+            style={{ fontSize: text, textAlign: align }}
+            onCommit={(v) => handlers.onChange(v)}
+          />
+          {rollable && (
+            <RollCorner size={dice * 0.6} label={f.label} onRoll={() => roll(template)} />
+          )}
+        </div>
+      )
+    }
+
+    case 'resource': {
+      const obj = value && typeof value === 'object' && !Array.isArray(value) ? value : null
+      const current = obj?.value ?? 0
+      const max = f.max ? (numbers[`${f.key}_max`] ?? 0) : (obj?.max ?? 0)
+      const set = (next: { value?: number; max?: number }) =>
+        handlers.onChange({
+          value: next.value ?? current,
+          ...(f.max ? {} : { max: next.max ?? max }),
+        })
+      return (
+        <div
+          className="flex h-full items-center justify-center gap-[2%] font-semibold"
+          style={{ fontSize: text }}
+        >
+          {preview ? (
+            <span>{current}</span>
+          ) : (
+            <NumberInput
+              label={`${f.label} atual`}
+              value={current}
+              disabled={!editable}
+              className={cn(input, 'w-[45%] text-right')}
+              onCommit={(v) => set({ value: v ?? 0 })}
+            />
+          )}
+          <span className="opacity-50">/</span>
+          {f.max || preview ? (
+            <span className="w-[45%]">{max}</span>
+          ) : (
+            <NumberInput
+              label={`${f.label} máximo`}
+              value={max}
+              disabled={!editable}
+              className={cn(input, 'w-[45%]')}
+              onCommit={(v) => set({ max: v ?? 0 })}
+            />
+          )}
+        </div>
+      )
+    }
+
+    case 'checkboxes': {
+      const marks = Array.isArray(value) ? (value as boolean[]) : []
+      return (
+        <div className="flex h-full w-full">
+          {Array.from({ length: f.count }, (_, i) => (
+            <button
+              key={i}
+              type="button"
+              role="checkbox"
+              aria-checked={!!marks[i]}
+              aria-label={`${f.label || f.key} ${i + 1}`}
+              disabled={!editable}
+              onClick={() => {
+                const next = Array.from({ length: f.count }, (_, j) => !!marks[j])
+                next[i] = !next[i]
+                handlers.onChange(next)
+              }}
+              className="flex flex-1 items-center justify-center enabled:hover:bg-sky-500/10"
+            >
+              {marks[i] && (
+                <span
+                  className="bg-ink rounded-[1px]"
+                  style={{ width: '62%', height: '62%', maxWidth: box * 0.62 }}
+                />
+              )}
+            </button>
+          ))}
+        </div>
+      )
+    }
+
+    case 'select': {
+      const index = typeof value === 'number' ? value : 0
+      return (
+        <select
+          aria-label={f.label || f.key}
+          disabled={!editable}
+          value={index}
+          onChange={(e) => handlers.onChange(Number(e.target.value))}
+          className={cn(input, 'cursor-pointer appearance-none disabled:cursor-default')}
+          style={{ fontSize: text, textAlign: align }}
+        >
+          {f.options.map((o, i) => (
+            <option key={i} value={i} className="bg-surface text-fg">
+              {o.label}
+            </option>
+          ))}
+        </select>
+      )
+    }
+
+    case 'list': {
+      const rows = Array.isArray(value) ? (value as string[]) : []
+      return (
+        <div className="flex h-full flex-col">
+          {Array.from({ length: f.rows }, (_, i) => (
+            <input
+              key={i}
+              aria-label={`${f.label || f.key}, linha ${i + 1}`}
+              className={cn(input, 'flex-1')}
+              style={{ fontSize: Math.min(text, (box / f.rows) * 0.75) }}
+              value={rows[i] ?? ''}
+              disabled={!editable}
+              readOnly={preview}
+              tabIndex={preview ? -1 : undefined}
+              maxLength={200}
+              onChange={(e) => {
+                const next = Array.from({ length: f.rows }, (_, j) => rows[j] ?? '')
+                next[i] = e.target.value
+                while (next.length && !next[next.length - 1]) next.pop()
+                handlers.onChange(next)
+              }}
+            />
+          ))}
+        </div>
+      )
+    }
+
+    case 'roll': {
+      const expr = rollExpression(f.roll, numbers)
+      const rollable = !!handlers.onRoll && !preview && !!expr
+      return (
+        <button
+          type="button"
+          disabled={!rollable}
+          onClick={() => roll(f.roll)}
+          title={expr ? `Rolar ${expr}` : 'Rolagem inválida'}
+          className="enabled:hover:bg-accent/15 flex h-full w-full items-center justify-end px-[2%] disabled:cursor-default"
+        >
+          <Dices className="opacity-50" style={{ width: dice, height: dice }} />
+        </button>
+      )
+    }
+
+    case 'image': {
+      const url = typeof value === 'string' && value ? value : null
+      return (
+        <ImageField
+          label={f.label}
+          url={url}
+          editable={editable && !!handlers.onImage}
+          onFile={(file) => handlers.onImage?.(file)}
+          scale={scale}
+          bare
+        />
+      )
+    }
+  }
+}
+
 /** What a roll button shows: the bonus of a plain d20 test (“+5”), else the dice. */
 function rollHint(expr: string | null): string {
   if (!expr) return '?'
@@ -439,12 +744,14 @@ function ImageField({
   editable,
   onFile,
   scale,
+  bare = false,
 }: {
   label: string
   url: string | null
   editable: boolean
   onFile: (file: File) => void
   scale: number
+  bare?: boolean
 }) {
   const input = useRef<HTMLInputElement>(null)
   return (
@@ -452,7 +759,10 @@ function ImageField({
       type="button"
       disabled={!editable}
       onClick={() => input.current?.click()}
-      className="border-ink/50 enabled:hover:bg-ink/5 flex h-full w-full items-center justify-center overflow-hidden rounded-md border-2 border-dashed disabled:cursor-default"
+      className={cn(
+        'enabled:hover:bg-ink/5 flex h-full w-full items-center justify-center overflow-hidden disabled:cursor-default',
+        !bare && 'border-ink/50 rounded-md border-2 border-dashed',
+      )}
       aria-label={editable ? `Escolher ${label || 'imagem'}` : label}
     >
       {url ? (

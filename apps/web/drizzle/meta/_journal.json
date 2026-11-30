@@ -57,6 +57,13 @@
       "when": 1795978067588,
       "tag": "0007_seats",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796015589904,
+      "tag": "0008_sheet_import",
+      "breakpoints": true
     }
   ]
 }

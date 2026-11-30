@@ -22,6 +22,8 @@ import { NewPortalScreen } from '@/screens/new-portal'
 import { PortalScreen } from '@/screens/portal'
 import { PortalsScreen } from '@/screens/portals'
 import { SheetEditorScreen } from '@/sheets/sheet-editor'
+import { SheetImportScreen } from '@/sheets/import-pdf'
+import { SheetReviewScreen } from '@/sheets/import-review'
 import { SettingsDialog } from '@/room/settings-dialog'
 import { useAuth } from '@/stores/auth'
 import { useCall } from '@/stores/call'
@@ -200,6 +202,14 @@ export function App() {
             <CharacterScreen key={view.id} id={view.id} />
           ) : view.name === 'sheetEditor' ? (
             <SheetEditorScreen
+              key={view.templateId}
+              templateId={view.templateId}
+              channelId={view.channelId}
+            />
+          ) : view.name === 'sheetImport' ? (
+            <SheetImportScreen key={view.channelId} channelId={view.channelId} />
+          ) : view.name === 'sheetReview' ? (
+            <SheetReviewScreen
               key={view.templateId}
               templateId={view.templateId}
               channelId={view.channelId}

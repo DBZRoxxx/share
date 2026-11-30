@@ -40,6 +40,7 @@ import { sheetApi } from '@/lib/sheet-api'
 import { cn } from '@/lib/utils'
 import { useNav } from '@/stores/nav'
 import { useSheets } from '@/stores/sheets'
+import { isFaithful, useSheetBackgrounds } from './backgrounds'
 import { boxStyle, FieldBody, SheetPaper } from './sheet-view'
 
 /** What each type is for, in the palette. */
@@ -206,6 +207,9 @@ function Editor({
   }>({ past: [], present: template.layout, future: [] })
   const layout = history.present
   const [name, setName] = useState(template.name)
+  // An imported sheet: its PDF pages behind the fields (bare fields for a ficha fiel).
+  const backgrounds = useSheetBackgrounds(template)
+  const faithful = isFaithful(template)
   const [saved, setSaved] = useState<{ layout: SheetLayout; name: string }>({
     layout: template.layout,
     name: template.name,
@@ -458,9 +462,11 @@ function Editor({
             onLayout={(l) => setLayout(l)}
           />
           {preview ? (
-            <PreviewPages layout={layout} />
+            <PreviewPages layout={layout} backgrounds={backgrounds} bare={faithful} />
           ) : (
             <Canvas
+              background={backgrounds?.[page] ?? null}
+              bare={faithful}
               layout={layout}
               page={page}
               scale={zoom}
@@ -679,6 +685,8 @@ function PageBar({
 }
 
 function Canvas({
+  background,
+  bare,
   layout,
   page,
   scale,
@@ -688,6 +696,9 @@ function Canvas({
   onChange,
   onDrop,
 }: {
+  /** The imported PDF's page, behind the fields. */
+  background: string | null
+  bare: boolean
   layout: SheetLayout
   page: number
   scale: number
@@ -773,6 +784,8 @@ function Canvas({
           ref={paper}
           size={layout.size}
           scale={scale}
+          background={background}
+          backgroundOpacity={0.75}
           aria-label={`Página ${page + 1}`}
           onDragOver={(e) => {
             if (e.dataTransfer.types.includes(DRAG_TYPE)) {
@@ -828,6 +841,7 @@ function Canvas({
                       numbers={numbers}
                       scale={scale}
                       preview
+                      bare={bare}
                       handlers={{ editable: false, onChange: () => undefined }}
                     />
                   </div>
@@ -860,7 +874,15 @@ function Canvas({
 }
 
 /** "Ver como jogador": every page filled in with sample data the editor can try. */
-function PreviewPages({ layout }: { layout: SheetLayout }) {
+function PreviewPages({
+  layout,
+  backgrounds,
+  bare,
+}: {
+  layout: SheetLayout
+  backgrounds: string[] | null
+  bare: boolean
+}) {
   const [data, setData] = useState<CharacterData>(() => initialData(layout))
   const numbers = useMemo(() => {
     try {
@@ -877,7 +899,12 @@ function PreviewPages({ layout }: { layout: SheetLayout }) {
       </p>
       <div className="flex flex-col items-center gap-6 p-6">
         {Array.from({ length: layout.pages }, (_, page) => (
-          <SheetPaper key={page} size={layout.size} scale={3.2}>
+          <SheetPaper
+            key={page}
+            size={layout.size}
+            scale={3.2}
+            background={bare ? (backgrounds?.[page] ?? null) : null}
+          >
             {layout.fields
               .filter((f) => f.page === page)
               .map((f) => (
@@ -887,6 +914,7 @@ function PreviewPages({ layout }: { layout: SheetLayout }) {
                     value={data[f.key]}
                     numbers={numbers}
                     scale={3.2}
+                    bare={bare}
                     handlers={{
                       editable: f.type !== 'image',
                       onChange: (v) =>
@@ -998,6 +1026,13 @@ function Properties({
             value={f.formula}
             placeholder="Ex.: 10 + @des_mod"
             onChange={(formula) => onChange({ formula: formula || undefined })}
+          />
+          <FormulaField
+            label="Rolagem ao clicar (opcional)"
+            value={f.roll}
+            roll
+            placeholder={`Ex.: 1d20+{@${f.key}}`}
+            onChange={(roll) => onChange({ roll: roll || undefined })}
           />
           {!f.formula && (
             <Field label="Valor inicial">

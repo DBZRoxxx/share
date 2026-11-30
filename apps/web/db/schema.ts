@@ -456,6 +456,15 @@ export const sheetTemplates = pgTable(
     layout: jsonb('layout').notNull(),
     /** Goes up by one each time the layout is saved. */
     version: integer('version').notNull().default(1),
+    /** `builtin` (a ready-made sheet), `blank` (built from scratch) or `pdf` (imported). */
+    origin: text('origin').notNull().default('builtin'),
+    /**
+     * Imported from a PDF: the file name, the review of each field, the
+     * formulas found and who declared they may use the file (SheetPdfInfo).
+     */
+    pdf: jsonb('pdf'),
+    /** The page images behind the fields, in the private Blob store (pathnames). */
+    backgroundPaths: jsonb('background_paths').$type<string[]>(),
     createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
     createdAt: createdAt(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -463,6 +472,7 @@ export const sheetTemplates = pgTable(
   (t) => [
     index('sheet_templates_portal').on(t.portalId),
     check('sheet_templates_name', sql`char_length(${t.name}) between 1 and 60`),
+    check('sheet_templates_origin', sql`${t.origin} in ('builtin', 'blank', 'pdf')`),
   ],
 )
 

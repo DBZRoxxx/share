@@ -1,7 +1,7 @@
 import type { TableSheet } from '@share/shared/sheet'
 import { BUILTIN_SHEETS, BUILTIN_SYSTEM_IDS } from '@share/shared/sheets'
 import type { TableDetail } from '@share/shared/table'
-import { EyeOff, FilePlus2, Loader2, PencilRuler, Send } from 'lucide-react'
+import { EyeOff, FilePlus2, FileText, Loader2, ListChecks, PencilRuler, Send } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -41,6 +41,14 @@ export function TableSheets({ table }: { table: TableDetail }) {
   const edit = (templateId: string) => {
     usePortalUi.getState().set({ tableSettings: null })
     useNav.getState().openSheetEditor(templateId, table.channelId)
+  }
+  const reviewImport = (templateId: string) => {
+    usePortalUi.getState().set({ tableSettings: null })
+    useNav.getState().openSheetReview(templateId, table.channelId)
+  }
+  const importPdf = () => {
+    usePortalUi.getState().set({ tableSettings: null })
+    useNav.getState().openSheetImport(table.channelId)
   }
 
   return (
@@ -84,6 +92,9 @@ export function TableSheets({ table }: { table: TableDetail }) {
             >
               Criar do zero (folha em branco)
             </MenuItem>
+            <MenuItem onSelect={importPdf}>
+              <FileText className="size-4" /> Importar de PDF
+            </MenuItem>
           </MenuContent>
         </Menu>
       </div>
@@ -97,6 +108,9 @@ export function TableSheets({ table }: { table: TableDetail }) {
             const t = s.template
             const used = characters.filter((c) => c.templateId === t.id).length
             const behind = s.state === 'published' && s.publishedVersion !== t.version
+            const toReview = t.pdf
+              ? t.layout.fields.filter((f) => t.pdf!.review[f.id]?.status === 'review').length
+              : 0
             return (
               <li key={t.id} className="border-border flex flex-col gap-2 rounded-xl border p-3">
                 <div className="flex items-center gap-2">
@@ -111,8 +125,12 @@ export function TableSheets({ table }: { table: TableDetail }) {
                   </span>
                 </div>
                 <p className="text-muted text-xs">
-                  {t.system in BUILTIN_SHEETS ? 'Folha pronta' : 'Ficha própria'} · versão{' '}
-                  {t.version}
+                  {t.origin === 'pdf'
+                    ? `Importada de PDF${t.pdf?.system ? ` (${t.pdf.system})` : ''}`
+                    : t.system in BUILTIN_SHEETS
+                      ? 'Folha pronta'
+                      : 'Ficha própria'}{' '}
+                  · versão {t.version}
                   {s.publishedVersion ? ` · jogadores têm a v${s.publishedVersion}` : ''} ·{' '}
                   {used === 1 ? '1 personagem' : `${used} personagens`} · {t.layout.pages}{' '}
                   {t.layout.pages === 1 ? 'página' : 'páginas'}
@@ -122,7 +140,22 @@ export function TableSheets({ table }: { table: TableDetail }) {
                     Há mudanças salvas que os jogadores ainda não receberam.
                   </p>
                 )}
+                {toReview > 0 && (
+                  <p className="text-xs text-[#f0a35e]">
+                    {toReview === 1 ? '1 campo para revisar' : `${toReview} campos para revisar`}{' '}
+                    antes de publicar.
+                  </p>
+                )}
                 <div className="flex flex-wrap gap-2">
+                  {t.origin === 'pdf' && (
+                    <Button
+                      size="sm"
+                      variant={toReview > 0 ? 'primary' : 'secondary'}
+                      onClick={() => reviewImport(t.id)}
+                    >
+                      <ListChecks /> Revisar
+                    </Button>
+                  )}
                   <Button size="sm" onClick={() => edit(t.id)}>
                     <PencilRuler /> Editar ficha
                   </Button>
