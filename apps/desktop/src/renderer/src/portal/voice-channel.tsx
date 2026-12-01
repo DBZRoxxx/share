@@ -23,7 +23,7 @@ export function VoiceChannelView({
   const here = target?.channelId === channel.id
 
   if (here && status.state === 'connected') {
-    return <InCall label={channel.name} controller={status.controller} onInvite={invite} />
+    return <InCall label={channel.name} onInvite={invite} />
   }
   if (here && status.state === 'connecting') {
     return (

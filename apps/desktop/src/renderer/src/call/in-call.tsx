@@ -4,20 +4,19 @@ import { ControlBar } from '@/room/control-bar'
 import { SidePanel } from '@/room/side-panel'
 import { Stage } from '@/room/stage'
 import { useRoomChatBackend } from '@/room/use-chat'
-import { useCall, type CallStatus } from '@/stores/call'
+import { useCall } from '@/stores/call'
 
 /**
- * The call on screen: everyone's tiles, the side panel (call chat, people,
- * music) and the controls. Used by voice channels and Sussurro calls.
+ * The call on screen: everyone's tiles, the side panel (call chat,
+ * music) and the bar under it; the call's own controls are in the sidebar's
+ * VoicePanel. Used by voice channels and Sussurro calls.
  */
 export function InCall({
   label,
-  controller,
   onInvite,
 }: {
   /** What the call is called in the chat placeholder ("Saguão", "Kai"). */
   label: string
-  controller: Extract<CallStatus, { state: 'connected' }>['controller']
   onInvite?: () => void
 }) {
   const room = useRoomContext()
@@ -36,9 +35,9 @@ export function InCall({
       )}
       <div className="flex min-h-0 flex-1">
         <Stage onInvite={onInvite} />
-        <SidePanel onInvite={onInvite} chat={chat} />
+        <SidePanel chat={chat} />
       </div>
-      <ControlBar controller={controller} onLeave={() => useCall.getState().leave()} />
+      <ControlBar />
     </div>
   )
 }

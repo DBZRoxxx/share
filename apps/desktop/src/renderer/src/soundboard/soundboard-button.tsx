@@ -18,7 +18,7 @@ import {
   Tooltip,
 } from '@/components/ui/primitives'
 import { cn } from '@/lib/utils'
-import { ControlButton } from '@/room/control-bar'
+import { PanelButton } from '@/call/panel-button'
 import { useAuth } from '@/stores/auth'
 import { usePortals } from '@/stores/portals'
 import { usePrefs } from '@/stores/prefs'
@@ -32,7 +32,7 @@ const NO_SOUNDS: PortalSound[] = []
 
 type Editing = { mode: 'add' } | { mode: 'edit'; sound: PortalSound } | null
 
-/** The bar's "Painel de sons" button: the Portal's sounds, to play for everyone in the call. */
+/** The voice panel's "Painel de sons" button: the Portal's sounds, to play for everyone in the call. */
 export function SoundboardButton({ portalId }: { portalId: string }) {
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<Editing>(null)
@@ -55,11 +55,11 @@ export function SoundboardButton({ portalId }: { portalId: string }) {
     <>
       <Popover open={open} onOpenChange={show}>
         <PopoverTrigger asChild>
-          <ControlButton label="Painel de sons" active={open}>
+          <PanelButton label="Painel de sons" active={open}>
             <AudioLines />
-          </ControlButton>
+          </PanelButton>
         </PopoverTrigger>
-        <PopoverContent side="top" align="end" className="w-[360px] p-0">
+        <PopoverContent side="top" align="start" className="w-[360px] p-0">
           <SoundboardPanel
             portalId={portalId}
             canManage={canManage}

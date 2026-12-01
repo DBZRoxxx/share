@@ -36,6 +36,7 @@ import { openChannel } from '@/portal/channel-chat'
 import { viewingWhisper } from '@/portal/live'
 import { ChatProvider, makeChatActions, type ChatBackend } from '@/room/chat-context'
 import { ChatPanel } from '@/room/chat-panel'
+import { VoicePanel } from '@/call/voice-panel'
 import { ControlBar } from '@/room/control-bar'
 import { NameAvatar } from '@/room/media-tile'
 import { useRoomUi } from '@/room/room-ui'
@@ -44,7 +45,7 @@ import { Stage } from '@/room/stage'
 import { useRoomChatBackend } from '@/room/use-chat'
 import { callPeer, useOutgoingRing } from '@/social/ring'
 import { useAuth } from '@/stores/auth'
-import { useCall, type CallStatus } from '@/stores/call'
+import { useCall } from '@/stores/call'
 import { threadUnread, useFriends } from '@/stores/friends'
 import { useNav } from '@/stores/nav'
 
@@ -148,6 +149,7 @@ function Sidebar({ selected }: { selected: string | null }) {
           </Section>
         )}
       </div>
+      <VoicePanel />
     </aside>
   )
 }
@@ -492,7 +494,7 @@ function WhisperThread({ thread, isFriend }: { thread: DmThread; isFriend: boole
       )}
 
       {inCall && status.state === 'connected' ? (
-        <WhisperCall backend={backend} controller={status.controller} label={other.nickname} />
+        <WhisperCall backend={backend} label={other.nickname} />
       ) : (
         <div className="mx-auto flex min-h-0 w-full max-w-4xl flex-1 flex-col">
           <ChatProvider value={backend}>
@@ -506,22 +508,14 @@ function WhisperThread({ thread, isFriend }: { thread: DmThread; isFriend: boole
 
 /**
  * A Sussurro during a call: the stage beside the Sussurro's own messages. The
- * control bar's music and people buttons swap the messages for those panels.
+ * control bar's music button swaps the messages for those panels.
  */
-function WhisperCall({
-  backend,
-  controller,
-  label,
-}: {
-  backend: ChatBackend
-  controller: Extract<CallStatus, { state: 'connected' }>['controller']
-  label: string
-}) {
+function WhisperCall({ backend, label }: { backend: ChatBackend; label: string }) {
   const panel = useRoomUi((s) => s.panel)
   const room = useRoomContext()
   const roomId = useCall((s) => s.target?.roomId ?? '')
   const callChat = useRoomChatBackend(room, roomId, label)
-  const showCallPanel = panel === 'music' || panel === 'people'
+  const showCallPanel = panel === 'music'
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex min-h-0 flex-1">
@@ -536,7 +530,7 @@ function WhisperCall({
           </div>
         )}
       </div>
-      <ControlBar controller={controller} onLeave={() => useCall.getState().leave()} />
+      <ControlBar />
     </div>
   )
 }

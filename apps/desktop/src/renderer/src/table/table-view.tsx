@@ -98,12 +98,7 @@ export function TableView({ portal, channel }: { portal: PortalSummary; channel:
   if (here && status.state === 'connected' && lobbyFor !== room) {
     return (
       <>
-        <TableStage
-          table={detail}
-          chat={backend}
-          controller={status.controller}
-          onLobby={() => setLobbyFor(room)}
-        />
+        <TableStage table={detail} chat={backend} onLobby={() => setLobbyFor(room)} />
         {settings}
       </>
     )

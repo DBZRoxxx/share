@@ -416,7 +416,7 @@ export function MediaTile({
   return isScreen ? (
     tile
   ) : (
-    <ParticipantMenu participant={participant} name={name}>
+    <ParticipantMenu identity={participant.identity} name={name} self={participant.isLocal}>
       {tile}
     </ParticipantMenu>
   )
