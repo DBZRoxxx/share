@@ -15,7 +15,7 @@ export const OPTIONS = kit.OPTIONS
 
 type Params = { params: Promise<{ uid: string }> }
 
-/** Declines or cancels a request, or removes a companheiro. */
+/** Declines or cancels a request, or removes an amigo. */
 export async function DELETE(request: Request, { params }: Params) {
   const limited = kit.limit(request)
   if (limited) return limited

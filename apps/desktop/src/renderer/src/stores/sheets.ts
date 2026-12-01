@@ -4,22 +4,19 @@ import { sheetApi } from '@/lib/sheet-api'
 
 /**
  * Fichas the user can see: the sheets of each mesa opened, the characters at
- * each mesa (theirs, or all of them for the Mestre), their own characters
- * everywhere, and full characters opened. Kept fresh by `character` and
+ * each mesa (theirs, or all of them for the Mestre), and full characters
+ * opened. Characters only show inside their mesa. Kept fresh by `character` and
  * `sheets` realtime events (portal/live.ts).
  */
 interface SheetsState {
   tableSheets: Record<string, TableSheet[]>
   tableCharacters: Record<string, CharacterSummary[]>
-  /** Every character of the user (Personagens tab); null until loaded. */
-  mine: CharacterSummary[] | null
   characters: Record<string, CharacterResponse>
   /** The character open in the drawer during a session, by mesa. */
   drawer: Record<string, string | null>
   loadTableSheets: (channelId: string) => Promise<void>
   setTableSheets: (channelId: string, sheets: TableSheet[]) => void
   loadTableCharacters: (channelId: string) => Promise<void>
-  loadMine: () => Promise<void>
   loadCharacter: (id: string) => Promise<CharacterResponse | null>
   setCharacter: (response: CharacterResponse) => void
   dropCharacter: (id: string) => void
@@ -31,7 +28,7 @@ interface SheetsState {
   reset: () => void
 }
 
-const initial = { tableSheets: {}, tableCharacters: {}, mine: null, characters: {}, drawer: {} }
+const initial = { tableSheets: {}, tableCharacters: {}, characters: {}, drawer: {} }
 
 export const useSheets = create<SheetsState>()((set, get) => ({
   ...initial,
@@ -56,15 +53,6 @@ export const useSheets = create<SheetsState>()((set, get) => ({
     }
   },
 
-  loadMine: async () => {
-    try {
-      const { characters } = await sheetApi.myCharacters()
-      set({ mine: characters })
-    } catch (error) {
-      console.warn('[sheets] my characters failed', error)
-    }
-  },
-
   loadCharacter: async (id) => {
     try {
       const response = await sheetApi.character(id)
@@ -82,7 +70,6 @@ export const useSheets = create<SheetsState>()((set, get) => ({
       const { [id]: _gone, ...characters } = s.characters
       return {
         characters,
-        mine: s.mine?.filter((c) => c.id !== id) ?? null,
         tableCharacters: Object.fromEntries(
           Object.entries(s.tableCharacters).map(([k, list]) => [
             k,
@@ -111,7 +98,6 @@ export const useSheets = create<SheetsState>()((set, get) => ({
     }
     if (s.characters[id]) void s.loadCharacter(id)
     if (s.tableCharacters[channelId]) void s.loadTableCharacters(channelId)
-    if (s.mine) void s.loadMine()
   },
 
   reset: () => set(initial),

@@ -215,7 +215,7 @@ function ScreenTile({
         )}
       >
         <div className="aspect-video overflow-hidden rounded-[11px] bg-black">
-          <MediaTile trackRef={track} variant="strip" doubleClick="fullscreen" />
+          <MediaTile trackRef={track} variant="strip" clickToSpotlight={false} />
         </div>
       </div>
       <figcaption className="text-parchment/70 mt-1 max-w-full truncate text-[10px] font-semibold tracking-wide uppercase">
@@ -281,7 +281,7 @@ function Portrait({
       >
         <div className="relative aspect-video overflow-hidden rounded-[15px] bg-black ring-1 ring-black/50">
           {here ? (
-            <MediaTile trackRef={track} variant="strip" doubleClick="fullscreen" />
+            <MediaTile trackRef={track} variant="strip" clickToSpotlight={false} />
           ) : (
             <div className="bg-surface flex h-full w-full flex-col items-center justify-center gap-1 opacity-70 grayscale">
               <NameAvatar

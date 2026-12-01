@@ -9,6 +9,7 @@ import {
   getChannelMeta,
   listChannelEvents,
 } from '@/lib/portals/channel-db'
+import { recordMentions } from '@/lib/portals/mentions'
 import { canView } from '@/lib/portals/permissions'
 import { publishMessages } from '@/lib/portals/publish'
 import { routeKit } from '@/lib/route-kit'
@@ -62,6 +63,12 @@ export async function POST(request: Request, { params }: Params) {
   })
   const stored = await appendChannelEvents(ctx.db, channelId, ctx.user.id, planned)
   if (stored.length) {
+    // Before publishing, so a refresh triggered by the message already counts the mention.
+    if (ctx.channel.portalId) {
+      await recordMentions(ctx.db, ctx.channel.portalId, channelId, ctx.user.id, stored).catch(
+        (error) => console.warn('mentions failed', error),
+      )
+    }
     void publishMessages(ctx, stored)
   }
 

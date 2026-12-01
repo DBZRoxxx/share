@@ -15,7 +15,7 @@ export const OPTIONS = kit.OPTIONS
 
 /**
  * The app is open (sent every minute and whenever the activity changes).
- * Companheiros and Portal mates hear about it when something changed.
+ * Amigos and Portal mates hear about it when something changed.
  */
 export async function POST(request: Request) {
   const limited = kit.limit(request)

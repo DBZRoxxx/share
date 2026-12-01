@@ -26,7 +26,7 @@ async function target(request: Request, params: Params['params']) {
 }
 
 /**
- * Blocks someone: ends the companheiro link or request, and stops Sussurros
+ * Blocks someone: ends the amigo link or request, and stops Sussurros
  * and requests between the two. They are not told.
  */
 export async function POST(request: Request, { params }: Params) {

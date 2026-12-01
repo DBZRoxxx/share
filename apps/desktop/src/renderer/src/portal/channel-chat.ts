@@ -1,4 +1,4 @@
-import { CHAT_BATCH_MAX, type ChatEnvelope, type ChatEvent } from '@share/shared/chat'
+import { CHAT_BATCH_MAX, isChatAction, type ChatEnvelope, type ChatEvent } from '@share/shared/chat'
 import { ChatApiError } from '@/lib/chat-api'
 import { channelApi } from '@/lib/portal-api'
 import { registerFiles, resetAttachments } from '@/room/attachments'
@@ -35,6 +35,8 @@ export class ChannelConversation implements ChatSender {
   private readonly stopFiles: () => void
   /** Resolves once the cache and the first pull are in. */
   readonly ready: Promise<void>
+  /** Server seq of each message (by its id), to know how far the user read. */
+  private readonly seqs = new Map<string, number>()
 
   constructor(
     readonly roomId: string,
@@ -55,6 +57,7 @@ export class ChannelConversation implements ChatSender {
     const cached = await loadRoom(this.roomId)
     if (this.disposed) return
     this.cursor = cached.cursor
+    this.remember(cached.envelopes)
     const known = new Set(this.outbox.map((e) => e.id))
     this.outbox = [...cached.outbox.filter((e) => !known.has(e.id)), ...this.outbox]
     const chat = this.store.getState()
@@ -83,6 +86,7 @@ export class ChannelConversation implements ChatSender {
   /** Events the server stored and published (ours included). */
   receive(envelopes: StoredEnvelope[]) {
     if (!envelopes.length) return
+    this.remember(envelopes)
     const changed = this.store.getState().apply(envelopes)
     void saveEnvelopes(this.roomId, envelopes)
     const seqs = envelopes.map((e) => e.seq).sort((a, b) => a - b)
@@ -112,6 +116,17 @@ export class ChannelConversation implements ChatSender {
   /** Newest seq loaded so far. */
   get seq() {
     return this.cursor
+  }
+
+  /** The server seq of a message, once the server stored it. */
+  seqOf(messageId: string): number | undefined {
+    return this.seqs.get(messageId)
+  }
+
+  private remember(envelopes: ChatEnvelope[]) {
+    for (const e of envelopes) {
+      if (e.seq && !isChatAction(e.event)) this.seqs.set(e.event.id, e.seq)
+    }
   }
 
   private scheduleFlush(delay: number) {
@@ -163,6 +178,7 @@ export class ChannelConversation implements ChatSender {
         for (let page = 0; page < 50 && !this.disposed; page++) {
           const res = await channelApi.events(this.roomId, this.cursor)
           if (this.disposed) return
+          this.remember(res.events)
           if (res.events.length) this.store.getState().apply(res.events)
           void saveEnvelopes(this.roomId, res.events, res.cursor)
           if (res.cursor > this.cursor) {

@@ -16,7 +16,7 @@ const kit = routeKit('GET, POST', { limit: 120 })
 const askKit = routeKit('POST', { limit: 20 })
 export const OPTIONS = kit.OPTIONS
 
-/** Companheiros (with presence), requests both ways, and who the caller blocked. */
+/** Amigos (with presence), requests both ways, and who the caller blocked. */
 export async function GET(request: Request) {
   const limited = kit.limit(request)
   if (limited) return limited
@@ -61,7 +61,7 @@ export async function GET(request: Request) {
   })
 }
 
-/** Asks someone, by nickname, to be a companheiro (accepts if they had asked first). */
+/** Asks someone, by nickname, to be an amigo (accepts if they had asked first). */
 export async function POST(request: Request) {
   const limited = askKit.limit(request)
   if (limited) return limited

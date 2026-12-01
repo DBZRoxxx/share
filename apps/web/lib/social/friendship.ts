@@ -30,7 +30,7 @@ export type RequestOutcome =
   | 'accept'
   | 'create'
 
-/** What "add companheiro" does between `me` and `other`. */
+/** What "add amigo" does between `me` and `other`. */
 export function requestOutcome(me: string, other: string, facts: PairFacts): RequestOutcome {
   if (me === other) return 'self'
   const state = friendState(me, facts)
@@ -42,7 +42,7 @@ export function requestOutcome(me: string, other: string, facts: PairFacts): Req
 }
 
 /**
- * Sussurros are for companheiros and people who share a Portal; never across
+ * Sussurros are for amigos and people who share a Portal; never across
  * a block, in either direction.
  */
 export function canWhisper(facts: { friends: boolean; sharePortal: boolean; blocked: boolean }) {

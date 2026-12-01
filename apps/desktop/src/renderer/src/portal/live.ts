@@ -1,4 +1,5 @@
 import { isChatAction, type ChatEnvelope } from '@share/shared/chat'
+import { findMentions } from '@share/shared/mentions'
 import {
   portalRealtimeChannel,
   userRealtimeChannel,
@@ -101,9 +102,9 @@ function onUserEvent(event: UserEvent) {
         for (const u of useFriends.getState().incoming) {
           if (before.has(u.id)) continue
           playSound('message')
-          toast(`${u.nickname} quer ser seu companheiro`, {
+          toast(`${u.nickname} quer ser seu amigo`, {
             id: `friend-${u.id}`,
-            action: { label: 'Ver', onClick: () => useNav.getState().openFriends() },
+            action: { label: 'Ver', onClick: () => useNav.getState().openRequests() },
           })
         }
       })
@@ -114,7 +115,11 @@ function onUserEvent(event: UserEvent) {
       return
     case 'dm-messages': {
       const seq = Math.max(...event.envelopes.map((e) => e.seq))
-      if (!friends.threads.some((t) => t.channelId === event.channelId)) void friends.loadThreads()
+      const thread = friends.threads.find((t) => t.channelId === event.channelId)
+      // A new Sussurro (or a message request) shows up; answering a request accepts it.
+      const answered =
+        thread?.request && event.envelopes.some((e) => e.from === useAuth.getState().profile?.id)
+      if (!thread || answered) void friends.loadThreads()
       friends.bumpThread(event.channelId, seq)
       loadedChannel(event.channelId)?.receive(event.envelopes)
       for (const envelope of event.envelopes) notifyWhisper(event.channelId, envelope)
@@ -188,12 +193,34 @@ function onTableNote(note: TableNote) {
   })
 }
 
+/**
+ * Whether someone else's new message calls the user: `@here`, or their
+ * nickname, matched against the Portal's members like the server does (so
+ * "@Ana Clara" isn't taken for "@Ana").
+ */
+function mentionsUser(portalId: string, envelope: ChatEnvelope): boolean {
+  const profile = useAuth.getState().profile
+  if (!profile || envelope.from === profile.id) return false
+  const event = envelope.event
+  const text = event.kind === 'text' ? event.text : event.kind === 'file' ? event.text : undefined
+  if (!text?.includes('@')) return false
+  const members = usePortals.getState().members[portalId]
+  const names = members?.map((m) => m.nickname) ?? [profile.nickname]
+  const { here, names: found } = findMentions(text, names)
+  return (
+    here || [...found].some((n) => n.toLocaleLowerCase() === profile.nickname.toLocaleLowerCase())
+  )
+}
+
 function onPortalEvent(portalId: string, event: PortalEvent) {
   const store = usePortals.getState()
   switch (event.type) {
     case 'messages': {
       const seq = Math.max(...event.envelopes.map((e) => e.seq))
       store.bumpChannel(event.channelId, seq)
+      for (const envelope of event.envelopes) {
+        if (mentionsUser(portalId, envelope)) store.addMention(event.channelId, envelope.seq)
+      }
       loadedChannel(event.channelId)?.receive(event.envelopes)
       for (const envelope of event.envelopes) notifyChannelMessage(event.channelId, envelope)
       return

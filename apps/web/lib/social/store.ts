@@ -43,7 +43,7 @@ export async function mutualPortalIds(db: Db, a: string, b: string): Promise<str
   return rows.rows.map((r) => r.portal_id)
 }
 
-/** Accepted companheiros of a person. */
+/** Accepted amigos of a person. */
 export async function friendIds(db: Db, userId: string): Promise<string[]> {
   const rows = await db
     .select({ userLow: friendships.userLow, userHigh: friendships.userHigh })

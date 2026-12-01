@@ -137,6 +137,8 @@ interface PrefsState {
   videoCodec: PreferredCodec
   showStats: boolean
   showOwnScreen: boolean
+  /** Width of the call's chat panel, in px (dragged by its left edge). */
+  chatWidth: number
   notifications: NotificationPrefs
   /** Music and watch party volume on this computer, 0–1. */
   musicVolume: number
@@ -199,6 +201,7 @@ export const usePrefs = create<PrefsState>()(
       videoCodec: 'h264',
       showStats: false,
       showOwnScreen: true,
+      chatWidth: 420,
       notifications: DEFAULT_NOTIFICATIONS,
       musicVolume: 0.7,
       musicMuted: false,

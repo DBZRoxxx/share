@@ -163,8 +163,8 @@ export function ControlBar({
   /** The mesa's chat: shows and toggles it. */
   chat: { active: boolean; toggle: () => void }
 }) {
-  const panel = useRoomUi((s) => s.panel)
-  const togglePanel = useRoomUi((s) => s.togglePanel)
+  const musicOpen = useRoomUi((s) => s.musicOpen)
+  const toggleMusic = useRoomUi((s) => s.toggleMusic)
   const musicPlaying = useMusic((s) => !!s.room?.playing)
 
   return (
@@ -175,8 +175,8 @@ export function ControlBar({
       <ControlButton
         label="Música e watch party"
         shortcut="Ctrl+Shift+P"
-        active={panel === 'music'}
-        onClick={() => togglePanel('music')}
+        active={musicOpen}
+        onClick={toggleMusic}
         badge={
           musicPlaying ? (
             <span

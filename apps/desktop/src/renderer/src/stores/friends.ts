@@ -4,7 +4,7 @@ import { socialApi } from '@/lib/social-api'
 import { useAvatars } from './avatars'
 
 /**
- * Companheiros, requests and Sussurros, kept current by the user's realtime
+ * Amigos, requests and Sussurros, kept current by the user's realtime
  * channel (portal/live.ts) and a slow poll.
  */
 interface FriendsState {
@@ -24,6 +24,8 @@ interface FriendsState {
   openThread: (userId: string) => Promise<DmThread>
   bumpThread: (channelId: string, seq: number) => void
   markRead: (channelId: string, seq: number) => void
+  /** Accepts a message request (it joins Mensagens diretas) or refuses it (it goes away). */
+  respond: (channelId: string, state: 'accepted' | 'ignored') => Promise<void>
   reset: () => void
 }
 
@@ -86,9 +88,8 @@ export const useFriends = create<FriendsState>()((set, get) => ({
       const thread = s.threads.find((t) => t.channelId === channelId)
       if (!thread || thread.lastSeq >= seq) return s
       // Newest activity first.
-      return {
-        threads: [{ ...thread, lastSeq: seq }, ...s.threads.filter((t) => t !== thread)],
-      }
+      const bumped = { ...thread, lastSeq: seq, lastAt: new Date().toISOString() }
+      return { threads: [bumped, ...s.threads.filter((t) => t !== thread)] }
     }),
 
   markRead: (channelId, seq) =>
@@ -99,6 +100,20 @@ export const useFriends = create<FriendsState>()((set, get) => ({
         threads: s.threads.map((t) => (t === thread ? { ...t, readSeq: seq } : t)),
       }
     }),
+
+  respond: async (channelId, state) => {
+    set((s) => ({
+      threads:
+        state === 'ignored'
+          ? s.threads.filter((t) => t.channelId !== channelId)
+          : s.threads.map((t) => (t.channelId === channelId ? { ...t, request: false } : t)),
+    }))
+    try {
+      await socialApi.respondDm(channelId, state)
+    } finally {
+      void get().loadThreads()
+    }
+  },
 
   reset: () => set(initial),
 }))
@@ -111,7 +126,14 @@ function keepNewer(fresh: DmThread, current: DmThread[]): DmThread {
     ...fresh,
     lastSeq: Math.max(fresh.lastSeq, old.lastSeq),
     readSeq: Math.max(fresh.readSeq, old.readSeq),
+    lastAt: latest(fresh.lastAt, old.lastAt),
   }
+}
+
+function latest(a: string | null | undefined, b: string | null | undefined): string | null {
+  if (!a) return b ?? null
+  if (!b) return a
+  return a > b ? a : b
 }
 
 /** Chat messages and tiles show these people's photos too. */
@@ -122,6 +144,26 @@ function rememberAvatars(people: { id: string; avatarUrl: string | null }[]) {
 
 export const threadUnread = (t: DmThread) => t.lastSeq > t.readSeq
 
-/** Badge on "Companheiros": requests waiting plus Sussurros with news. */
+/**
+ * Who the Sussurro with the newest message is with (message requests left
+ * out), or null when there is none yet.
+ */
+export function lastWhisperUserId(): string | null {
+  let best: DmThread | null = null
+  for (const t of useFriends.getState().threads) {
+    if (t.request || t.lastSeq === 0) continue
+    // Threads come newest first; a known time can still move one ahead.
+    if (!best || (t.lastAt && (!best.lastAt || t.lastAt > best.lastAt))) best = t
+  }
+  return best?.other.id ?? null
+}
+
+/** Solicitações: friend requests received plus message requests. */
+export const useRequestCount = () =>
+  useFriends((s) => s.incoming.length + s.threads.filter((t) => t.request).length)
+
+/** Badge on "Amigos": Solicitações plus Sussurros with news. */
 export const useSocialBadge = () =>
-  useFriends((s) => s.incoming.length + s.threads.filter(threadUnread).length)
+  useFriends(
+    (s) => s.incoming.length + s.threads.filter((t) => t.request || threadUnread(t)).length,
+  )

@@ -34,6 +34,7 @@ import { usePrefs } from '@/stores/prefs'
 import { ParticipantMenu } from './participant-menu'
 import { PopoutWindow } from './popout'
 import { screenAudioKey, tileKey, useRoomUi } from './room-ui'
+import { stopTileClick, useTileClick } from './tile-click'
 import { formatStats, useVideoStats } from './use-video-stats'
 import { ForeignVideoView, VideoView } from './video-view'
 
@@ -239,14 +240,18 @@ export function MediaTile({
   trackRef,
   variant,
   hasScreenAudio = false,
-  doubleClick = 'spotlight',
+  clickToSpotlight = true,
   style,
 }: {
   trackRef: TrackReferenceOrPlaceholder
   variant: 'main' | 'strip'
   hasScreenAudio?: boolean
-  /** What double-clicking the tile does. */
-  doubleClick?: 'spotlight' | 'fullscreen'
+  /**
+   * Whether a click puts the tile in the stage's spotlight (or takes it out).
+   * Off at a mesa, whose seats have their own spotlight. Double-click is
+   * always full screen.
+   */
+  clickToSpotlight?: boolean
   style?: CSSProperties
 }) {
   const { participant, source } = trackRef
@@ -294,16 +299,28 @@ export function MediaTile({
     else void el.requestFullscreen()
   }
 
+  const clicks = useTileClick(() => {
+    if (clickToSpotlight) toggleSpotlight(key)
+  }, fullscreen)
+
   const tile = (
     <div
       ref={tileRef}
       style={style}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
-      onDoubleClick={() => (doubleClick === 'fullscreen' ? fullscreen() : toggleSpotlight(key))}
+      {...clicks}
+      title={
+        clickToSpotlight
+          ? isSpotlit
+            ? 'Clique para voltar à grade'
+            : 'Clique para destacar · clique duas vezes para tela cheia'
+          : undefined
+      }
       className={cn(
         'group bg-surface-2 relative isolate overflow-hidden rounded-xl select-none',
-        variant === 'strip' && 'aspect-video w-full shrink-0',
+        clickToSpotlight && 'cursor-pointer',
+        variant === 'strip' && 'aspect-video h-full shrink-0',
         speaking && !isScreen && 'ring-success ring-2',
         isSpotlit && variant === 'strip' && 'ring-accent ring-2',
       )}
@@ -314,7 +331,11 @@ export function MediaTile({
           {variant === 'main' && <span>Aberta em outra janela</span>}
           <button
             type="button"
-            onClick={() => setPoppedOut(key, false)}
+            onClick={(e) => {
+              e.stopPropagation()
+              setPoppedOut(key, false)
+            }}
+            onDoubleClick={(e) => e.stopPropagation()}
             className="bg-surface-3 text-fg hover:bg-border flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs"
           >
             <Undo2 className="size-3.5" /> Trazer de volta
@@ -369,7 +390,7 @@ export function MediaTile({
         {isScreen && hasScreenAudio && !isLocal && (
           <div
             className="flex items-center gap-2 rounded-lg bg-black/55 pr-3 backdrop-blur"
-            onDoubleClick={(e) => e.stopPropagation()}
+            {...stopTileClick}
           >
             <TileButton
               label={volume > 0 ? 'Silenciar' : 'Ativar som'}

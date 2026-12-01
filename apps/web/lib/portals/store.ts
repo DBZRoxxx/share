@@ -17,6 +17,7 @@ import { byPosition, toChannel } from './channels'
 import type { Membership } from './permissions'
 import type { TableSummary } from '@share/shared/table'
 import { tableSummaries } from '@/lib/tables/store'
+import { unreadMentions } from './mentions'
 
 const tableIds = (rows: ChannelRow[]) => rows.filter((c) => c.kind === 'table').map((c) => c.id)
 
@@ -113,9 +114,20 @@ export async function listPortals(db: Db, userId: string): Promise<Omit<PortalsR
       : Promise.resolve([]),
   ])
   const readMap = Object.fromEntries(reads.map((r) => [r.channelId, r.lastSeq]))
-  const tableMap = await tableSummaries(db, tableIds(channelRows))
+  const [tableMap, mentions] = await Promise.all([
+    tableSummaries(db, tableIds(channelRows)),
+    unreadMentions(db, userId, ids),
+  ])
   const portalsOut: PortalSummary[] = joined.map((r) =>
-    summary(r.portal, r.role, counts.get(r.portal.id) ?? 0, channelRows, readMap, tableMap),
+    summary(
+      r.portal,
+      r.role,
+      counts.get(r.portal.id) ?? 0,
+      channelRows,
+      readMap,
+      tableMap,
+      mentions,
+    ),
   )
   portalsOut.sort((a, b) => a.name.localeCompare(b.name))
   return {
@@ -145,13 +157,18 @@ export async function portalSummary(
       .innerJoin(channels, eq(channels.id, channelReads.channelId))
       .where(and(eq(channelReads.userId, membership.userId), eq(channels.portalId, portal.id))),
   ])
+  const [tableMap, mentions] = await Promise.all([
+    tableSummaries(db, tableIds(channelRows)),
+    unreadMentions(db, membership.userId, [portal.id]),
+  ])
   return summary(
     portal,
     membership.role,
     counts.get(portal.id) ?? 0,
     channelRows,
     Object.fromEntries(reads.map((r) => [r.channelId, r.lastSeq])),
-    await tableSummaries(db, tableIds(channelRows)),
+    tableMap,
+    mentions,
   )
 }
 
@@ -162,6 +179,7 @@ function summary(
   channelRows: ChannelRow[],
   reads: Record<string, number>,
   tableMap: Map<string, TableSummary>,
+  mentions: Record<string, number[]>,
 ): PortalSummary {
   const own = channelRows.filter((c) => c.portalId === portal.id).sort(byPosition)
   return {
@@ -172,6 +190,9 @@ function summary(
       return table ? { ...toChannel(c), table } : toChannel(c)
     }),
     reads: Object.fromEntries(own.filter((c) => c.id in reads).map((c) => [c.id, reads[c.id]!])),
+    mentions: Object.fromEntries(
+      own.filter((c) => c.id in mentions).map((c) => [c.id, mentions[c.id]!]),
+    ),
   }
 }
 

@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { channelReads } from '@/db/schema'
 import { readBody, requireChannel } from '@/lib/portals/access'
+import { dropReadMentions } from '@/lib/portals/mentions'
 import { canView } from '@/lib/portals/permissions'
 import { routeKit } from '@/lib/route-kit'
 
@@ -31,5 +32,6 @@ export async function POST(request: Request, { params }: Params) {
       target: [channelReads.userId, channelReads.channelId],
       set: { lastSeq: sql`greatest(${channelReads.lastSeq}, excluded.last_seq)` },
     })
+  if (ctx.channel.portalId) await dropReadMentions(ctx.db, ctx.user.id, ctx.channel.id, seq)
   return new Response(null, { status: 204, headers: kit.CORS })
 }

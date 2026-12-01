@@ -23,7 +23,9 @@ import { useEffect, useMemo } from 'react'
 import { useParticipants } from '@livekit/components-react'
 import { toast } from 'sonner'
 import { VoicePanel } from '@/call/voice-panel'
+import { MentionBadge } from '@/components/mention-badge'
 import { PortalIcon } from '@/components/portal-icon'
+import { PortalRail } from '@/components/portal-rail'
 import { TitleBar } from '@/components/title-bar'
 import {
   Kbd,
@@ -54,7 +56,7 @@ import { useAuth } from '@/stores/auth'
 import { useCall } from '@/stores/call'
 import { usePrefs } from '@/stores/prefs'
 import { useNav } from '@/stores/nav'
-import { isUnread, usePortals } from '@/stores/portals'
+import { isUnread, unreadMentions, usePortals } from '@/stores/portals'
 import { useTables } from '@/stores/tables'
 
 /** A Portal: its channels on the left, the open channel in the middle, members on the right. */
@@ -91,22 +93,18 @@ export function PortalScreen({
     return (
       <div className="flex h-full flex-col">
         <TitleBar />
+        <div className="flex min-h-0 flex-1">
+          <PortalRail />
+        </div>
       </div>
     )
   }
 
   return (
     <div className="flex h-full flex-col">
-      <TitleBar account={false}>
-        <button
-          type="button"
-          onClick={() => useNav.getState().goPortals()}
-          className="no-drag text-muted hover:bg-surface-2 hover:text-fg flex h-7 items-center gap-1.5 rounded-lg px-2 text-xs font-medium"
-        >
-          <ArrowLeft className="size-3.5" /> Portais
-        </button>
-      </TitleBar>
+      <TitleBar account={false} />
       <div className="flex min-h-0 flex-1">
+        <PortalRail />
         <Sidebar portal={portal} channelId={channel?.id ?? null} />
         <main className="flex min-w-0 flex-1 flex-col">
           {channel?.kind === 'text' ? (
@@ -141,7 +139,7 @@ function Sidebar({ portal, channelId }: { portal: PortalSummary; channelId: stri
   return (
     <aside
       aria-label="Canais do Portal"
-      className="border-border bg-surface flex w-64 shrink-0 flex-col border-r"
+      className="border-border bg-surface flex w-72 shrink-0 flex-col border-r"
     >
       <Menu>
         <MenuTrigger asChild>
@@ -332,14 +330,22 @@ function ChannelRow({
   const Icon = channel.kind === 'text' ? Hash : channel.kind === 'table' ? Swords : Volume2
   const isTable = channel.kind === 'table'
   const inCall = useCall((s) => s.target?.channelId === channel.id)
+  const mentions = unreadMentions(portal, channel.id)
   return (
     <div
       className={cn(
-        'group flex items-center rounded-lg transition-colors',
+        'group relative flex items-center rounded-lg transition-colors',
         active ? 'bg-surface-3 text-fg' : 'text-muted hover:bg-surface-2 hover:text-fg',
         unread && !active && 'text-fg font-semibold',
       )}
     >
+      {/* New messages: a white mark on the sidebar's edge, like the Portal rail. */}
+      {unread && !active && (
+        <span
+          aria-hidden="true"
+          className="bg-fg absolute top-1/2 -left-2 h-2 w-1 -translate-y-1/2 rounded-r-full"
+        />
+      )}
       <button
         type="button"
         onClick={() => openChannelRow(portal, channel)}
@@ -362,7 +368,11 @@ function ChannelRow({
             <span className="text-muted block truncate text-[11px] font-normal">{hint}</span>
           )}
         </span>
-        {unread && !active && <span className="bg-fg size-1.5 rounded-full" aria-label="Novas" />}
+        {mentions > 0 ? (
+          <MentionBadge count={mentions} className="ring-0" />
+        ) : (
+          unread && !active && <span className="sr-only">Mensagens novas</span>
+        )}
       </button>
       {channel.kind === 'voice' && inCall && <CallChatButton portal={portal} channel={channel} />}
       {(portal.role === 'admin' || isTable) && (

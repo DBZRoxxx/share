@@ -21,6 +21,7 @@ import { useMediaToggles } from '@/room/control-bar'
 import { useRoomUi } from '@/room/room-ui'
 import { useScreenShareState, type ScreenShareController } from '@/room/screen-share'
 import { SoundboardButton } from '@/soundboard/soundboard-button'
+import { LatencyIndicator } from './latency'
 import { PanelButton } from './panel-button'
 import { AccountMenu } from '@/components/account-menu'
 import { useAuth } from '@/stores/auth'
@@ -45,7 +46,7 @@ export function VoicePanel() {
     <div className="border-border bg-surface-2/60 flex flex-col border-t">
       {target && (
         <div className="border-border flex flex-col gap-2 border-b p-2">
-          <CallRow target={target} state={status.state} />
+          <CallRow target={target} status={status} />
           {status.state === 'connected' && (
             <MediaRow controller={status.controller} portalId={target.portalId} />
           )}
@@ -69,11 +70,13 @@ export function VoicePanel() {
   )
 }
 
-/** "Na voz", the channel and where (click to go back to it), and leave. */
-function CallRow({ target, state }: { target: CallTarget; state: CallStatus['state'] }) {
+/** The latency to the server, "Na voz", the channel and where (click to go back to it), and leave. */
+function CallRow({ target, status }: { target: CallTarget; status: CallStatus }) {
+  const state = status.state
   const leaveLabel = target.channelKind === 'table' ? 'Sair da mesa' : 'Sair da voz'
   return (
     <div className="flex items-center gap-1">
+      {status.state === 'connected' && <LatencyIndicator room={status.room} />}
       <button
         type="button"
         onClick={() => goToCall(target)}

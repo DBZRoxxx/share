@@ -6,6 +6,7 @@ import {
   type Gif,
   type ReplyTo,
 } from '@share/shared/chat'
+import { findMentions, splitMentions } from '@share/shared/mentions'
 import {
   Ban,
   Check,
@@ -67,6 +68,37 @@ function linkify(text: string): ReactNode[] {
   )
 }
 
+/** Text with links, and `@mentions` of people who can be mentioned here (and `@here`). */
+function richText(text: string, mentionable: readonly string[] | undefined): ReactNode[] {
+  if (!mentionable) return linkify(text)
+  return splitMentions(text, mentionable).map((part, i) =>
+    part.kind === 'mention' ? (
+      <span key={i} className="bg-accent/20 text-accent rounded px-0.5 font-medium">
+        {part.text}
+      </span>
+    ) : (
+      <Fragment key={i}>{linkify(part.text)}</Fragment>
+    ),
+  )
+}
+
+/** Whether a message (not one's own) calls the local person: `@here` or their nickname. */
+function callsMe(
+  message: ChatMessage,
+  own: boolean,
+  myName: string | undefined,
+  mentionable: readonly string[] | undefined,
+): boolean {
+  if (own || !myName || message.deleted) return false
+  const { payload } = message
+  const text =
+    payload.kind === 'text' ? payload.text : payload.kind === 'file' ? payload.text : null
+  if (!text?.includes('@')) return false
+  const { here, names } = findMentions(text, mentionable ?? [myName])
+  const me = myName.toLocaleLowerCase()
+  return here || [...names].some((n) => n.toLocaleLowerCase() === me)
+}
+
 const authorColor = (seed: string) => `hsl(${hueFor(seed)} 70% 68%)`
 
 export interface MessageRowProps {
@@ -99,6 +131,7 @@ export const MessageRow = memo(function MessageRow({
   const [reactOpen, setReactOpen] = useState(false)
   const toolbarVisible = menuOpen || reactOpen
   const deleted = !!message.deleted
+  const mentionsMe = callsMe(message, own, chat.myName, chat.mentionable)
 
   const meta = (
     <MessageMeta
@@ -126,7 +159,7 @@ export const MessageRow = memo(function MessageRow({
           big ? 'text-3xl leading-tight' : 'text-sm leading-relaxed',
         )}
       >
-        {linkify(payload.text)}
+        {richText(payload.text, chat.mentionable)}
         {big ? <span className="block">{meta}</span> : meta}
       </p>
     )
@@ -155,7 +188,7 @@ export const MessageRow = memo(function MessageRow({
         )}
         {payload.text ? (
           <p className="text-fg/95 mt-1 text-sm leading-relaxed break-words whitespace-pre-wrap">
-            {linkify(payload.text)}
+            {richText(payload.text, chat.mentionable)}
             {meta}
           </p>
         ) : (
@@ -171,7 +204,11 @@ export const MessageRow = memo(function MessageRow({
       className={cn(
         'group/msg relative -mx-1.5 flex gap-2.5 rounded-lg px-1.5 transition-colors duration-700',
         grouped ? 'mt-0.5' : 'mt-3 first:mt-1',
-        highlighted ? 'bg-accent/20 duration-150' : 'hover:bg-surface-2/50',
+        highlighted
+          ? 'bg-accent/20 duration-150'
+          : mentionsMe
+            ? 'bg-warning/10 hover:bg-warning/15 shadow-[inset_2px_0_0_var(--color-warning)]'
+            : 'hover:bg-surface-2/50',
       )}
     >
       <div className="w-7 shrink-0 pt-0.5">

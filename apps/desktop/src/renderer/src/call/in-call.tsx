@@ -11,11 +11,9 @@ import { useCall } from '@/stores/call'
  */
 export function InCall({
   label,
-  onInvite,
 }: {
   /** What the call is called in the chat placeholder ("Saguão", "Kai"). */
   label: string
-  onInvite?: () => void
 }) {
   const room = useRoomContext()
   const roomId = useCall((s) => s.target?.roomId ?? '')
@@ -32,7 +30,7 @@ export function InCall({
         </div>
       )}
       <div className="flex min-h-0 flex-1">
-        <Stage onInvite={onInvite} />
+        <Stage />
         <SidePanel chat={chat} />
       </div>
     </div>

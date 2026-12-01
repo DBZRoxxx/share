@@ -54,11 +54,40 @@ export interface ChatBackend {
   placeholder: string
   /** Who sees a deletion, for the confirmation ("na sala", "no canal"). */
   audience: string
+  /**
+   * Portal channels: the chat opens at the first new message and tells what
+   * is on screen, so the channel is read only as far as the user has seen
+   * (unread marks and mentions clear as they scroll).
+   */
+  reading?: ChatReading
+  /** Nicknames that can be @mentioned here (highlighted in messages). */
+  mentionable?: readonly string[]
+  /** Who the composer offers after `@` (photo and name). */
+  mentionPeople?: readonly MentionTarget[]
+  /** The local person's nickname, to highlight messages that mention them. */
+  myName?: string
   /** Dice rolls with `/r` (mesa chats, for those who may roll). */
   roll?: {
     suggestions: RollSuggestion[]
     run: (expr: string, label: string | null) => Promise<boolean>
   }
+}
+
+export interface MentionTarget {
+  id: string
+  nickname: string
+  avatarUrl: string | null
+}
+
+export interface ChatReading {
+  /** How far the user had read when the channel opened: later messages are new. */
+  readSeq: number
+  /** The server seq of a message (undefined until the server stored it). */
+  seqOf: (messageId: string) => number | undefined
+  /** Resolves once the history is in, so the chat can open at the first new message. */
+  ready: Promise<void>
+  /** The messages on screen, and whether the end of the chat is in view. */
+  onView: (messageIds: string[], atEnd: boolean) => void
 }
 
 const ChatContext = createContext<ChatBackend | null>(null)

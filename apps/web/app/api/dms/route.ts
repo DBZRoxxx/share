@@ -22,7 +22,7 @@ export async function GET(request: Request) {
   return kit.json<DmsResponse>({ threads: await listDms(me.db, me.user.id) })
 }
 
-/** Opens (or creates) the Sussurro with someone: companheiros and Portal mates only. */
+/** Opens (or creates) the Sussurro with someone: amigos and Portal mates only. */
 export async function POST(request: Request) {
   const limited = kit.limit(request)
   if (limited) return limited
@@ -45,7 +45,7 @@ export async function POST(request: Request) {
   if (!allowed) {
     return kit.json<ErrorResponse>(
       {
-        error: 'Sussurros são para companheiros e para quem está num Portal com você.',
+        error: 'Sussurros são para amigos e para quem está num Portal com você.',
         code: 'not_allowed',
       },
       403,

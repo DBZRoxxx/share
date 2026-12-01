@@ -3,6 +3,7 @@ import { ListMusic, Maximize2, Minimize2, Pause, Play } from 'lucide-react'
 import { Tooltip } from '@/components/ui/primitives'
 import { cn } from '@/lib/utils'
 import { useRoomUi } from '@/room/room-ui'
+import { usePrefs } from '@/stores/prefs'
 import { ModeIcon, ProgressBar, TransportButtons, VolumeControl } from './music-controls'
 import { useCurrentItem, useMusic } from './music-store'
 import { musicActions } from './use-music'
@@ -18,10 +19,15 @@ export function AudioOverlay() {
   const minimized = useMusic((s) => s.overlayMinimized)
   const setMinimized = useMusic((s) => s.setOverlayMinimized)
   const playing = useMusic((s) => !!s.room?.playing)
-  const panel = useRoomUi((s) => s.panel)
-  const togglePanel = useRoomUi((s) => s.togglePanel)
+  const chatOpen = useRoomUi((s) => !!s.panel)
+  const chatWidth = usePrefs((s) => s.chatWidth)
+  const musicOpen = useRoomUi((s) => s.musicOpen)
+  const toggleMusic = useRoomUi((s) => s.toggleMusic)
 
   if (!item || item.mode !== 'audio') return null
+
+  // Clear of the chat and of the music panel, so it never covers them.
+  const right = 16 + (chatOpen ? chatWidth : 0) + (musicOpen ? 336 : 0)
 
   return (
     <div
@@ -30,9 +36,8 @@ export function AudioOverlay() {
       className={cn(
         'animate-scale-in border-border bg-surface/95 fixed bottom-24 isolate z-30 overflow-hidden border shadow-2xl shadow-black/50 backdrop-blur',
         minimized ? 'rounded-full' : 'w-80 rounded-2xl',
-        // Clear of the side panel (w-80), so it never covers the chat box.
-        panel ? 'right-[21rem]' : 'right-4',
       )}
+      style={{ right }}
     >
       <YtPlayer className="absolute inset-0 -z-10 size-full opacity-0" />
 
@@ -104,11 +109,11 @@ export function AudioOverlay() {
               <button
                 type="button"
                 aria-label="Ver a fila"
-                aria-pressed={panel === 'music'}
-                onClick={() => togglePanel('music')}
+                aria-pressed={musicOpen}
+                onClick={toggleMusic}
                 className={cn(
                   'flex size-8 items-center justify-center rounded-full transition-colors [&_svg]:size-4',
-                  panel === 'music' ? 'bg-white/15 text-white' : 'text-white/85 hover:bg-white/10',
+                  musicOpen ? 'bg-white/15 text-white' : 'text-white/85 hover:bg-white/10',
                 )}
               >
                 <ListMusic />

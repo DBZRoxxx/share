@@ -24,7 +24,7 @@ function activityOf(target: CallTarget | null, connected: boolean): Activity {
 }
 
 /**
- * Tells the server the app is open (companheiros and Portal mates see the
+ * Tells the server the app is open (amigos and Portal mates see the
  * user online), and what the user is doing: every minute, whenever the call
  * changes, and "offline" when the window closes.
  */
