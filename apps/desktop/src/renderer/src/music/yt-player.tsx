@@ -42,7 +42,8 @@ export function YtPlayer({ className }: { className?: string }) {
   const item = useCurrentItem()
   const playing = useMusic((s) => !!s.room?.playing)
   const syncSeq = useMusic((s) => s.syncSeq)
-  const volume = usePrefs((s) => (s.musicMuted ? 0 : s.musicVolume))
+  const deafened = usePrefs((s) => s.deafened)
+  const volume = usePrefs((s) => (s.musicMuted || deafened ? 0 : s.musicVolume))
 
   // Reports from the player page.
   useEffect(() => {

@@ -1,8 +1,12 @@
 import { useLocalParticipant, useParticipants } from '@livekit/components-react'
+import { ATTR_DEAFENED } from '@share/shared'
+import type { LocalParticipant } from 'livekit-client'
 import {
   Camera,
   Eye,
   CameraOff,
+  HeadphoneOff,
+  Headphones,
   LayoutGrid,
   Loader2,
   MessageCircle,
@@ -95,10 +99,25 @@ function Badge({ children, accent }: { children: ReactNode; accent?: boolean }) 
   )
 }
 
+/** Tells the others in the call whether this person is deafened (best effort). */
+export function announceDeafened(participant: LocalParticipant, deafened: boolean) {
+  participant
+    .setAttributes({ [ATTR_DEAFENED]: deafened ? '1' : '' })
+    .catch((error: unknown) => console.warn('[call] could not announce deafen', error))
+}
+
 export function useMediaToggles() {
   const { localParticipant, isCameraEnabled, isMicrophoneEnabled } = useLocalParticipant()
   const { cameraId, videoCodec } = usePrefs()
-  const [busy, setBusy] = useState<'camera' | 'mic' | null>(null)
+  const deafened = usePrefs((s) => s.deafened)
+  const [busy, setBusy] = useState<'camera' | 'mic' | 'deafen' | null>(null)
+  // A mesa's Espectadores have no mic: deafening must not forget the saved one.
+  const mayPublish = localParticipant.permissions?.canPublish !== false
+
+  const setDeafened = (next: boolean) => {
+    usePrefs.getState().set({ deafened: next })
+    announceDeafened(localParticipant, next)
+  }
 
   const toggleCamera = async () => {
     if (busy) return
@@ -119,8 +138,13 @@ export function useMediaToggles() {
   const toggleMic = async () => {
     if (busy) return
     setBusy('mic')
+    const enable = !isMicrophoneEnabled
     try {
-      await setMicEnabled(localParticipant, !isMicrophoneEnabled)
+      await setMicEnabled(localParticipant, enable)
+      // Saved: the next call (and the next time the app opens) starts this way.
+      usePrefs.getState().set({ joinWithMic: enable })
+      // Like Discord: speaking again means hearing again.
+      if (enable && usePrefs.getState().deafened) setDeafened(false)
     } catch (error) {
       toast.error(describeMediaError(error, 'microfone'))
     } finally {
@@ -128,7 +152,59 @@ export function useMediaToggles() {
     }
   }
 
-  return { isCameraEnabled, isMicrophoneEnabled, toggleCamera, toggleMic, busy }
+  /**
+   * The headphone button: deafening stops every sound of the call and turns
+   * the mic off; undeafening turns the mic back on only if it was on before.
+   */
+  const toggleDeafen = async () => {
+    if (busy) return
+    setBusy('deafen')
+    try {
+      const prefs = usePrefs.getState()
+      if (!prefs.deafened) {
+        prefs.set({ micBeforeDeafen: mayPublish ? isMicrophoneEnabled : prefs.joinWithMic })
+        setDeafened(true)
+        if (isMicrophoneEnabled) await setMicEnabled(localParticipant, false)
+      } else {
+        setDeafened(false)
+        if (mayPublish) {
+          prefs.set({ joinWithMic: prefs.micBeforeDeafen })
+          if (prefs.micBeforeDeafen && !isMicrophoneEnabled) {
+            await setMicEnabled(localParticipant, true)
+          }
+        }
+      }
+    } catch (error) {
+      toast.error(describeMediaError(error, 'microfone'))
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  return {
+    isCameraEnabled,
+    isMicrophoneEnabled,
+    deafened,
+    toggleCamera,
+    toggleMic,
+    toggleDeafen,
+    busy,
+  }
+}
+
+/** The headphone button: hear nobody (and mute the mic), like Discord. */
+function DeafenButton({ media }: { media: ReturnType<typeof useMediaToggles> }) {
+  return (
+    <ControlButton
+      label={media.deafened ? 'Desativar ensurdecer' : 'Ensurdecer'}
+      shortcut="Ctrl+Shift+D"
+      active={!media.deafened}
+      busy={media.busy === 'deafen'}
+      onClick={() => void media.toggleDeafen()}
+    >
+      {media.deafened ? <HeadphoneOff /> : <Headphones />}
+    </ControlButton>
+  )
 }
 
 export function ControlBar({
@@ -186,11 +262,14 @@ export function ControlBar({
 
       <div className="flex items-center gap-2">
         {watchOnly ? (
-          <Tooltip content={watchOnly}>
-            <span className="bg-surface-2 text-muted flex h-12 items-center gap-2 rounded-2xl px-4 text-sm">
-              <Eye className="size-4" /> Assistindo
-            </span>
-          </Tooltip>
+          <>
+            <Tooltip content={watchOnly}>
+              <span className="bg-surface-2 text-muted flex h-12 items-center gap-2 rounded-2xl px-4 text-sm">
+                <Eye className="size-4" /> Assistindo
+              </span>
+            </Tooltip>
+            <DeafenButton media={media} />
+          </>
         ) : (
           <>
             <ControlButton
@@ -209,6 +288,7 @@ export function ControlBar({
             >
               {media.isMicrophoneEnabled ? <Mic /> : <MicOff />}
             </ControlButton>
+            <DeafenButton media={media} />
             <ControlButton
               label={media.isCameraEnabled ? 'Desligar câmera' : 'Ligar câmera'}
               shortcut="Ctrl+Shift+V"

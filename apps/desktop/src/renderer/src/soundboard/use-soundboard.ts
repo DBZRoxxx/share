@@ -37,10 +37,10 @@ let current: { room: Room; portalId: string } | null = null
 /** What this app lets itself send. */
 const sendGate = createBurstGate()
 
-/** Plays what someone in the room pressed, unless they are too fast or silenced here. */
+/** Plays what someone in the room pressed, unless they are too fast or silenced here (or I'm deafened). */
 async function receive(portalId: string, sender: string, msg: SoundboardMessage) {
   const prefs = usePrefs.getState()
-  if (!prefs.soundboard.enabled || prefs.peerAudio[sender]?.muted) return
+  if (!prefs.soundboard.enabled || prefs.deafened || prefs.peerAudio[sender]?.muted) return
   const find = (list: PortalSound[] | undefined) => list?.find((s) => s.id === msg.soundId)
   // A default sound (unknown when a newer app sent it), or one of the Portal;
   // added after we loaded the painel, it takes fetching the list again.
@@ -124,7 +124,7 @@ export const soundboard = {
         .catch((error: unknown) => console.warn('[soundboard] send failed', error))
     }
     showSoundFx(at.room.localParticipant.identity, sound)
-    if (usePrefs.getState().soundboard.enabled) {
+    if (usePrefs.getState().soundboard.enabled && !usePrefs.getState().deafened) {
       playBoardSound(sound).catch((error: unknown) => {
         console.warn('[soundboard] could not play', error)
         toast.error(error instanceof Error ? error.message : 'Não deu para tocar o som.')

@@ -1,4 +1,5 @@
 import { RoomContext } from '@livekit/components-react'
+import { ATTR_DEAFENED } from '@share/shared'
 import type { ChatEnvelope } from '@share/shared/chat'
 import type { ResumeState } from '@shared/ipc'
 import {
@@ -21,7 +22,7 @@ import { takeMusicSnapshot, type MusicSnapshot } from '@/music/music-store'
 import { useMusicTransport } from '@/music/use-music'
 import { AudioRenderer } from '@/room/audio-renderer'
 import { useChat } from '@/room/chat-store'
-import { useMediaToggles } from '@/room/control-bar'
+import { announceDeafened, useMediaToggles } from '@/room/control-bar'
 import { displayName } from '@/room/media-tile'
 import { notifyPresence } from '@/room/notify'
 import { tileKey, useRoomUi } from '@/room/room-ui'
@@ -150,7 +151,9 @@ export function CallHost({ children }: { children: ReactNode }) {
 
         // A mesa's Espectadores join without publishing anything.
         const mayPublish = room.localParticipant.permissions?.canPublish !== false
-        const withMic = mayPublish && (resume ? resume.mic : prefs.joinWithMic)
+        // The mic as the user last left it; deafened (saved too), it stays off
+        // until undeafening gives it back.
+        const withMic = mayPublish && !prefs.deafened && (resume ? resume.mic : prefs.joinWithMic)
         const withCamera = mayPublish && (resume ? resume.camera : prefs.joinWithCamera)
         if (withMic) {
           setMicEnabled(room.localParticipant, true).catch(() =>
@@ -234,6 +237,12 @@ function CallSession({
   useResumeProvider(target, room, controller)
   useRoomAudio(room)
   useVoiceStateAnnounce(target, room)
+
+  // Deafened from before (an earlier call, or the last time the app ran):
+  // tell this one, after the announce above listens.
+  useEffect(() => {
+    if (usePrefs.getState().deafened) announceDeafened(room.localParticipant, true)
+  }, [room])
 
   // The app-wide settings dialog shows this call's devices while connected.
   useEffect(() => {
@@ -350,7 +359,7 @@ function useRoomToasts(room: Room) {
 
 function useShortcuts(controller: ScreenShareController) {
   const media = useMediaToggles()
-  const { toggleCamera, toggleMic } = media
+  const { toggleCamera, toggleMic, toggleDeafen } = media
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -369,6 +378,9 @@ function useShortcuts(controller: ScreenShareController) {
         case 'm':
           void toggleMic()
           break
+        case 'd':
+          void toggleDeafen()
+          break
         case 'l':
           ui.setLayout(ui.layout === 'grid' ? 'spotlight' : 'grid')
           break
@@ -379,7 +391,7 @@ function useShortcuts(controller: ScreenShareController) {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [controller, toggleCamera, toggleMic])
+  }, [controller, toggleCamera, toggleMic, toggleDeafen])
 }
 
 /** How long to wait after a change before telling the Portal (toggles come in bursts). */
@@ -402,16 +414,22 @@ function useVoiceStateAnnounce(target: CallTarget, room: Room) {
     const onMute = (_: unknown, participant: Participant) => {
       if (participant === room.localParticipant) announce()
     }
+    // Deafening is a participant attribute.
+    const onAttributes = (changed: Record<string, string>, participant: Participant) => {
+      if (participant === room.localParticipant && ATTR_DEAFENED in changed) announce()
+    }
     room.on(RoomEvent.LocalTrackPublished, announce)
     room.on(RoomEvent.LocalTrackUnpublished, announce)
     room.on(RoomEvent.TrackMuted, onMute)
     room.on(RoomEvent.TrackUnmuted, onMute)
+    room.on(RoomEvent.ParticipantAttributesChanged, onAttributes)
     return () => {
       if (timer) clearTimeout(timer)
       room.off(RoomEvent.LocalTrackPublished, announce)
       room.off(RoomEvent.LocalTrackUnpublished, announce)
       room.off(RoomEvent.TrackMuted, onMute)
       room.off(RoomEvent.TrackUnmuted, onMute)
+      room.off(RoomEvent.ParticipantAttributesChanged, onAttributes)
     }
   }, [target.kind, target.channelId, room])
 }

@@ -1,5 +1,5 @@
 import type { PortalChannel, PortalSummary, VoiceParticipant } from '@share/shared/portal'
-import { parseParticipantMeta } from '@share/shared'
+import { ATTR_DEAFENED, parseParticipantMeta } from '@share/shared'
 import type { TableTag } from '@share/shared/table'
 import {
   ArrowLeft,
@@ -7,6 +7,8 @@ import {
   Crown,
   Eye,
   Hash,
+  HeadphoneOff,
+  Headphones,
   LogOut,
   Mic,
   MicOff,
@@ -19,7 +21,7 @@ import {
   Volume2,
 } from 'lucide-react'
 import { useEffect, useMemo } from 'react'
-import { useLocalParticipant, useParticipants } from '@livekit/components-react'
+import { useParticipants } from '@livekit/components-react'
 import { toast } from 'sonner'
 import { PortalIcon } from '@/components/portal-icon'
 import { TitleBar } from '@/components/title-bar'
@@ -45,7 +47,7 @@ import { NewTableDialog } from '@/table/new-table-dialog'
 import { TableView } from '@/table/table-view'
 import { VoiceChannelView } from '@/portal/voice-channel'
 import { NameAvatar } from '@/room/media-tile'
-import { setMicEnabled } from '@/lib/media'
+import { useMediaToggles } from '@/room/control-bar'
 import { useAuth } from '@/stores/auth'
 import { useCall } from '@/stores/call'
 import { goToCall, useNav } from '@/stores/nav'
@@ -425,6 +427,7 @@ function LiveVoicePeople({ tags }: { tags: Map<string, TableTag> }) {
     name: p.name || p.identity.slice(0, 8),
     avatarUrl: parseParticipantMeta(p.metadata)?.avatarUrl ?? null,
     muted: !p.isMicrophoneEnabled,
+    deafened: p.attributes[ATTR_DEAFENED] === '1',
     camera: p.isCameraEnabled,
     screen: p.isScreenShareEnabled,
     speaking: p.isSpeaking,
@@ -474,7 +477,9 @@ function PeopleList({ people, tags }: { people: VoiceRow[]; tags: Map<string, Ta
               </span>
             )}
             {p.camera && <Video className="size-3.5 shrink-0" aria-label="Câmera ligada" />}
-            {tag === 'espectador' ? (
+            {p.deafened ? (
+              <HeadphoneOff className="text-danger size-3.5 shrink-0" aria-label="Ensurdecido" />
+            ) : tag === 'espectador' ? (
               <Eye className="size-3.5 shrink-0" aria-label="Assistindo" />
             ) : (
               p.muted && (
@@ -523,7 +528,12 @@ function CallBar() {
           {target.name} · {target.place}
         </span>
       </button>
-      {state === 'connected' && <MicToggle />}
+      {state === 'connected' && (
+        <>
+          <MicToggle />
+          <DeafenToggle />
+        </>
+      )}
       <Tooltip content="Sair da voz">
         <button
           type="button"
@@ -539,26 +549,46 @@ function CallBar() {
 }
 
 function MicToggle() {
-  const { localParticipant, isMicrophoneEnabled } = useLocalParticipant()
+  const { isMicrophoneEnabled, toggleMic, busy } = useMediaToggles()
   const label = isMicrophoneEnabled ? 'Desligar microfone' : 'Ligar microfone'
   return (
-    <Tooltip content={label}>
+    <Tooltip content={label} shortcut="Ctrl+Shift+M">
       <button
         type="button"
         aria-label={label}
-        onClick={() =>
-          void setMicEnabled(localParticipant, !isMicrophoneEnabled).catch(() =>
-            toast.error('Não foi possível mudar o microfone.'),
-          )
-        }
+        aria-pressed={!isMicrophoneEnabled}
+        disabled={!!busy}
+        onClick={() => void toggleMic()}
         className={cn(
-          'rounded-lg p-1.5',
+          'rounded-lg p-1.5 disabled:opacity-60',
           isMicrophoneEnabled
             ? 'text-muted hover:bg-surface-3 hover:text-fg'
             : 'bg-danger/20 text-danger',
         )}
       >
         {isMicrophoneEnabled ? <Mic className="size-4" /> : <MicOff className="size-4" />}
+      </button>
+    </Tooltip>
+  )
+}
+
+function DeafenToggle() {
+  const { deafened, toggleDeafen, busy } = useMediaToggles()
+  const label = deafened ? 'Desativar ensurdecer' : 'Ensurdecer'
+  return (
+    <Tooltip content={label} shortcut="Ctrl+Shift+D">
+      <button
+        type="button"
+        aria-label={label}
+        aria-pressed={deafened}
+        disabled={!!busy}
+        onClick={() => void toggleDeafen()}
+        className={cn(
+          'rounded-lg p-1.5 disabled:opacity-60',
+          deafened ? 'bg-danger/20 text-danger' : 'text-muted hover:bg-surface-3 hover:text-fg',
+        )}
+      >
+        {deafened ? <HeadphoneOff className="size-4" /> : <Headphones className="size-4" />}
       </button>
     </Tooltip>
   )
