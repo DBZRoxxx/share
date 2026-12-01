@@ -37,7 +37,6 @@ import { viewingWhisper } from '@/portal/live'
 import { ChatProvider, makeChatActions, type ChatBackend } from '@/room/chat-context'
 import { ChatPanel } from '@/room/chat-panel'
 import { VoicePanel } from '@/call/voice-panel'
-import { ControlBar } from '@/room/control-bar'
 import { NameAvatar } from '@/room/media-tile'
 import { useRoomUi } from '@/room/room-ui'
 import { SidePanel } from '@/room/side-panel'
@@ -53,7 +52,7 @@ import { useNav } from '@/stores/nav'
 export function FriendsScreen({ userId }: { userId: string | null }) {
   return (
     <div className="flex h-full flex-col">
-      <TitleBar>
+      <TitleBar account={false}>
         <HomeTabs current="friends" />
       </TitleBar>
       <div className="flex min-h-0 flex-1">
@@ -508,7 +507,7 @@ function WhisperThread({ thread, isFriend }: { thread: DmThread; isFriend: boole
 
 /**
  * A Sussurro during a call: the stage beside the Sussurro's own messages. The
- * control bar's music button swaps the messages for those panels.
+ * stage's music button swaps the messages for that panel.
  */
 function WhisperCall({ backend, label }: { backend: ChatBackend; label: string }) {
   const panel = useRoomUi((s) => s.panel)
@@ -530,7 +529,6 @@ function WhisperCall({ backend, label }: { backend: ChatBackend; label: string }
           </div>
         )}
       </div>
-      <ControlBar />
     </div>
   )
 }

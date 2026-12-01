@@ -9,6 +9,7 @@ import {
   Hash,
   HeadphoneOff,
   LogOut,
+  MessageCircle,
   MicOff,
   Plus,
   Settings,
@@ -46,7 +47,9 @@ import { NewTableDialog } from '@/table/new-table-dialog'
 import { TableView } from '@/table/table-view'
 import { VoiceChannelView } from '@/portal/voice-channel'
 import { NameAvatar } from '@/room/media-tile'
+import { useChat } from '@/room/chat-store'
 import { ParticipantMenu } from '@/room/participant-menu'
+import { useRoomUi } from '@/room/room-ui'
 import { useAuth } from '@/stores/auth'
 import { useCall } from '@/stores/call'
 import { usePrefs } from '@/stores/prefs'
@@ -94,7 +97,7 @@ export function PortalScreen({
 
   return (
     <div className="flex h-full flex-col">
-      <TitleBar>
+      <TitleBar account={false}>
         <button
           type="button"
           onClick={() => useNav.getState().goPortals()}
@@ -361,6 +364,7 @@ function ChannelRow({
         </span>
         {unread && !active && <span className="bg-fg size-1.5 rounded-full" aria-label="Novas" />}
       </button>
+      {channel.kind === 'voice' && inCall && <CallChatButton portal={portal} channel={channel} />}
       {(portal.role === 'admin' || isTable) && (
         <button
           type="button"
@@ -380,6 +384,45 @@ function ChannelRow({
         </button>
       )}
     </div>
+  )
+}
+
+/**
+ * The voice channel's chat, beside its settings like Discord: opens the call's
+ * chat in the side panel (or closes it). Only for the call the user is in,
+ * since that chat lives in the call; it stays visible while there are unread
+ * messages or the chat is open.
+ */
+function CallChatButton({ portal, channel }: { portal: PortalSummary; channel: PortalChannel }) {
+  const viewing = useNav((s) => s.view.name === 'portal' && s.view.channelId === channel.id)
+  const open = useRoomUi((s) => viewing && s.panel === 'chat')
+  const unread = useChat((s) => s.unread)
+  const label = open ? 'Fechar o chat' : 'Abrir o chat'
+  return (
+    <Tooltip content={label}>
+      <button
+        type="button"
+        aria-label={label}
+        aria-pressed={open}
+        onClick={() => {
+          if (open) return useRoomUi.getState().setPanel(null)
+          useNav.getState().openPortal(portal.id, channel.id)
+          useRoomUi.getState().setPanel('chat')
+        }}
+        className={cn(
+          'hover:text-fg relative rounded p-1 group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100',
+          open ? 'text-fg' : 'text-muted',
+          !open && !unread && 'opacity-0',
+        )}
+      >
+        <MessageCircle className="size-3.5" />
+        {unread > 0 && !open && (
+          <span className="bg-accent text-accent-fg absolute -top-1 -right-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full px-0.5 text-[9px] leading-none font-semibold">
+            {unread > 9 ? '9+' : unread}
+          </span>
+        )}
+      </button>
+    </Tooltip>
   )
 }
 

@@ -1,6 +1,5 @@
 import { useRoomContext } from '@livekit/components-react'
 import { Loader2 } from 'lucide-react'
-import { ControlBar } from '@/room/control-bar'
 import { SidePanel } from '@/room/side-panel'
 import { Stage } from '@/room/stage'
 import { useRoomChatBackend } from '@/room/use-chat'
@@ -8,8 +7,7 @@ import { useCall } from '@/stores/call'
 
 /**
  * The call on screen: everyone's tiles, the side panel (call chat,
- * music) and the bar under it; the call's own controls are in the sidebar's
- * VoicePanel. Used by voice channels and Sussurro calls.
+ * music). The call's own controls are in the sidebar's VoicePanel. Used by voice channels and Sussurro calls.
  */
 export function InCall({
   label,
@@ -37,7 +35,6 @@ export function InCall({
         <Stage onInvite={onInvite} />
         <SidePanel chat={chat} />
       </div>
-      <ControlBar />
     </div>
   )
 }

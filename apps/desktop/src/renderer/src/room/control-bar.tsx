@@ -1,14 +1,7 @@
 import { useLocalParticipant } from '@livekit/components-react'
 import { ATTR_DEAFENED } from '@share/shared'
 import type { LocalParticipant } from 'livekit-client'
-import {
-  LayoutGrid,
-  Loader2,
-  MessageCircle,
-  Music,
-  RectangleHorizontal,
-  Settings,
-} from 'lucide-react'
+import { Loader2, MessageCircle, Music } from 'lucide-react'
 import { useState, type ComponentProps, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Tooltip } from '@/components/ui/primitives'
@@ -17,9 +10,7 @@ import { CAMERA_CAPTURE, cameraPublishOptions, setMicEnabled } from '@/lib/media
 import { cn } from '@/lib/utils'
 import { useMusic } from '@/music/music-store'
 import { usePrefs } from '@/stores/prefs'
-import { useChat } from './chat-store'
 import { useRoomUi } from './room-ui'
-import { useSettingsUi } from '@/stores/settings-ui'
 
 /** A round button of the bar. Extra props reach the <button> (it can be a popover's trigger). */
 export function ControlButton({
@@ -65,19 +56,6 @@ export function ControlButton({
         {badge}
       </button>
     </Tooltip>
-  )
-}
-
-function Badge({ children, accent }: { children: ReactNode; accent?: boolean }) {
-  return (
-    <span
-      className={cn(
-        'absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[11px] font-semibold',
-        accent ? 'bg-accent ring-surface text-accent-fg ring-2' : 'bg-fg text-bg',
-      )}
-    >
-      {children}
-    </span>
   )
 }
 
@@ -175,49 +153,23 @@ export function useMediaToggles() {
 }
 
 /**
- * The bar under the call: how it is laid out and the side panels. Mic,
- * headphones, camera, screen, sounds and leave are in the sidebar's voice
- * panel (VoicePanel), like Discord.
+ * The bar under the mesa: its chat (and dice) and the music. The call's own
+ * controls are in the sidebar's voice panel (VoicePanel); a voice call's
+ * layout and music buttons are at the top of its stage.
  */
 export function ControlBar({
-  hideLayout,
   chat,
 }: {
-  /** The view's own chat (the mesa's): what the Chat button shows and does. */
-  chat?: { active: boolean; toggle: () => void }
-  /** The view has its own layout (the mesa). */
-  hideLayout?: boolean
+  /** The mesa's chat: shows and toggles it. */
+  chat: { active: boolean; toggle: () => void }
 }) {
-  const layout = useRoomUi((s) => s.layout)
-  const setLayout = useRoomUi((s) => s.setLayout)
   const panel = useRoomUi((s) => s.panel)
   const togglePanel = useRoomUi((s) => s.togglePanel)
-  const unread = useChat((s) => s.unread)
   const musicPlaying = useMusic((s) => !!s.room?.playing)
-  const setSettingsOpen = useSettingsUi((s) => s.setOpen)
 
   return (
     <footer className="border-border bg-surface flex h-16 shrink-0 items-center justify-center gap-2 border-t px-4">
-      {!hideLayout && (
-        <ControlButton
-          label={layout === 'grid' ? 'Modo destaque' : 'Modo grade'}
-          shortcut="Ctrl+Shift+L"
-          onClick={() => setLayout(layout === 'grid' ? 'spotlight' : 'grid')}
-        >
-          {layout === 'grid' ? <RectangleHorizontal /> : <LayoutGrid />}
-        </ControlButton>
-      )}
-      <ControlButton
-        label="Chat"
-        shortcut="Ctrl+Shift+C"
-        active={chat ? chat.active : panel === 'chat'}
-        onClick={() => (chat ? chat.toggle() : togglePanel('chat'))}
-        badge={
-          !chat && unread > 0 && panel !== 'chat' ? (
-            <Badge accent>{unread > 99 ? '99+' : unread}</Badge>
-          ) : undefined
-        }
-      >
+      <ControlButton label="Chat" active={chat.active} onClick={chat.toggle}>
         <MessageCircle />
       </ControlButton>
       <ControlButton
@@ -235,9 +187,6 @@ export function ControlBar({
         }
       >
         <Music />
-      </ControlButton>
-      <ControlButton label="Configurações" onClick={() => setSettingsOpen(true)}>
-        <Settings />
       </ControlButton>
     </footer>
   )

@@ -12,7 +12,16 @@ import { Popover, PopoverContent, PopoverTrigger, Tooltip } from './ui/primitive
  * Custom title bar (the native one is hidden; Windows still draws the
  * min/max/close buttons on the right via titleBarOverlay).
  */
-export function TitleBar({ children, className }: { children?: ReactNode; className?: string }) {
+export function TitleBar({
+  children,
+  className,
+  account = true,
+}: {
+  children?: ReactNode
+  className?: string
+  /** The account and settings buttons; off where the sidebar's VoicePanel has them. */
+  account?: boolean
+}) {
   return (
     <header
       className={cn(
@@ -27,17 +36,21 @@ export function TitleBar({ children, className }: { children?: ReactNode; classN
       <div className="flex min-w-0 flex-1 items-center gap-3">{children}</div>
       <UpdatePill />
       <CheckUpdatesButton />
-      <AccountMenu />
-      <Tooltip content="Configurações" side="bottom">
-        <button
-          type="button"
-          aria-label="Configurações"
-          onClick={() => useSettingsUi.getState().setOpen(true)}
-          className="no-drag text-muted hover:bg-surface-2 hover:text-fg flex size-7 items-center justify-center rounded-md transition-colors"
-        >
-          <Settings className="size-4" />
-        </button>
-      </Tooltip>
+      {account && (
+        <>
+          <AccountMenu />
+          <Tooltip content="Configurações" side="bottom">
+            <button
+              type="button"
+              aria-label="Configurações"
+              onClick={() => useSettingsUi.getState().setOpen(true)}
+              className="no-drag text-muted hover:bg-surface-2 hover:text-fg flex size-7 items-center justify-center rounded-md transition-colors"
+            >
+              <Settings className="size-4" />
+            </button>
+          </Tooltip>
+        </>
+      )}
     </header>
   )
 }
