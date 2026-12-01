@@ -92,6 +92,8 @@ export interface ResumeState {
 export interface MainSettings {
   /** Closing the window hides it to the notification area instead of quitting. */
   closeToTray: boolean
+  /** Starts with Windows, hidden in the notification area (installed app only). */
+  openAtLogin: boolean
   /** The one-time "still running" balloon was shown. */
   trayHintShown: boolean
 }
@@ -119,6 +121,8 @@ export interface AppInfo {
   isPackaged: boolean
   /** Separate dev profile number when running a second instance for testing. */
   profile: string | null
+  /** Whether "open with Windows" can be set (only the real installed app registers itself). */
+  canOpenAtLogin: boolean
 }
 
 export interface ShareApi {

@@ -4,7 +4,7 @@ import { app } from 'electron'
 import type { MainSettings } from '../shared/ipc'
 
 /** Settings the main process needs before/without the renderer (kept in userData). */
-const DEFAULTS: MainSettings = { closeToTray: true, trayHintShown: false }
+const DEFAULTS: MainSettings = { closeToTray: true, openAtLogin: true, trayHintShown: false }
 
 let cache: MainSettings | null = null
 const file = () => join(app.getPath('userData'), 'settings.json')
@@ -15,6 +15,7 @@ export function getSettings(): MainSettings {
     const raw = JSON.parse(readFileSync(file(), 'utf8')) as Partial<MainSettings>
     cache = {
       closeToTray: typeof raw.closeToTray === 'boolean' ? raw.closeToTray : DEFAULTS.closeToTray,
+      openAtLogin: typeof raw.openAtLogin === 'boolean' ? raw.openAtLogin : DEFAULTS.openAtLogin,
       trayHintShown: raw.trayHintShown === true,
     }
   } catch {
@@ -26,6 +27,7 @@ export function getSettings(): MainSettings {
 export function updateSettings(partial: Partial<MainSettings>): MainSettings {
   const next = { ...getSettings() }
   if (typeof partial.closeToTray === 'boolean') next.closeToTray = partial.closeToTray
+  if (typeof partial.openAtLogin === 'boolean') next.openAtLogin = partial.openAtLogin
   if (typeof partial.trayHintShown === 'boolean') next.trayHintShown = partial.trayHintShown
   cache = next
   try {
