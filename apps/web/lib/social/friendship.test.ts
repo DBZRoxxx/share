@@ -40,7 +40,7 @@ describe('friendship', () => {
     expect(requestOutcome(A, B, { ...none, blockedMe: true })).toBe('blocked')
   })
 
-  it('lets companheiros and Portal mates whisper, never across a block', () => {
+  it('lets amigos and Portal mates whisper, never across a block', () => {
     expect(canWhisper({ friends: true, sharePortal: false, blocked: false })).toBe(true)
     expect(canWhisper({ friends: false, sharePortal: true, blocked: false })).toBe(true)
     expect(canWhisper({ friends: false, sharePortal: false, blocked: false })).toBe(false)

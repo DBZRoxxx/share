@@ -18,7 +18,7 @@ import { tableApi } from '@/lib/table-api'
 import { cn } from '@/lib/utils'
 import { openChannel } from '@/portal/channel-chat'
 import { usePortalUi } from '@/portal/portal-ui'
-import { useMarkRead } from '@/portal/text-channel'
+import { useChannelReading } from '@/portal/text-channel'
 import { ChatProvider, makeChatActions, type ChatBackend } from '@/room/chat-context'
 import { ChatPanel } from '@/room/chat-panel'
 import { NameAvatar } from '@/room/media-tile'
@@ -63,6 +63,9 @@ export function TableView({ portal, channel }: { portal: PortalSummary; channel:
   const names = useMemo(() => new Map(detail?.members.map((m) => [m.userId, m.nickname])), [detail])
   const mayRoll = !!detail && canRoll(detail.me)
   const rollSuggestions = useRollSuggestions(detail, myId)
+  const reading = useChannelReading(channel.id, conversation)
+  const portalMembers = usePortals((s) => s.members[portal.id])
+  const myName = useAuth((s) => s.profile?.nickname ?? '')
   const backend = useMemo<ChatBackend>(
     () => ({
       id: channel.id,
@@ -72,6 +75,12 @@ export function TableView({ portal, channel }: { portal: PortalSummary; channel:
       nameOf: (identity) => names.get(identity) ?? null,
       placeholder: mayRoll ? 'Mensagem ou /r' : 'Escreva à mesa',
       audience: 'na mesa',
+      reading,
+      mentionable: portalMembers?.map((m) => m.nickname),
+      mentionPeople: portalMembers
+        ?.filter((m) => !m.pending)
+        .map((m) => ({ id: m.userId, nickname: m.nickname, avatarUrl: m.avatarUrl })),
+      myName,
       roll: mayRoll
         ? {
             suggestions: rollSuggestions,
@@ -79,9 +88,18 @@ export function TableView({ portal, channel }: { portal: PortalSummary; channel:
           }
         : undefined,
     }),
-    [channel.id, conversation, myId, names, mayRoll, rollSuggestions],
+    [
+      channel.id,
+      conversation,
+      myId,
+      names,
+      mayRoll,
+      rollSuggestions,
+      reading,
+      portalMembers,
+      myName,
+    ],
   )
-  useMarkRead(channel.id, conversation)
   useDiceRolls(channel.id, conversation.store)
   useTableFichas(channel.id)
 

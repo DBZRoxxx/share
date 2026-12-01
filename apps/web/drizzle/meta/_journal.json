@@ -85,6 +85,20 @@
       "when": 1796099225988,
       "tag": "0011_soundboard",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796165379724,
+      "tag": "0012_dm_requests",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796168413590,
+      "tag": "0013_channel_mentions",
+      "breakpoints": true
     }
   ]
 }

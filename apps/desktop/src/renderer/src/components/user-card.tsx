@@ -8,6 +8,7 @@ import { PortalIcon } from '@/components/portal-icon'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent } from '@/components/ui/primitives'
 import { socialApi } from '@/lib/social-api'
+import { hueFor } from '@/lib/utils'
 import { NameAvatar } from '@/room/media-tile'
 import { useAuth } from '@/stores/auth'
 import { useFriends } from '@/stores/friends'
@@ -35,7 +36,8 @@ export function UserCardDialog() {
   )
 }
 
-function CardBody({ userId, onClose }: { userId: string; onClose: () => void }) {
+/** Someone's card, kept fresh, and what can be done with them from it. */
+function useProfileCard(userId: string) {
   const cached = useFriends((s) => s.cards[userId])
   const [card, setCard] = useState<UserCard | null>(cached ?? null)
   const [busy, setBusy] = useState(false)
@@ -51,14 +53,6 @@ function CardBody({ userId, onClose }: { userId: string; onClose: () => void }) 
     }
   }, [userId])
 
-  if (!card) {
-    return (
-      <div className="flex justify-center px-6 pb-8">
-        <Loader2 className="text-accent size-6 animate-spin" />
-      </div>
-    )
-  }
-
   const act = async (fn: () => Promise<unknown>, done?: string) => {
     setBusy(true)
     try {
@@ -72,6 +66,19 @@ function CardBody({ userId, onClose }: { userId: string; onClose: () => void }) 
     } finally {
       setBusy(false)
     }
+  }
+  return { card, busy, setBusy, act }
+}
+
+function CardBody({ userId, onClose }: { userId: string; onClose: () => void }) {
+  const { card, busy, setBusy, act } = useProfileCard(userId)
+
+  if (!card) {
+    return (
+      <div className="flex justify-center px-6 pb-8">
+        <Loader2 className="text-accent size-6 animate-spin" />
+      </div>
+    )
   }
 
   const whisper = async () => {
@@ -111,29 +118,7 @@ function CardBody({ userId, onClose }: { userId: string; onClose: () => void }) 
 
       {card.bio && <p className="text-sm whitespace-pre-wrap">{card.bio}</p>}
 
-      {card.mutualPortals.length > 0 && (
-        <div>
-          <p className="text-muted mb-2 text-xs font-semibold tracking-widest uppercase">
-            Portais em comum
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {card.mutualPortals.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => {
-                  onClose()
-                  useNav.getState().openPortal(p.id)
-                }}
-                className="border-border hover:bg-surface-2 flex items-center gap-2 rounded-xl border py-1 pr-3 pl-1 text-sm"
-              >
-                <PortalIcon name={p.name} iconUrl={p.iconUrl} hue={p.iconHue} size="sm" />
-                {p.name}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
+      <MutualPortals card={card} onOpen={onClose} />
 
       <div className="flex flex-wrap gap-2">
         {card.canWhisper && (
@@ -141,75 +126,204 @@ function CardBody({ userId, onClose }: { userId: string; onClose: () => void }) 
             <MessageCircle /> Sussurrar
           </Button>
         )}
-        {card.friend === 'none' && (
-          <Button
-            disabled={busy}
-            onClick={() => void act(() => socialApi.ask(card.nickname), 'Pedido enviado.')}
-          >
-            <UserPlus /> Adicionar companheiro
-          </Button>
-        )}
-        {card.friend === 'incoming' && (
-          <Button
-            disabled={busy}
-            onClick={() =>
-              void act(() => socialApi.accept(card.id), 'Agora vocês são companheiros.')
-            }
-          >
-            <Check /> Aceitar pedido
-          </Button>
-        )}
-        {card.friend === 'outgoing' && (
-          <Button
-            disabled={busy}
-            variant="ghost"
-            onClick={() => void act(() => socialApi.drop(card.id))}
-          >
-            Cancelar pedido
-          </Button>
-        )}
-        {card.friend === 'friends' && (
-          <Button
-            disabled={busy}
-            variant="ghost"
+        <FriendActions card={card} busy={busy} act={act} />
+      </div>
+    </div>
+  )
+}
+
+function MutualPortals({ card, onOpen }: { card: UserCard; onOpen?: () => void }) {
+  if (!card.mutualPortals.length) return null
+  return (
+    <div>
+      <p className="text-muted mb-2 text-xs font-semibold tracking-widest uppercase">
+        Portais em comum
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {card.mutualPortals.map((p) => (
+          <button
+            key={p.id}
+            type="button"
             onClick={() => {
-              if (window.confirm(`Deixar de ser companheiro de ${card.nickname}?`)) {
-                void act(() => socialApi.drop(card.id))
+              onOpen?.()
+              useNav.getState().openPortal(p.id)
+            }}
+            className="border-border hover:bg-surface-2 flex items-center gap-2 rounded-xl border py-1 pr-3 pl-1 text-sm"
+          >
+            <PortalIcon name={p.name} iconUrl={p.iconUrl} hue={p.iconHue} size="sm" />
+            {p.name}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** Add, accept, cancel, remove, block or unblock, depending on where the two stand. */
+function FriendActions({
+  card,
+  busy,
+  act,
+}: {
+  card: UserCard
+  busy: boolean
+  act: (fn: () => Promise<unknown>, done?: string) => Promise<void>
+}) {
+  return (
+    <>
+      {card.friend === 'none' && (
+        <Button
+          disabled={busy}
+          onClick={() => void act(() => socialApi.ask(card.nickname), 'Pedido enviado.')}
+        >
+          <UserPlus /> Adicionar amigo
+        </Button>
+      )}
+      {card.friend === 'incoming' && (
+        <Button
+          disabled={busy}
+          onClick={() => void act(() => socialApi.accept(card.id), 'Agora vocês são amigos.')}
+        >
+          <Check /> Aceitar pedido
+        </Button>
+      )}
+      {card.friend === 'outgoing' && (
+        <Button
+          disabled={busy}
+          variant="ghost"
+          onClick={() => void act(() => socialApi.drop(card.id))}
+        >
+          Cancelar pedido
+        </Button>
+      )}
+      {card.friend === 'friends' && (
+        <Button
+          disabled={busy}
+          variant="ghost"
+          onClick={() => {
+            if (window.confirm(`Deixar de ser amigo de ${card.nickname}?`)) {
+              void act(() => socialApi.drop(card.id))
+            }
+          }}
+        >
+          <UserMinus /> Remover
+        </Button>
+      )}
+      {card.friend === 'blocked' ? (
+        <Button
+          disabled={busy}
+          variant="ghost"
+          onClick={() => void act(() => socialApi.unblock(card.id), 'Desbloqueado.')}
+        >
+          Desbloquear
+        </Button>
+      ) : (
+        card.friend !== 'blocked-by' && (
+          <Button
+            disabled={busy}
+            variant="ghost"
+            className="text-danger"
+            onClick={() => {
+              if (
+                window.confirm(
+                  `Bloquear ${card.nickname}? Vocês deixam de ser amigos e não trocam mais Sussurros.`,
+                )
+              ) {
+                void act(() => socialApi.block(card.id), 'Bloqueado.')
               }
             }}
           >
-            <UserMinus /> Remover
+            <Ban /> Bloquear
           </Button>
-        )}
-        {card.friend === 'blocked' ? (
-          <Button
-            disabled={busy}
-            variant="ghost"
-            onClick={() => void act(() => socialApi.unblock(card.id), 'Desbloqueado.')}
-          >
-            Desbloquear
-          </Button>
-        ) : (
-          card.friend !== 'blocked-by' && (
-            <Button
-              disabled={busy}
-              variant="ghost"
-              className="text-danger"
-              onClick={() => {
-                if (
-                  window.confirm(
-                    `Bloquear ${card.nickname}? Vocês deixam de ser companheiros e não trocam mais Sussurros.`,
-                  )
-                ) {
-                  void act(() => socialApi.block(card.id), 'Bloqueado.')
-                }
-              }}
-            >
-              <Ban /> Bloquear
-            </Button>
-          )
-        )}
-      </div>
-    </div>
+        )
+      )}
+    </>
+  )
+}
+
+const longDate = (iso: string) =>
+  new Date(iso).toLocaleDateString('pt-BR', { day: 'numeric', month: 'short', year: 'numeric' })
+
+/**
+ * Someone's public profile as the third column of a Sussurro, like Discord:
+ * a banner in their color, photo, status, bio, since when, Portais in common
+ * and what you can do with them.
+ */
+export function ProfilePanel({ userId }: { userId: string }) {
+  const { card, busy, act } = useProfileCard(userId)
+  const since = useFriends((s) => s.friends.find((f) => f.id === userId)?.since ?? null)
+  const hue = hueFor(userId)
+
+  return (
+    <aside
+      aria-label="Perfil"
+      className="border-border bg-surface flex w-80 shrink-0 flex-col overflow-y-auto border-l"
+    >
+      <div
+        className="h-24 shrink-0"
+        style={{
+          background: `linear-gradient(135deg, hsl(${hue} 55% 38%), hsl(${(hue + 40) % 360} 50% 22%))`,
+        }}
+      />
+      {!card ? (
+        <div className="flex justify-center p-8">
+          <Loader2 className="text-accent size-6 animate-spin" />
+        </div>
+      ) : (
+        <div className="flex flex-col gap-4 px-4 pb-5">
+          <span className="ring-surface relative -mt-12 w-fit rounded-full ring-[6px]">
+            <NameAvatar seed={card.id} name={card.nickname} size="lg" src={card.avatarUrl} />
+            <span className="absolute right-1 bottom-1">
+              <StatusDot status={card.presence.status} className="size-5 border-4" />
+            </span>
+          </span>
+
+          <div className="min-w-0">
+            <p className="font-display truncate text-xl font-bold">{card.nickname}</p>
+            <p className="text-muted text-sm">
+              {STATUS_LABEL[card.presence.status]}
+              {activityLabel(card.presence.activity) &&
+                ` · ${activityLabel(card.presence.activity)}`}
+            </p>
+            {card.statusMessage && (
+              <p className="bg-surface-2 mt-2 rounded-xl px-3 py-2 text-sm">{card.statusMessage}</p>
+            )}
+          </div>
+
+          <div className="bg-surface-2 flex flex-col gap-3 rounded-xl p-3">
+            {card.bio && (
+              <div>
+                <p className="text-muted mb-1 text-xs font-semibold tracking-widest uppercase">
+                  Sobre mim
+                </p>
+                <p className="text-sm whitespace-pre-wrap">{card.bio}</p>
+              </div>
+            )}
+            {card.memberSince && (
+              <div>
+                <p className="text-muted mb-1 text-xs font-semibold tracking-widest uppercase">
+                  Membro desde
+                </p>
+                <p className="text-sm">{longDate(card.memberSince)}</p>
+              </div>
+            )}
+            {since && card.friend === 'friends' && (
+              <div>
+                <p className="text-muted mb-1 text-xs font-semibold tracking-widest uppercase">
+                  Amigos desde
+                </p>
+                <p className="text-sm">{longDate(since)}</p>
+              </div>
+            )}
+          </div>
+
+          <MutualPortals card={card} />
+
+          <div className="flex flex-wrap gap-2">
+            <FriendActions card={card} busy={busy} act={act} />
+          </div>
+        </div>
+      )}
+    </aside>
   )
 }

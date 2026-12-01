@@ -3,6 +3,7 @@ import { useRef, type CSSProperties, type ReactNode } from 'react'
 import { Tooltip } from '@/components/ui/primitives'
 import { cn } from '@/lib/utils'
 import { WATCH_KEY, useRoomUi } from '@/room/room-ui'
+import { stopTileClick, useTileClick } from '@/room/tile-click'
 import { ProgressBar, TransportButtons, VolumeControl } from './music-controls'
 import { useCurrentItem } from './music-store'
 import { YtPlayer } from './yt-player'
@@ -37,11 +38,9 @@ function TileButton({
 /** The watch party on the stage: the room's video, like one more shared screen. */
 export function WatchTile({
   variant,
-  doubleClick = 'spotlight',
   style,
 }: {
   variant: 'main' | 'strip'
-  doubleClick?: 'spotlight' | 'fullscreen'
   style?: CSSProperties
 }) {
   const item = useCurrentItem()
@@ -49,10 +48,8 @@ export function WatchTile({
   const layout = useRoomUi((s) => s.layout)
   const spotlightKey = useRoomUi((s) => s.spotlightKey)
   const toggleSpotlight = useRoomUi((s) => s.toggleSpotlight)
-  const togglePanel = useRoomUi((s) => s.togglePanel)
+  const toggleMusic = useRoomUi((s) => s.toggleMusic)
   const isSpotlit = layout === 'spotlight' && spotlightKey === WATCH_KEY
-
-  if (!item) return null
 
   const fullscreen = () => {
     const el = tileRef.current
@@ -60,17 +57,23 @@ export function WatchTile({
     if (document.fullscreenElement) void document.exitFullscreen()
     else void el.requestFullscreen()
   }
+  const clicks = useTileClick(() => toggleSpotlight(WATCH_KEY), fullscreen)
+
+  if (!item) return null
 
   return (
     <div
       ref={tileRef}
       style={style}
-      onDoubleClick={() =>
-        doubleClick === 'fullscreen' ? fullscreen() : toggleSpotlight(WATCH_KEY)
+      {...clicks}
+      title={
+        isSpotlit
+          ? 'Clique para voltar à grade'
+          : 'Clique para destacar · clique duas vezes para tela cheia'
       }
       className={cn(
-        'group relative isolate overflow-hidden rounded-xl bg-black select-none',
-        variant === 'strip' && 'aspect-video w-full shrink-0',
+        'group relative isolate cursor-pointer overflow-hidden rounded-xl bg-black select-none',
+        variant === 'strip' && 'aspect-video h-full shrink-0',
         isSpotlit && variant === 'strip' && 'ring-accent ring-2',
       )}
     >
@@ -87,7 +90,7 @@ export function WatchTile({
 
       {/* Hover actions */}
       <div className="absolute top-2 right-2 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
-        <TileButton label="Fila" onClick={() => togglePanel('music')}>
+        <TileButton label="Fila" onClick={toggleMusic}>
           <ListMusic />
         </TileButton>
         <TileButton
@@ -105,7 +108,10 @@ export function WatchTile({
 
       {/* Playback controls, for everyone */}
       {variant === 'main' && (
-        <div className="absolute inset-x-0 bottom-0 flex flex-col gap-1 bg-gradient-to-t from-black/85 to-transparent px-3 pt-8 pb-2 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+        <div
+          {...stopTileClick}
+          className="absolute inset-x-0 bottom-0 flex cursor-default flex-col gap-1 bg-gradient-to-t from-black/85 to-transparent px-3 pt-8 pb-2 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100"
+        >
           <p className="truncate text-sm font-medium text-white">
             {item.title}
             <span className="text-white/60"> · {item.channel}</span>

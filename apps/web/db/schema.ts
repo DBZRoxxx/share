@@ -225,6 +225,25 @@ export const channelReads = pgTable(
   (t) => [primaryKey({ columns: [t.userId, t.channelId] })],
 )
 
+/**
+ * Who a message in a Portal channel mentions (`@nickname`, or everyone for
+ * `@here`), so each person sees their unread mentions: the ones past their
+ * channel_reads seq.
+ */
+export const channelMentions = pgTable(
+  'channel_mentions',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    channelId: uuid('channel_id')
+      .notNull()
+      .references(() => channels.id, { onDelete: 'cascade' }),
+    seq: bigint('seq', { mode: 'number' }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.channelId, t.seq] })],
+)
+
 export const portalInvites = pgTable(
   'portal_invites',
   {
@@ -247,7 +266,7 @@ export type ChannelRow = typeof channels.$inferSelect
 export type InviteRow = typeof portalInvites.$inferSelect
 
 /**
- * Companheiros and Sussurros. Pairs are stored once with the two user ids in
+ * Amigos and Sussurros. Pairs are stored once with the two user ids in
  * order (user_low < user_high), so a pair can't exist twice.
  */
 
@@ -294,6 +313,13 @@ export const blocks = pgTable(
   ],
 )
 
+/**
+ * Where each person stands with a Sussurro: `accepted` (in their Mensagens
+ * diretas), `request` (someone who isn't their amigo wrote first: it waits
+ * in Solicitações) or `ignored` (they refused it: hidden).
+ */
+export const dmState = pgEnum('dm_state', ['accepted', 'request', 'ignored'])
+
 /** The two people of a Sussurro (a channel of kind dm). One per pair. */
 export const dmThreads = pgTable(
   'dm_threads',
@@ -307,6 +333,10 @@ export const dmThreads = pgTable(
     userHigh: uuid('user_high')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
+    /** user_low's side of the Sussurro (see dmState). */
+    lowState: dmState('low_state').notNull().default('accepted'),
+    /** user_high's side of the Sussurro (see dmState). */
+    highState: dmState('high_state').notNull().default('accepted'),
     createdAt: createdAt(),
   },
   (t) => [

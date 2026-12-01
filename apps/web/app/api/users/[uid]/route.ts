@@ -29,7 +29,7 @@ export async function GET(request: Request, { params }: Params) {
 
   const [[row], [summary], facts, mutual] = await Promise.all([
     me.db
-      .select({ bio: users.bio, statusMessage: users.statusMessage })
+      .select({ bio: users.bio, statusMessage: users.statusMessage, createdAt: users.createdAt })
       .from(users)
       .where(eq(users.id, uid))
       .limit(1),
@@ -65,5 +65,6 @@ export async function GET(request: Request, { params }: Params) {
         sharePortal: mutual.length > 0,
         blocked: blockedEither,
       }),
+    memberSince: row.createdAt.toISOString(),
   })
 }

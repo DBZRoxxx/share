@@ -10,6 +10,7 @@
     "./auth-link": "./src/auth-link.ts",
     "./chat": "./src/chat-protocol.ts",
     "./dice": "./src/dice.ts",
+    "./mentions": "./src/mentions.ts",
     "./music": "./src/music.ts",
     "./portal": "./src/portal.ts",
     "./profile": "./src/profile.ts",

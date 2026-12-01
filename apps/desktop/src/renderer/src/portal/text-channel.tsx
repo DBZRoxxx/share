@@ -1,13 +1,18 @@
 import type { PortalChannel, PortalSummary } from '@share/shared/portal'
 import { Hash, UserPlus, Users } from 'lucide-react'
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Tooltip } from '@/components/ui/primitives'
 import { channelApi } from '@/lib/portal-api'
 import { cn } from '@/lib/utils'
-import { ChatProvider, makeChatActions, type ChatBackend } from '@/room/chat-context'
+import {
+  ChatProvider,
+  makeChatActions,
+  type ChatBackend,
+  type ChatReading,
+} from '@/room/chat-context'
 import { ChatPanel } from '@/room/chat-panel'
 import { useAuth } from '@/stores/auth'
-import { usePortals } from '@/stores/portals'
+import { findChannel, usePortals } from '@/stores/portals'
 import { openChannel } from './channel-chat'
 import { viewingChannel } from './live'
 import { usePortalUi } from './portal-ui'
@@ -27,12 +32,14 @@ export function TextChannelView({
   channel: PortalChannel
 }) {
   const myId = useAuth((s) => s.profile?.id ?? '')
+  const myName = useAuth((s) => s.profile?.nickname ?? '')
   const members = usePortals((s) => s.members[portal.id])
   const membersOpen = usePortalUi((s) => s.membersOpen)
   const canInvite = portal.role === 'admin' || portal.invitePolicy === 'members'
 
   // Kept open across channel switches (see channel-chat.ts).
   const conversation = useMemo(() => openChannel(channel.id, me, onSeq), [channel.id])
+  const reading = useChannelReading(channel.id, conversation)
   const backend = useMemo<ChatBackend>(() => {
     const names = new Map(members?.map((m) => [m.userId, m.nickname]))
     return {
@@ -43,10 +50,14 @@ export function TextChannelView({
       nameOf: (identity) => names.get(identity) ?? null,
       placeholder: `Mensagem em #${channel.name}`,
       audience: 'no canal',
+      reading,
+      mentionable: members?.map((m) => m.nickname),
+      mentionPeople: members
+        ?.filter((m) => !m.pending)
+        .map((m) => ({ id: m.userId, nickname: m.nickname, avatarUrl: m.avatarUrl })),
+      myName,
     }
-  }, [channel.id, channel.name, conversation, members, myId])
-
-  useMarkRead(channel.id, conversation)
+  }, [channel.id, channel.name, conversation, members, myId, myName, reading])
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -85,35 +96,59 @@ export function TextChannelView({
   )
 }
 
-/** Remembers how far the user read, while the channel is on screen and the app focused. */
-export function useMarkRead(channelId: string, conversation: ReturnType<typeof openChannel>) {
+/** How long reads gather before being saved on the server. */
+const READ_SAVE_MS = 600
+
+/**
+ * Reading a Portal channel by what is on screen: the newest message the user
+ * has seen there (everything, once the end of the chat is in view) becomes the
+ * channel's read position, which clears its unread mark and the mentions up to
+ * it. Saved on the server a moment later.
+ */
+export function useChannelReading(
+  channelId: string,
+  conversation: ReturnType<typeof openChannel>,
+): ChatReading {
+  // Fixed while the channel is open: where "new" started.
+  const [readSeq] = useState(() => findChannel(channelId)?.portal.reads[channelId] ?? 0)
+  const save = useRef<{ timer: ReturnType<typeof setTimeout> | null; sent: number }>({
+    timer: null,
+    sent: 0,
+  })
   useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | null = null
-    let sent = 0
-    const check = () => {
-      if (timer || !viewingChannel(channelId)) return
-      timer = setTimeout(() => {
-        timer = null
-        const seq = conversation.seq
-        if (!seq || !viewingChannel(channelId)) return
-        usePortals.getState().markRead(channelId, seq)
-        if (seq > sent) {
-          sent = seq
-          void channelApi.read(channelId, seq).catch(() => undefined)
-        }
-      }, 600)
-    }
-    void conversation.ready.then(check)
-    const stopStore = conversation.store.subscribe(check)
-    const stopPortals = usePortals.subscribe(check)
-    window.addEventListener('focus', check)
+    const pending = save.current
     return () => {
-      if (timer) clearTimeout(timer)
-      stopStore()
-      stopPortals()
-      window.removeEventListener('focus', check)
+      if (pending.timer) clearTimeout(pending.timer)
     }
-  }, [channelId, conversation])
+  }, [])
+
+  return useMemo<ChatReading>(
+    () => ({
+      readSeq,
+      seqOf: (id) => conversation.seqOf(id),
+      ready: conversation.ready,
+      onView: (ids, atEnd) => {
+        if (!viewingChannel(channelId)) return
+        let seq = 0
+        for (const id of ids) seq = Math.max(seq, conversation.seqOf(id) ?? 0)
+        // At the end, reactions, edits and deletions after the last message are read too.
+        if (atEnd) seq = Math.max(seq, conversation.seq)
+        const read = findChannel(channelId)?.portal.reads[channelId] ?? 0
+        if (seq <= read) return
+        usePortals.getState().markRead(channelId, seq)
+        const pending = save.current
+        if (pending.timer) return
+        pending.timer = setTimeout(() => {
+          pending.timer = null
+          const latest = findChannel(channelId)?.portal.reads[channelId] ?? 0
+          if (latest <= pending.sent) return
+          pending.sent = latest
+          void channelApi.read(channelId, latest).catch(() => undefined)
+        }, READ_SAVE_MS)
+      },
+    }),
+    [channelId, conversation, readSeq],
+  )
 }
 
 function HeaderButton({

@@ -7,8 +7,10 @@ import {
   type Gif,
 } from '@share/shared/chat'
 import { rollCommand } from '@share/shared/dice'
+import { HERE } from '@share/shared/mentions'
 import {
   ArrowDown,
+  AtSign,
   Dices,
   File as FileIcon,
   ImagePlay,
@@ -36,8 +38,15 @@ import { cn } from '@/lib/utils'
 import { formatBytes } from './attachments'
 import { ImageViewer } from './chat-attachment'
 import { MessageRow, Quote } from './chat-message'
-import { useChatBackend, useChatState, type RollSuggestion } from './chat-context'
+import {
+  useChatBackend,
+  useChatState,
+  type MentionTarget,
+  type RollSuggestion,
+} from './chat-context'
 import type { ChatStore, StagedFile } from './chat-store'
+import { NameAvatar } from './media-tile'
+import { completeMention, mentionQueryAt, rankMentions } from './mention-suggest'
 import { stageFiles } from './stage-files'
 import { EmojiPicker } from './emoji-picker'
 import { GifPicker } from './gif-picker'
@@ -98,6 +107,76 @@ export function ChatPanel() {
     }
   }, [messages, localIdentity])
 
+  // Portal channels open at the first new message (marked with a line), once
+  // the history is in; until then nothing counts as seen.
+  const reading = chat.reading
+  const [newFrom, setNewFrom] = useState<string | null>(null)
+  const [positioned, setPositioned] = useState(!reading)
+  useEffect(() => {
+    if (!reading) return
+    let cancelled = false
+    void reading.ready.then(() => {
+      if (cancelled) return
+      requestAnimationFrame(() => {
+        if (cancelled) return
+        const list = listRef.current
+        const first = chat.store
+          .getState()
+          .messages.find(
+            (m) => m.from !== chat.me && (reading.seqOf(m.payload.id) ?? 0) > reading.readSeq,
+          )
+        if (list && first) {
+          setNewFrom(first.payload.id)
+          const row = list.querySelector<HTMLElement>(
+            `[data-msg="${CSS.escape(first.payload.id)}"]`,
+          )
+          if (row) {
+            list.scrollTop +=
+              row.getBoundingClientRect().top - list.getBoundingClientRect().top - 48
+            atBottomRef.current = list.scrollHeight - list.scrollTop - list.clientHeight < 48
+          }
+        }
+        setPositioned(true)
+      })
+    })
+    return () => {
+      cancelled = true
+    }
+    // Once per open chat: `reading` is fixed for it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // Tells what is on screen (on scroll, new messages and focus).
+  const frame = useRef(0)
+  const report = useCallback(() => {
+    if (!reading || !positioned) return
+    cancelAnimationFrame(frame.current)
+    frame.current = requestAnimationFrame(() => {
+      const list = listRef.current
+      if (!list || document.hidden || !document.hasFocus()) return
+      const box = list.getBoundingClientRect()
+      const ids: string[] = []
+      for (const row of list.querySelectorAll<HTMLElement>('[data-msg]')) {
+        const r = row.getBoundingClientRect()
+        // Seen: at least partly inside the visible part of the list.
+        if (r.bottom > box.top + 4 && r.top < box.bottom - 4) ids.push(row.dataset.msg!)
+      }
+      reading.onView(ids, atBottomRef.current)
+    })
+  }, [reading, positioned])
+  useEffect(() => {
+    report()
+  }, [messages, report])
+  useEffect(() => {
+    window.addEventListener('focus', report)
+    document.addEventListener('visibilitychange', report)
+    return () => {
+      window.removeEventListener('focus', report)
+      document.removeEventListener('visibilitychange', report)
+      cancelAnimationFrame(frame.current)
+    }
+  }, [report])
+
   // Images grow when they load: keep the bottom in view.
   useEffect(() => {
     const el = listRef.current
@@ -124,6 +203,7 @@ export function ChatPanel() {
     if (!el) return
     atBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48
     if (atBottomRef.current) setShowJump(false)
+    report()
   }
 
   const jump = () => {
@@ -138,6 +218,7 @@ export function ChatPanel() {
     if (!prev || !sameDay(prev.payload.ts, m.payload.ts)) {
       rows.push(<DaySeparator key={`day-${m.payload.id}`} ts={m.payload.ts} />)
     }
+    if (m.payload.id === newFrom) rows.push(<NewSeparator key="new-messages" />)
     rows.push(
       <MessageRow
         key={m.payload.id}
@@ -218,6 +299,18 @@ export function ChatPanel() {
 
       <DeleteDialog message={toDelete} onClose={() => setToDelete(null)} />
       <ImageViewer image={viewing} onClose={() => setViewing(null)} />
+    </div>
+  )
+}
+
+/** Where the new messages start, when a channel opens with some. */
+function NewSeparator() {
+  return (
+    <div className="my-2 flex items-center gap-2" role="separator" aria-label="Novas mensagens">
+      <span className="bg-danger/70 h-px flex-1" />
+      <span className="bg-danger rounded px-1.5 text-[10px] leading-4 font-bold tracking-wide text-white uppercase">
+        Novas
+      </span>
     </div>
   )
 }
@@ -393,6 +486,36 @@ function Composer() {
   const [active, setActive] = useState(-1)
   const [dismissed, setDismissed] = useState<string | null>(null)
   const showRolls = suggestions.length > 0 && dismissed !== value
+
+  // Typing `@` offers @here and the Portal's members (arrows choose, Enter or Tab fills).
+  const [caret, setCaret] = useState(0)
+  const mentionAt = chat.mentionPeople && !rolling ? mentionQueryAt(value, caret) : null
+  const mentionOptions: MentionOption[] = mentionAt
+    ? [
+        ...(HERE.startsWith(mentionAt.query.toLocaleLowerCase())
+          ? [{ kind: 'here' as const, nickname: HERE }]
+          : []),
+        ...rankMentions(
+          (chat.mentionPeople ?? []).filter((p) => p.id !== chat.me),
+          mentionAt.query,
+        ).map((person) => ({ kind: 'person' as const, nickname: person.nickname, person })),
+      ].slice(0, 8)
+    : []
+  const mentionKey = mentionAt ? `@${mentionAt.start}:${value}` : null
+  const showMentions = !showRolls && mentionOptions.length > 0 && dismissed !== mentionKey
+  const mentionActive = Math.min(Math.max(active, 0), mentionOptions.length - 1)
+  const fillMention = (option: MentionOption) => {
+    if (!mentionAt) return
+    const next = completeMention(value, mentionAt, option.nickname)
+    setValue(next.text.slice(0, CHAT_TEXT_MAX))
+    setActive(-1)
+    setCaret(next.caret)
+    requestAnimationFrame(() => {
+      const el = ref.current
+      el?.focus()
+      el?.setSelectionRange(next.caret, next.caret)
+    })
+  }
   const fill = (s: RollSuggestion) => {
     setValue(`/r ${s.expr} ${s.label}`)
     setActive(-1)
@@ -438,6 +561,55 @@ function Composer() {
                     {s.hint && <span className="text-muted ml-1.5 text-xs">{s.hint}</span>}
                   </span>
                   <span className="text-muted font-mono text-xs">{s.expr}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {showMentions && (
+        <div
+          role="listbox"
+          aria-label="Mencionar"
+          className="border-border bg-surface-2 absolute right-3 bottom-full left-3 z-20 mb-1 overflow-hidden rounded-xl border shadow-xl"
+        >
+          <p className="text-muted border-border flex items-center gap-1.5 border-b px-3 py-1.5 text-[11px]">
+            <AtSign className="size-3.5" /> Mencionar · Enter ou Tab completa · Esc fecha
+          </p>
+          <ul className="max-h-64 overflow-y-auto p-1">
+            {mentionOptions.map((option, i) => (
+              <li key={option.kind === 'here' ? HERE : option.person.id}>
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={i === mentionActive}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => fillMention(option)}
+                  onMouseEnter={() => setActive(i)}
+                  className={cn(
+                    'flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left text-sm',
+                    i === mentionActive ? 'bg-surface-3' : 'hover:bg-surface-3',
+                  )}
+                >
+                  {option.kind === 'here' ? (
+                    <>
+                      <span className="bg-accent/15 text-accent flex size-7 shrink-0 items-center justify-center rounded-full">
+                        <AtSign className="size-3.5" />
+                      </span>
+                      <span className="font-medium">@here</span>
+                      <span className="text-muted ml-auto text-xs">Avisa todos do Portal</span>
+                    </>
+                  ) : (
+                    <>
+                      <NameAvatar
+                        seed={option.person.id}
+                        name={option.person.nickname}
+                        size="xs"
+                        src={option.person.avatarUrl}
+                      />
+                      <span className="min-w-0 truncate font-medium">{option.person.nickname}</span>
+                    </>
+                  )}
                 </button>
               </li>
             ))}
@@ -491,8 +663,10 @@ function Composer() {
           maxLength={CHAT_TEXT_MAX}
           onChange={(e) => {
             setValue(e.target.value)
+            setCaret(e.target.selectionStart)
             setActive(-1)
           }}
+          onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
           onPaste={(e) => {
             const files = [...e.clipboardData.files]
             if (!files.length || editing) return
@@ -500,6 +674,27 @@ function Composer() {
             stageFiles(chat.store, files)
           }}
           onKeyDown={(e) => {
+            if (showMentions) {
+              const n = mentionOptions.length
+              if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault()
+                const step = e.key === 'ArrowDown' ? 1 : -1
+                setActive((mentionActive + step + n) % n)
+                return
+              }
+              if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey)) {
+                e.preventDefault()
+                fillMention(mentionOptions[mentionActive]!)
+                return
+              }
+              if (e.key === 'Escape') {
+                e.preventDefault()
+                e.stopPropagation()
+                setDismissed(mentionKey)
+                setActive(-1)
+                return
+              }
+            }
             if (showRolls) {
               const n = suggestions.length
               if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -584,6 +779,9 @@ function Composer() {
     </div>
   )
 }
+
+type MentionOption =
+  { kind: 'here'; nickname: string } | { kind: 'person'; nickname: string; person: MentionTarget }
 
 function editingFile(store: ChatStore, id: string): boolean {
   return store.getState().messages.find((m) => m.payload.id === id)?.payload.kind === 'file'

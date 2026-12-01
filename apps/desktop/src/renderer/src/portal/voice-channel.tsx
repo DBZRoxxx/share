@@ -5,10 +5,8 @@ import { Button } from '@/components/ui/button'
 import { NameAvatar } from '@/room/media-tile'
 import { useCall, type CallTarget } from '@/stores/call'
 import { usePortals } from '@/stores/portals'
-import { usePortalUi } from './portal-ui'
 
 const NOBODY: VoiceParticipant[] = []
-const invite = () => usePortalUi.getState().set({ inviteOpen: true })
 
 /** A voice channel: join it, or the call itself when the user is in it. */
 export function VoiceChannelView({
@@ -23,7 +21,7 @@ export function VoiceChannelView({
   const here = target?.channelId === channel.id
 
   if (here && status.state === 'connected') {
-    return <InCall label={channel.name} onInvite={invite} />
+    return <InCall label={channel.name} />
   }
   if (here && status.state === 'connecting') {
     return (

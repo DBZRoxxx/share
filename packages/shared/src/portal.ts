@@ -256,6 +256,11 @@ export interface PortalSummary extends Portal {
   channels: PortalChannel[]
   /** Last read seq per text channel id, for unread counts. */
   reads: Record<string, number>
+  /**
+   * Seqs of the caller's unread mentions (`@nickname`, `@here`) per channel
+   * id; one is read once the read seq passes it.
+   */
+  mentions: Record<string, number[]>
 }
 
 /** `GET /api/portals` */
@@ -380,7 +385,7 @@ export type PortalEvent =
 /** What the server publishes to one person. */
 export type UserEvent =
   | { type: 'portals' }
-  /** Companheiros or requests changed (or one of them changed presence). */
+  /** Amigos or requests changed (or one of them changed presence). */
   | { type: 'friends' }
   /** A Sussurro was opened with the person. */
   | { type: 'dms' }

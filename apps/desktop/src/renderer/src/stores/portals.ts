@@ -29,6 +29,8 @@ interface PortalsState {
   bumpChannel: (channelId: string, seq: number) => void
   /** The user has seen a text channel up to `seq`. */
   markRead: (channelId: string, seq: number) => void
+  /** A new message in a channel mentions the user. */
+  addMention: (channelId: string, seq: number) => void
   upsert: (portal: PortalSummary) => void
   drop: (portalId: string) => void
   reset: () => void
@@ -128,6 +130,22 @@ export const usePortals = create<PortalsState>()((set, get) => ({
       return changed ? { portals } : s
     }),
 
+  addMention: (channelId, seq) =>
+    set((s) => {
+      let changed = false
+      const portals = s.portals.map((p) => {
+        if (!p.channels.some((c) => c.id === channelId)) return p
+        const known = p.mentions?.[channelId] ?? []
+        if (known.includes(seq) || (p.reads[channelId] ?? 0) >= seq) return p
+        changed = true
+        return {
+          ...p,
+          mentions: { ...p.mentions, [channelId]: [...known, seq].sort((a, b) => a - b) },
+        }
+      })
+      return changed ? { portals } : s
+    }),
+
   upsert: (portal) =>
     set((s) => {
       const merged = keepNewerSeqs(portal, s.portals)
@@ -151,8 +169,14 @@ function keepNewerSeqs(fresh: PortalSummary, current: PortalSummary[]): PortalSu
   const oldSeq = new Map(old.channels.map((c) => [c.id, c.lastSeq]))
   const reads = { ...fresh.reads }
   for (const [id, seq] of Object.entries(old.reads)) reads[id] = Math.max(reads[id] ?? 0, seq)
+  // Mentions seen live and not in the refetch yet are kept (read ones drop out by seq anyway).
+  const mentions: Record<string, number[]> = { ...fresh.mentions }
+  for (const [id, seqs] of Object.entries(old.mentions ?? {})) {
+    mentions[id] = [...new Set([...(mentions[id] ?? []), ...seqs])].sort((a, b) => a - b)
+  }
   return {
     ...fresh,
+    mentions,
     channels: fresh.channels.map((c) => ({
       ...c,
       lastSeq: Math.max(c.lastSeq, oldSeq.get(c.id) ?? 0),
@@ -177,3 +201,13 @@ export const isUnread = (portal: PortalSummary, channel: PortalChannel) =>
 
 export const portalHasUnread = (portal: PortalSummary) =>
   portal.channels.some((c) => isUnread(portal, c))
+
+/** Unread mentions of the user in a channel (`@nickname`, `@here`). */
+export const unreadMentions = (portal: PortalSummary, channelId: string) => {
+  const read = portal.reads[channelId] ?? 0
+  return (portal.mentions?.[channelId] ?? []).filter((seq) => seq > read).length
+}
+
+/** Unread mentions across the Portal's channels. */
+export const portalMentions = (portal: PortalSummary) =>
+  portal.channels.reduce((n, c) => n + unreadMentions(portal, c.id), 0)

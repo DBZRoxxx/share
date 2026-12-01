@@ -12,14 +12,14 @@ import { usePortalsLive } from '@/portal/live'
 import { PortalSwitcher } from '@/portal/portal-switcher'
 import { UserCardDialog } from '@/components/user-card'
 import { usePresenceBeat } from '@/social/presence'
-import { CharacterScreen, CharactersScreen } from '@/screens/characters'
+import { CharacterScreen } from '@/screens/characters'
 import { CompleteProfileScreen } from '@/screens/complete-profile'
 import { FriendsScreen } from '@/screens/friends'
 import { InviteScreen } from '@/screens/invite'
 import { LoginScreen } from '@/screens/login'
 import { NewPortalScreen } from '@/screens/new-portal'
 import { PortalScreen } from '@/screens/portal'
-import { PortalsScreen } from '@/screens/portals'
+import { HomeScreen } from '@/screens/home'
 import { SheetEditorScreen } from '@/sheets/sheet-editor'
 import { SheetImportScreen } from '@/sheets/import-pdf'
 import { SheetReviewScreen } from '@/sheets/import-review'
@@ -194,9 +194,7 @@ export function App() {
           ) : view.name === 'newPortal' ? (
             <NewPortalScreen />
           ) : view.name === 'friends' ? (
-            <FriendsScreen userId={view.userId} />
-          ) : view.name === 'characters' ? (
-            <CharactersScreen />
+            <FriendsScreen userId={view.userId} requests={!!view.requests} />
           ) : view.name === 'character' ? (
             <CharacterScreen key={view.id} id={view.id} />
           ) : view.name === 'sheetEditor' ? (
@@ -216,7 +214,7 @@ export function App() {
           ) : view.name === 'invite' ? (
             <InviteScreen key={view.code} code={view.code} />
           ) : (
-            <PortalsScreen />
+            <HomeScreen />
           )}
         </ScreenErrorBoundary>
         <PortalSwitcher />

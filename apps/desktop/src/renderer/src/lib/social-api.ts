@@ -11,7 +11,7 @@ import { useAuth } from '@/stores/auth'
 import { WEB_URL } from './config'
 import { apiCall, send } from './portal-api'
 
-/** Companheiros, Sussurros, profile cards, presence and rings (apps/web/app/api/{friends,dms,users,presence}). */
+/** Amigos, Sussurros, profile cards, presence and rings (apps/web/app/api/{friends,dms,users,presence}). */
 export const socialApi = {
   friends: () => apiCall<FriendsResponse>('/api/friends'),
   ask: (nickname: string) =>
@@ -27,6 +27,9 @@ export const socialApi = {
 
   dms: () => apiCall<DmsResponse>('/api/dms'),
   openDm: (userId: string) => apiCall<DmThread>('/api/dms', send('POST', { userId })),
+  /** Accepts a message request, or refuses (hides) it. */
+  respondDm: (channelId: string, state: 'accepted' | 'ignored') =>
+    apiCall<void>(`/api/dms/${channelId}`, send('PATCH', { state })),
   card: (userId: string) => apiCall<UserCard>(`/api/users/${userId}`),
 
   heartbeat: (activity: Activity) => apiCall<void>('/api/presence', send('POST', { activity })),

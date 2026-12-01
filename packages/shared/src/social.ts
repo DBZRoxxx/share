@@ -2,12 +2,12 @@ import { z } from 'zod'
 import { nicknameSchema, type ProfileStatus } from './profile'
 
 /**
- * Companheiros (friends), presence and Sussurros (direct messages). A
+ * Amigos (friends), presence and Sussurros (direct messages). A
  * Sussurro is a channel of kind `dm` between two people: it uses the same
  * message, file and call routes as Portal channels.
  */
 
-/** What someone is doing right now, shown to their companheiros. */
+/** What someone is doing right now, shown to their amigos. */
 export type Activity =
   | { kind: 'voice'; portalName: string; channelName: string }
   /** In a call from a Sussurro. */
@@ -66,7 +66,7 @@ export interface UserSummary {
 /** `GET /api/friends` */
 export interface FriendsResponse {
   friends: (UserSummary & { since: string })[]
-  /** Asked to be the caller's companheiro. */
+  /** Asked to be the caller's amigo. */
   incoming: UserSummary[]
   /** The caller asked them. */
   outgoing: UserSummary[]
@@ -85,7 +85,23 @@ export interface DmThread {
   lastSeq: number
   /** How far the caller read. */
   readSeq: number
+  /** When the newest message was sent (null: none yet). */
+  lastAt: string | null
+  /**
+   * A message request: someone who isn't the caller's amigo wrote first and
+   * the caller hasn't accepted or answered yet. Shown in Solicitações.
+   */
+  request: boolean
+  /**
+   * The other way around: the caller wrote first to someone who isn't their
+   * amigo, and they haven't accepted or answered yet. Shown in Solicitações
+   * enviadas (refusing looks the same as not answering yet).
+   */
+  awaiting: boolean
 }
+
+/** `PATCH /api/dms/<channelId>`: accepts a message request, or refuses (hides) it. */
+export const dmRespondSchema = z.object({ state: z.enum(['accepted', 'ignored']) })
 
 export interface DmsResponse {
   threads: DmThread[]
@@ -100,6 +116,8 @@ export interface UserCard extends UserSummary {
   mutualPortals: { id: string; name: string; iconUrl: string | null; iconHue: number }[]
   /** The caller may send them a Sussurro. */
   canWhisper: boolean
+  /** When they joined Share. */
+  memberSince: string
 }
 
 /** Why a call ended, told to the other side. */

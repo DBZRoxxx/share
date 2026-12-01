@@ -72,7 +72,7 @@ export async function PATCH(request: Request) {
       .set({ ...values, updatedAt: new Date() })
       .where(eq(users.id, me.user.id))
       .returning()
-    // A new status, name or photo shows up in companheiros' lists and Portal members.
+    // A new status, name or photo shows up in amigos' lists and Portal members.
     if (
       (update.status !== undefined && update.status !== me.user.status) ||
       update.nickname !== undefined ||

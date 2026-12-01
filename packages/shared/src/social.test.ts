@@ -40,7 +40,7 @@ describe('presence', () => {
     expect(presenceHeartbeatSchema.safeParse({ activity: { kind: 'dance' } }).success).toBe(false)
   })
 
-  it('asks for companheiros by nickname', () => {
+  it('asks for amigos by nickname', () => {
     expect(friendRequestSchema.parse({ nickname: '  Kai ' })).toEqual({ nickname: 'Kai' })
     expect(friendRequestSchema.safeParse({ nickname: 'a  b' }).success).toBe(false)
   })

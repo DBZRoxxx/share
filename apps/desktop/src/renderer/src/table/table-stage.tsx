@@ -1,4 +1,4 @@
-import { useParticipants, useRoomContext, useTracks } from '@livekit/components-react'
+import { useParticipants, useTracks } from '@livekit/components-react'
 import { canPublish, canSendNote, TABLE_SYSTEMS, type TableDetail } from '@share/shared/table'
 import { Track } from 'livekit-client'
 import {
@@ -32,8 +32,7 @@ import { ControlBar, useMediaToggles } from '@/room/control-bar'
 import { MediaTile } from '@/room/media-tile'
 import { useRoomUi } from '@/room/room-ui'
 import type {} from '@/room/screen-share'
-import { SidePanel } from '@/room/side-panel'
-import { useRoomChatBackend } from '@/room/use-chat'
+import { WatchPartyPanel } from '@/music/watch-party-panel'
 import { SessionSheet, useSeatBars } from '@/sheets/table-characters'
 import { useCall } from '@/stores/call'
 import { useTableCharacters } from '@/stores/sheets'
@@ -72,13 +71,7 @@ export function TableStage({
     () => new Map(screenTracks.map((t) => [t.participant.identity, t])),
     [screenTracks],
   )
-  const roomChat = useRoomChatBackend(
-    useRoomContext(),
-    useCall((s) => s.target?.roomId ?? ''),
-    table.name,
-  )
-  const roomPanel = useRoomUi((s) => s.panel)
-  const showCallPanel = roomPanel === 'music'
+  const showCallPanel = useRoomUi((s) => s.musicOpen)
   const [tab, setTab] = useState<'chat' | 'dice' | 'sheet'>('chat')
   const bars = useSeatBars(id)
   const full = useTableUi((s) => s.fullscreen)
@@ -88,7 +81,7 @@ export function TableStage({
   const asideHidden = useTableUi((s) => !!s.asideHidden[id])
   const asideShown = !showCallPanel && !asideHidden
   const showAside = (next: 'chat' | 'dice' | 'sheet') => {
-    useRoomUi.getState().setPanel(null)
+    useRoomUi.getState().setMusicOpen(false)
     useTableUi.getState().setAsideHidden(id, false)
     setTab(next)
   }
@@ -117,7 +110,7 @@ export function TableStage({
 
   // The side panel sits under the Mestre, in the top right corner of the mesa.
   const panel = showCallPanel ? (
-    <SidePanel chat={roomChat} onChat={() => showAside('chat')} />
+    <WatchPartyPanel className="m-2 ml-0" />
   ) : asideShown ? (
     <aside
       className={cn(
@@ -190,7 +183,7 @@ export function TableStage({
         {spotTrack && (
           <div className="absolute inset-1.5 z-10 overflow-hidden rounded-[18px] bg-black">
             <div className="h-full w-full [&>*]:h-full">
-              <MediaTile trackRef={spotTrack} variant="main" doubleClick="fullscreen" />
+              <MediaTile trackRef={spotTrack} variant="main" clickToSpotlight={false} />
             </div>
             {/* The map waits in the corner, like one more thing to put in the middle. */}
             <button

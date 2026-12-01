@@ -44,7 +44,6 @@ export const sheetApi = {
 
   tableCharacters: (channelId: string) =>
     apiCall<CharactersResponse>(`/api/tables/${channelId}/characters`),
-  myCharacters: () => apiCall<CharactersResponse>('/api/me/characters'),
   createCharacter: (channelId: string, templateId: string, name: string) =>
     apiCall<CharacterResponse>(
       `/api/tables/${channelId}/characters`,

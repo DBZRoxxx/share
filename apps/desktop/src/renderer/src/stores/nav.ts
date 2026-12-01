@@ -11,10 +11,11 @@ export type View =
   /** `channelId`: the text or voice channel open in the Portal (null: pick one). */
   | { name: 'portal'; portalId: string; channelId: string | null }
   | { name: 'invite'; code: string }
-  /** Companheiros, with the Sussurro with `userId` open. */
-  | { name: 'friends'; userId: string | null }
-  /** Personagens: every character of the user. */
-  | { name: 'characters' }
+  /**
+   * Amigos, with the Sussurro with `userId` open; or, with `requests`,
+   * Solicitações (friend and message requests).
+   */
+  | { name: 'friends'; userId: string | null; requests?: boolean }
   /** One character's sheet; `back` is the screen it was opened from. */
   | { name: 'character'; id: string; back: View }
   /** The sheet editor (B13) for a template of a mesa. */
@@ -25,6 +26,7 @@ export type View =
   | { name: 'sheetReview'; templateId: string; channelId: string; back: View }
 
 const LAST_CHANNEL_KEY = 'share-last-channel'
+const LAST_PORTAL_KEY = 'share-last-portal'
 
 function readLastChannels(): Record<string, string> {
   try {
@@ -40,12 +42,14 @@ interface NavState {
   view: View
   /** The channel last open in each Portal, to go back to it. */
   lastChannel: Record<string, string>
+  /** The Portal last open, where the app starts. */
+  lastPortal: string | null
   goPortals: () => void
   goNewPortal: () => void
   openPortal: (portalId: string, channelId?: string | null) => void
   openInvite: (code: string) => void
   openFriends: (userId?: string | null) => void
-  goCharacters: () => void
+  openRequests: () => void
   /** Opens a character, coming back to the current screen. */
   openCharacter: (id: string) => void
   openSheetEditor: (templateId: string, channelId: string) => void
@@ -59,6 +63,7 @@ interface NavState {
 export const useNav = create<NavState>()((set, get) => ({
   view: { name: 'portals' },
   lastChannel: readLastChannels(),
+  lastPortal: localStorage.getItem(LAST_PORTAL_KEY),
   goPortals: () => set({ view: { name: 'portals' } }),
   goNewPortal: () => set({ view: { name: 'newPortal' } }),
   openPortal: (portalId, channelId) => {
@@ -66,12 +71,17 @@ export const useNav = create<NavState>()((set, get) => ({
     set((s) => {
       const lastChannel = chosen ? { ...s.lastChannel, [portalId]: chosen } : s.lastChannel
       if (chosen) localStorage.setItem(LAST_CHANNEL_KEY, JSON.stringify(lastChannel))
-      return { view: { name: 'portal', portalId, channelId: chosen }, lastChannel }
+      localStorage.setItem(LAST_PORTAL_KEY, portalId)
+      return {
+        view: { name: 'portal', portalId, channelId: chosen },
+        lastChannel,
+        lastPortal: portalId,
+      }
     })
   },
   openInvite: (code) => set({ view: { name: 'invite', code } }),
   openFriends: (userId) => set({ view: { name: 'friends', userId: userId ?? null } }),
-  goCharacters: () => set({ view: { name: 'characters' } }),
+  openRequests: () => set({ view: { name: 'friends', userId: null, requests: true } }),
   openCharacter: (id) => set((s) => ({ view: { name: 'character', id, back: s.view } })),
   openSheetEditor: (templateId, channelId) =>
     set((s) => ({ view: { name: 'sheetEditor', templateId, channelId, back: s.view } })),
@@ -102,7 +112,7 @@ export function goToCall(target: CallTarget) {
   else nav.openFriends(target.peerId ?? null)
 }
 
-/** The Sussurro on screen, if Companheiros is open. */
+/** The Sussurro on screen, if Amigos is open. */
 export function openWhisperUserId(): string | null {
   const { view } = useNav.getState()
   return view.name === 'friends' ? view.userId : null

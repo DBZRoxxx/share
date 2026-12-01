@@ -1,6 +1,7 @@
 import { isImageMime, type Attachment } from '@share/shared/chat'
 import {
   AlertTriangle,
+  Copy,
   Download,
   File as FileIcon,
   FileArchive,
@@ -10,10 +11,16 @@ import {
   Loader2,
   RotateCw,
 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { Dialog as DialogPrimitive } from 'radix-ui'
+import { useEffect, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent } from '@/components/ui/primitives'
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger,
+} from '@/components/ui/primitives'
 import { cn } from '@/lib/utils'
 import {
   AUTO_DOWNLOAD_MAX,
@@ -123,12 +130,14 @@ export function ImageAttachment({
         />
       )}
       {url ? (
-        <button
-          type="button"
-          className="absolute inset-0 cursor-zoom-in"
-          aria-label={`Abrir ${file.name}`}
-          onClick={() => onOpen(file, url)}
-        />
+        <ImageMenu file={file} url={url}>
+          <button
+            type="button"
+            className="absolute inset-0 cursor-zoom-in"
+            aria-label={`Abrir ${file.name}`}
+            onClick={() => onOpen(file, url)}
+          />
+        </ImageMenu>
       ) : (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-black/35 p-2 text-center text-xs text-white">
           {needsClick || state?.status === 'unavailable' ? (
@@ -255,7 +264,57 @@ export function FileAttachment({
   )
 }
 
-/** Full-size image viewer. */
+/** Copies an image (already downloaded, so a blob: URL) to the clipboard as PNG. */
+async function copyImage(url: string) {
+  const img = new Image()
+  img.src = url
+  await img.decode()
+  const canvas = document.createElement('canvas')
+  canvas.width = img.naturalWidth
+  canvas.height = img.naturalHeight
+  canvas.getContext('2d')?.drawImage(img, 0, 0)
+  const png = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
+  if (!png) throw new Error('no image')
+  await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })])
+}
+
+/** Right-click on an image: copy it or save it. */
+function ImageMenu({
+  file,
+  url,
+  children,
+}: {
+  file: Attachment
+  url: string
+  children: ReactNode
+}) {
+  const roomId = useChatBackend().id
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
+      <ContextMenuContent className="min-w-48">
+        <ContextMenuItem
+          onSelect={() =>
+            void copyImage(url).then(
+              () => toast('Imagem copiada.'),
+              () => toast.error('Não foi possível copiar a imagem.'),
+            )
+          }
+        >
+          <Copy /> Copiar imagem
+        </ContextMenuItem>
+        <ContextMenuItem onSelect={() => void save(roomId, file)}>
+          <Download /> Baixar imagem
+        </ContextMenuItem>
+      </ContextMenuContent>
+    </ContextMenu>
+  )
+}
+
+/**
+ * Full-size image: just the picture over a dark backdrop, no frame. Esc or a
+ * click outside it closes; right-click copies or saves it.
+ */
 export function ImageViewer({
   image,
   onClose,
@@ -263,37 +322,30 @@ export function ImageViewer({
   image: { file: Attachment; url: string } | null
   onClose: () => void
 }) {
-  const roomId = useChatBackend().id
-  const [saving, setSaving] = useState(false)
   return (
-    <Dialog open={!!image} onOpenChange={(open) => !open && onClose()}>
+    <DialogPrimitive.Root open={!!image} onOpenChange={(open) => !open && onClose()}>
       {image && (
-        <DialogContent
-          title={image.file.name}
-          description={formatBytes(image.file.size)}
-          className="w-[min(1200px,calc(100vw-2rem))]"
-        >
-          <div className="flex min-h-0 flex-1 items-center justify-center px-6">
-            <img
-              src={image.url}
-              alt={image.file.name}
-              className="max-h-[calc(100vh-14rem)] max-w-full rounded-lg object-contain"
-            />
-          </div>
-          <div className="flex justify-end gap-2 px-6 py-4">
-            <Button
-              variant="primary"
-              disabled={saving}
-              onClick={() => {
-                setSaving(true)
-                void save(roomId, image.file).finally(() => setSaving(false))
-              }}
-            >
-              <Download /> Salvar
-            </Button>
-          </div>
-        </DialogContent>
+        <DialogPrimitive.Portal>
+          <DialogPrimitive.Overlay className="animate-fade-in fixed inset-0 z-50 bg-black/85" />
+          <DialogPrimitive.Content
+            aria-describedby={undefined}
+            onClick={(e) => {
+              if (e.target === e.currentTarget) onClose()
+            }}
+            className="animate-fade-in fixed inset-0 z-50 flex items-center justify-center p-10 outline-none"
+          >
+            <DialogPrimitive.Title className="sr-only">{image.file.name}</DialogPrimitive.Title>
+            <ImageMenu file={image.file} url={image.url}>
+              <img
+                src={image.url}
+                alt={image.file.name}
+                draggable={false}
+                className="animate-scale-in max-h-full max-w-full rounded-md object-contain shadow-2xl shadow-black/60"
+              />
+            </ImageMenu>
+          </DialogPrimitive.Content>
+        </DialogPrimitive.Portal>
       )}
-    </Dialog>
+    </DialogPrimitive.Root>
   )
 }
