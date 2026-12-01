@@ -7,7 +7,15 @@
 // its own shell hash equals the one in hot.json, i.e. nothing outside the
 // renderer changed (main process, preload, Electron, native modules).
 import { createHash } from 'node:crypto'
-import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -25,8 +33,17 @@ function listFiles(dir) {
     .sort()
 }
 
+/**
+ * A dependency's installed version. Read from the node_modules folders Node
+ * would search: `require.resolve('<name>/package.json')` fails for packages
+ * whose `exports` leave package.json out (pixi.js).
+ */
 function versionOf(name) {
-  return JSON.parse(readFileSync(require.resolve(`${name}/package.json`), 'utf8')).version
+  for (const dir of require.resolve.paths(name) ?? []) {
+    const file = join(dir, name, 'package.json')
+    if (existsSync(file)) return JSON.parse(readFileSync(file, 'utf8')).version
+  }
+  throw new Error(`${name} is not installed`)
 }
 
 // --- shell hash ------------------------------------------------------------
