@@ -1,4 +1,3 @@
-import { useParticipants } from '@livekit/components-react'
 import { X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useCurrentItem } from '@/music/music-store'
@@ -6,33 +5,28 @@ import { MusicPanel } from '@/music/music-panel'
 import { ChatProvider, type ChatBackend } from './chat-context'
 import { ChatPanel } from './chat-panel'
 import { useChat } from './chat-store'
-import { ParticipantsPanel, type PeopleGroups } from './participants-panel'
 import { useRoomUi, type SidePanel as Tab } from './room-ui'
 
-/** Right-hand panel with the chat, the people list and the music as tabs. */
+/**
+ * Right-hand panel with the chat and the music as tabs. Who is in the call
+ * shows under the channel in the Portal's sidebar instead.
+ */
 export function SidePanel({
-  onInvite,
   chat,
   onChat,
-  groupOf,
 }: {
-  onInvite?: () => void
   chat: ChatBackend
   /** The view's own chat: the Chat tab hands over to it instead of the call's chat. */
   onChat?: () => void
-  /** Sections in the people list (e.g. Mestre, Players, Espectadores at a mesa). */
-  groupOf?: PeopleGroups
 }) {
   const panel = useRoomUi((s) => s.panel)
   const setPanel = useRoomUi((s) => s.setPanel)
-  const participants = useParticipants()
   const unread = useChat((s) => s.unread)
   const playing = !!useCurrentItem()
   if (!panel) return null
 
-  const tabs: { id: Tab; label: string; count?: number; badge?: number; live?: boolean }[] = [
+  const tabs: { id: Tab; label: string; badge?: number; live?: boolean }[] = [
     { id: 'chat', label: 'Chat', badge: unread },
-    { id: 'people', label: 'Pessoas', count: participants.length },
     { id: 'music', label: 'Música', live: playing },
   ]
 
@@ -57,7 +51,6 @@ export function SidePanel({
               )}
             >
               {t.label}
-              {t.count !== undefined && <span className="text-muted text-xs">{t.count}</span>}
               {t.live && <span className="bg-accent size-1.5 rounded-full" aria-label="Tocando" />}
               {!!t.badge && panel !== t.id && (
                 <span className="bg-accent text-accent-fg flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-semibold">
@@ -80,10 +73,8 @@ export function SidePanel({
         <ChatProvider value={chat}>
           <ChatPanel />
         </ChatProvider>
-      ) : panel === 'music' ? (
-        <MusicPanel />
       ) : (
-        <ParticipantsPanel onInvite={onInvite} groupOf={groupOf} />
+        <MusicPanel />
       )}
     </aside>
   )

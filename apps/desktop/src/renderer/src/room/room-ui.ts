@@ -2,7 +2,7 @@ import { Track, type Participant } from 'livekit-client'
 import { create } from 'zustand'
 
 export type LayoutMode = 'grid' | 'spotlight'
-export type SidePanel = 'chat' | 'people' | 'music'
+export type SidePanel = 'chat' | 'music'
 
 /** Stage key of the watch party tile (the room's YouTube video). */
 export const WATCH_KEY = 'watch-party'

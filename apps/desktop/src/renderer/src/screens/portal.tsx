@@ -8,21 +8,20 @@ import {
   Eye,
   Hash,
   HeadphoneOff,
-  Headphones,
   LogOut,
-  Mic,
   MicOff,
-  PhoneOff,
   Plus,
   Settings,
   Swords,
   UserPlus,
   Video,
   Volume2,
+  VolumeX,
 } from 'lucide-react'
 import { useEffect, useMemo } from 'react'
 import { useParticipants } from '@livekit/components-react'
 import { toast } from 'sonner'
+import { VoicePanel } from '@/call/voice-panel'
 import { PortalIcon } from '@/components/portal-icon'
 import { TitleBar } from '@/components/title-bar'
 import {
@@ -47,10 +46,11 @@ import { NewTableDialog } from '@/table/new-table-dialog'
 import { TableView } from '@/table/table-view'
 import { VoiceChannelView } from '@/portal/voice-channel'
 import { NameAvatar } from '@/room/media-tile'
-import { useMediaToggles } from '@/room/control-bar'
+import { ParticipantMenu } from '@/room/participant-menu'
 import { useAuth } from '@/stores/auth'
 import { useCall } from '@/stores/call'
-import { goToCall, useNav } from '@/stores/nav'
+import { usePrefs } from '@/stores/prefs'
+import { useNav } from '@/stores/nav'
 import { isUnread, usePortals } from '@/stores/portals'
 import { useTables } from '@/stores/tables'
 
@@ -251,7 +251,7 @@ function Sidebar({ portal, channelId }: { portal: PortalSummary; channelId: stri
         </Section>
       </nav>
 
-      <CallBar />
+      <VoicePanel />
     </aside>
   )
 }
@@ -438,7 +438,10 @@ function LiveVoicePeople({ tags }: { tags: Map<string, TableTag> }) {
 type VoiceRow = VoiceParticipant & { speaking: boolean }
 const TAG_ORDER: Record<TableTag, number> = { mestre: 0, jogador: 1, espectador: 2 }
 
+/** Right-click on someone: their volume and a mute, just for this computer. */
 function PeopleList({ people, tags }: { people: VoiceRow[]; tags: Map<string, TableTag> }) {
+  const me = useAuth((s) => s.profile?.id)
+  const peerAudio = usePrefs((s) => s.peerAudio)
   if (!people.length) return null
   // At a mesa: the Mestre first, then the players, then who is watching.
   const rows = tags.size
@@ -453,144 +456,58 @@ function PeopleList({ people, tags }: { people: VoiceRow[]; tags: Map<string, Ta
       {rows.map((p) => {
         const tag = tags.get(p.identity)
         return (
-          <li
+          <ParticipantMenu
             key={p.identity}
-            className={cn(
-              'flex items-center gap-2 rounded-md px-2 py-1 text-[13px]',
-              p.speaking ? 'text-fg' : 'text-muted',
-            )}
+            identity={p.identity}
+            name={p.name}
+            self={p.identity === me}
           >
-            <NameAvatar
-              seed={p.identity}
-              name={p.name}
-              size="xs"
-              src={p.avatarUrl ?? undefined}
-              speaking={p.speaking}
-            />
-            <span className="min-w-0 flex-1 truncate">{p.name}</span>
-            {tag === 'mestre' && (
-              <Crown className="text-warning size-3.5 shrink-0" aria-label="Mestre" />
-            )}
-            {p.screen && (
-              <span className="bg-danger rounded px-1 text-[9px] leading-4 font-bold tracking-wider text-white">
-                AO VIVO
-              </span>
-            )}
-            {p.camera && <Video className="size-3.5 shrink-0" aria-label="Câmera ligada" />}
-            {p.deafened ? (
-              <HeadphoneOff className="text-danger size-3.5 shrink-0" aria-label="Ensurdecido" />
-            ) : tag === 'espectador' ? (
-              <Eye className="size-3.5 shrink-0" aria-label="Assistindo" />
-            ) : (
-              p.muted && (
-                <MicOff
+            <li
+              className={cn(
+                'data-[state=open]:bg-surface-2 flex items-center gap-2 rounded-md px-2 py-1 text-[13px]',
+                p.speaking ? 'text-fg' : 'text-muted',
+              )}
+            >
+              <NameAvatar
+                seed={p.identity}
+                name={p.name}
+                size="xs"
+                src={p.avatarUrl ?? undefined}
+                speaking={p.speaking}
+              />
+              <span className="min-w-0 flex-1 truncate">{p.name}</span>
+              {tag === 'mestre' && (
+                <Crown className="text-warning size-3.5 shrink-0" aria-label="Mestre" />
+              )}
+              {peerAudio[p.identity]?.muted && (
+                <VolumeX
                   className="text-danger size-3.5 shrink-0"
-                  aria-label="Microfone desligado"
+                  aria-label="Áudio silenciado para você"
                 />
-              )
-            )}
-          </li>
+              )}
+              {p.screen && (
+                <span className="bg-danger rounded px-1 text-[9px] leading-4 font-bold tracking-wider text-white">
+                  AO VIVO
+                </span>
+              )}
+              {p.camera && <Video className="size-3.5 shrink-0" aria-label="Câmera ligada" />}
+              {p.deafened ? (
+                <HeadphoneOff className="text-danger size-3.5 shrink-0" aria-label="Ensurdecido" />
+              ) : tag === 'espectador' ? (
+                <Eye className="size-3.5 shrink-0" aria-label="Assistindo" />
+              ) : (
+                p.muted && (
+                  <MicOff
+                    className="text-danger size-3.5 shrink-0"
+                    aria-label="Microfone desligado"
+                  />
+                )
+              )}
+            </li>
+          </ParticipantMenu>
         )
       })}
     </ul>
-  )
-}
-
-/** "Na voz: Saguão" with mic and leave, wherever the user is in the Portal. */
-function CallBar() {
-  const target = useCall((s) => s.target)
-  const state = useCall((s) => s.status.state)
-  if (!target) return null
-  return (
-    <div className="border-border bg-surface-2/60 flex items-center gap-2 border-t p-2">
-      <button
-        type="button"
-        onClick={() => goToCall(target)}
-        className="min-w-0 flex-1 rounded-lg px-1 text-left"
-      >
-        <span
-          className={cn(
-            'block text-xs font-semibold',
-            state === 'connected'
-              ? 'text-success'
-              : state === 'connecting'
-                ? 'text-warning'
-                : 'text-danger',
-          )}
-        >
-          {state === 'connected'
-            ? 'Na voz'
-            : state === 'connecting'
-              ? 'Conectando…'
-              : 'Fora da voz'}
-        </span>
-        <span className="text-muted block truncate text-xs">
-          {target.name} · {target.place}
-        </span>
-      </button>
-      {state === 'connected' && (
-        <>
-          <MicToggle />
-          <DeafenToggle />
-        </>
-      )}
-      <Tooltip content="Sair da voz">
-        <button
-          type="button"
-          aria-label="Sair da voz"
-          onClick={() => useCall.getState().leave()}
-          className="text-muted hover:bg-danger/20 hover:text-danger rounded-lg p-1.5"
-        >
-          <PhoneOff className="size-4" />
-        </button>
-      </Tooltip>
-    </div>
-  )
-}
-
-function MicToggle() {
-  const { isMicrophoneEnabled, toggleMic, busy } = useMediaToggles()
-  const label = isMicrophoneEnabled ? 'Desligar microfone' : 'Ligar microfone'
-  return (
-    <Tooltip content={label} shortcut="Ctrl+Shift+M">
-      <button
-        type="button"
-        aria-label={label}
-        aria-pressed={!isMicrophoneEnabled}
-        disabled={!!busy}
-        onClick={() => void toggleMic()}
-        className={cn(
-          'rounded-lg p-1.5 disabled:opacity-60',
-          isMicrophoneEnabled
-            ? 'text-muted hover:bg-surface-3 hover:text-fg'
-            : 'bg-danger/20 text-danger',
-        )}
-      >
-        {isMicrophoneEnabled ? <Mic className="size-4" /> : <MicOff className="size-4" />}
-      </button>
-    </Tooltip>
-  )
-}
-
-function DeafenToggle() {
-  const { deafened, toggleDeafen, busy } = useMediaToggles()
-  const label = deafened ? 'Desativar ensurdecer' : 'Ensurdecer'
-  return (
-    <Tooltip content={label} shortcut="Ctrl+Shift+D">
-      <button
-        type="button"
-        aria-label={label}
-        aria-pressed={deafened}
-        disabled={!!busy}
-        onClick={() => void toggleDeafen()}
-        className={cn(
-          'rounded-lg p-1.5 disabled:opacity-60',
-          deafened ? 'bg-danger/20 text-danger' : 'text-muted hover:bg-surface-3 hover:text-fg',
-        )}
-      >
-        {deafened ? <HeadphoneOff className="size-4" /> : <Headphones className="size-4" />}
-      </button>
-    </Tooltip>
   )
 }
 

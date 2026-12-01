@@ -31,7 +31,7 @@ import { ChatPanel } from '@/room/chat-panel'
 import { ControlBar, useMediaToggles } from '@/room/control-bar'
 import { MediaTile } from '@/room/media-tile'
 import { useRoomUi } from '@/room/room-ui'
-import type { ScreenShareController } from '@/room/screen-share'
+import type {} from '@/room/screen-share'
 import { SidePanel } from '@/room/side-panel'
 import { useRoomChatBackend } from '@/room/use-chat'
 import { SessionSheet, useSeatBars } from '@/sheets/table-characters'
@@ -51,12 +51,10 @@ import { NoteComposer, writeNote } from './notes'
 export function TableStage({
   table,
   chat,
-  controller,
   onLobby,
 }: {
   table: TableDetail
   chat: ChatBackend
-  controller: ScreenShareController
   /** Shows the mesa's lobby (next session, characters) without leaving the call. */
   onLobby: () => void
 }) {
@@ -80,7 +78,7 @@ export function TableStage({
     table.name,
   )
   const roomPanel = useRoomUi((s) => s.panel)
-  const showCallPanel = roomPanel === 'music' || roomPanel === 'people'
+  const showCallPanel = roomPanel === 'music'
   const [tab, setTab] = useState<'chat' | 'dice' | 'sheet'>('chat')
   const bars = useSeatBars(id)
   const full = useTableUi((s) => s.fullscreen)
@@ -113,24 +111,13 @@ export function TableStage({
     setSpot((cur) =>
       cur && cur.identity === next.identity && cur.source === next.source ? null : next,
     )
-  const tagByUser = useMemo(() => new Map(table.members.map((m) => [m.userId, m.tag])), [table])
-  const peopleGroups = useMemo(
-    () => ({
-      order: ['Mestre', 'Players', 'Espectadores'],
-      of: (p: { identity: string }) => {
-        const tag = tagByUser.get(p.identity)
-        return tag === 'mestre' ? 'Mestre' : tag === 'jogador' ? 'Players' : 'Espectadores'
-      },
-    }),
-    [tagByUser],
-  )
   const mayNote = table.members.some(
     (m) => m.userId !== table.me?.userId && canSendNote(table.me, [m]),
   )
 
   // The side panel sits under the Mestre, in the top right corner of the mesa.
   const panel = showCallPanel ? (
-    <SidePanel chat={roomChat} onChat={() => showAside('chat')} groupOf={peopleGroups} />
+    <SidePanel chat={roomChat} onChat={() => showAside('chat')} />
   ) : asideShown ? (
     <aside
       className={cn(
@@ -242,18 +229,7 @@ export function TableStage({
         onLobby={onLobby}
       />
       {play}
-      <ControlBar
-        controller={controller}
-        onLeave={() => useCall.getState().leave()}
-        leaveLabel="Sair da mesa"
-        hideLayout
-        chat={{ active: asideShown && tab === 'chat', toggle: toggleChat }}
-        watchOnly={
-          canPublish(table.me)
-            ? undefined
-            : 'Espectadores assistem e escrevem no chat. O Mestre pode te sentar à mesa como Jogador.'
-        }
-      />
+      <ControlBar hideLayout chat={{ active: asideShown && tab === 'chat', toggle: toggleChat }} />
       <NoteComposer table={table} />
     </div>
   )

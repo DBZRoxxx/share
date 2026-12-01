@@ -1,4 +1,3 @@
-import type { Participant } from 'livekit-client'
 import type { ReactNode } from 'react'
 import {
   ContextMenu,
@@ -13,29 +12,33 @@ import { PEER_VOLUME_MAX, peerAudioOf } from '@/stores/peer-audio'
 import { usePrefs } from '@/stores/prefs'
 
 /**
- * Right-click menu on a person (people list, camera/avatar tile): their volume
- * up to 200% and a mute, both for this computer only and remembered. Your own
- * entries get no menu.
+ * Right-click menu on a person (who is in a voice channel in the Portal's
+ * sidebar, camera/avatar tile): their volume up to 200% and a mute, both for
+ * this computer only and remembered. Your own entries get no menu.
  */
 export function ParticipantMenu({
-  participant,
+  identity,
   name,
+  self,
   children,
 }: {
-  participant: Participant
+  /** LiveKit identity, which is the user id. */
+  identity: string
   name: string
+  /** The user themself: no menu. */
+  self: boolean
   /** The element to right-click; it must accept a ref and props (asChild). */
   children: ReactNode
 }) {
-  if (participant.isLocal) return children
+  if (self) return children
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
       <ContextMenuContent className="w-64">
         <ContextMenuLabel className="truncate">{name}</ContextMenuLabel>
-        <PeerVolume identity={participant.identity} />
+        <PeerVolume identity={identity} />
         <ContextMenuSeparator />
-        <PeerMute identity={participant.identity} />
+        <PeerMute identity={identity} />
       </ContextMenuContent>
     </ContextMenu>
   )
