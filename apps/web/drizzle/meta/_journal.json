@@ -78,6 +78,13 @@
       "when": 1796058068792,
       "tag": "0010_vtt_fog",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796099225988,
+      "tag": "0011_soundboard",
+      "breakpoints": true
     }
   ]
 }

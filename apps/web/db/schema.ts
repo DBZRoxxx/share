@@ -9,6 +9,7 @@ import {
   pgEnum,
   pgTable,
   primaryKey,
+  real,
   text,
   timestamp,
   uniqueIndex,
@@ -646,3 +647,39 @@ export const vttFog = pgTable(
 export type VttAssetRow = typeof vttAssets.$inferSelect
 export type VttSceneRow = typeof vttScenes.$inferSelect
 export type VttItemRow = typeof vttItems.$inferSelect
+
+// ── Painel de sons ───────────────────────────────────────────────────────────
+
+/**
+ * The soundboard of a Portal: short sounds in the private Blob store that
+ * anyone in one of its calls plays for everyone (packages/shared/src/soundboard.ts).
+ */
+export const portalSounds = pgTable(
+  'portal_sounds',
+  {
+    /** Chosen by the app: it is part of the upload's pathname. */
+    id: uuid('id').primaryKey(),
+    portalId: uuid('portal_id')
+      .notNull()
+      .references(() => portals.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    emoji: text('emoji'),
+    /** 0–1: how loud it plays for everyone. */
+    volume: real('volume').notNull().default(1),
+    durationMs: integer('duration_ms').notNull(),
+    pathname: text('pathname').notNull(),
+    contentType: text('content_type').notNull(),
+    bytes: integer('bytes').notNull(),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('portal_sounds_portal').on(t.portalId, t.createdAt),
+    check('portal_sounds_name', sql`char_length(${t.name}) between 1 and 32`),
+    check('portal_sounds_emoji', sql`${t.emoji} is null or char_length(${t.emoji}) <= 32`),
+    check('portal_sounds_volume', sql`${t.volume} between 0 and 1`),
+    check('portal_sounds_duration', sql`${t.durationMs} between 1 and 10000`),
+  ],
+)
+
+export type PortalSoundRow = typeof portalSounds.$inferSelect

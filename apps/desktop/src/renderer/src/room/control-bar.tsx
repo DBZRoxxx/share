@@ -17,7 +17,7 @@ import {
   Settings,
   Users,
 } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useState, type ComponentProps, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Tooltip } from '@/components/ui/primitives'
@@ -27,23 +27,26 @@ import { cn } from '@/lib/utils'
 import { usesPushToTalk } from '@/audio/mic-chain'
 import { useMic } from '@/audio/mic-state'
 import { useMusic } from '@/music/music-store'
+import { SoundboardButton } from '@/soundboard/soundboard-button'
+import { useCall } from '@/stores/call'
 import { usePrefs } from '@/stores/prefs'
 import { useChat } from './chat-store'
 import { useRoomUi } from './room-ui'
 import { useSettingsUi } from '@/stores/settings-ui'
 import { useScreenShareState, type ScreenShareController } from './screen-share'
 
-function ControlButton({
+/** A round button of the bar. Extra props reach the <button> (it can be a popover's trigger). */
+export function ControlButton({
   label,
   shortcut,
   active,
   danger,
   busy,
   live,
-  onClick,
   children,
   badge,
-}: {
+  ...rest
+}: Omit<ComponentProps<'button'>, 'children'> & {
   label: string
   shortcut?: string
   active?: boolean
@@ -51,7 +54,6 @@ function ControlButton({
   busy?: boolean
   /** Ring around the button: the mic is transmitting right now. */
   live?: boolean
-  onClick: () => void
   children: ReactNode
   badge?: ReactNode
 }) {
@@ -61,7 +63,7 @@ function ControlButton({
         type="button"
         aria-label={label}
         aria-pressed={active}
-        onClick={onClick}
+        {...rest}
         disabled={busy}
         className={cn(
           'relative flex size-12 items-center justify-center rounded-2xl transition-colors disabled:opacity-60 [&_svg]:size-5',
@@ -160,6 +162,8 @@ export function ControlBar({
   const setSettingsOpen = useSettingsUi((s) => s.setOpen)
   const transmitting = useMic((s) => !!s.level?.open)
   const pttKey = usePrefs((s) => (usesPushToTalk(s.audio) ? s.audio.pttBinding?.label : null))
+  // The painel de sons belongs to a Portal: not in Sussurro calls.
+  const portalId = useCall((s) => s.target?.portalId ?? null)
 
   const sharing = share.status === 'live'
 
@@ -262,6 +266,8 @@ export function ControlBar({
             {layout === 'grid' ? <RectangleHorizontal /> : <LayoutGrid />}
           </ControlButton>
         )}
+
+        {portalId && !watchOnly && <SoundboardButton portalId={portalId} />}
 
         <div className="bg-border mx-1 h-8 w-px" />
 

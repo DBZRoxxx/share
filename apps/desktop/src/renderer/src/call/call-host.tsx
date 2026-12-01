@@ -29,6 +29,7 @@ import { ScreenPicker } from '@/room/screen-picker'
 import { ScreenShareController } from '@/room/screen-share'
 import { useChatTransport } from '@/room/use-chat'
 import { useProfileSync } from '@/room/use-profile-sync'
+import { useSoundboardTransport } from '@/soundboard/use-soundboard'
 import { useAvatarSync } from '@/stores/avatars'
 import { useCall, type CallTarget } from '@/stores/call'
 import { usePrefs } from '@/stores/prefs'
@@ -229,6 +230,7 @@ function CallSession({
   useShortcuts(controller)
   useChatTransport(room, target.roomId, chatSeed)
   useMusicTransport(room, target.roomId, musicSeed, onMusicCarry)
+  useSoundboardTransport(room, target.portalId)
   useResumeProvider(target, room, controller)
   useRoomAudio(room)
   useVoiceStateAnnounce(target, room)
