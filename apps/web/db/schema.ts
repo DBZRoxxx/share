@@ -333,24 +333,19 @@ export const tables = pgTable(
       .references(() => channels.id, { onDelete: 'cascade' }),
     /** System ids (shared/src/table.ts); the first is the main one. */
     systems: text('systems').array().notNull(),
+    // No longer used (the old scene image, the session timer and Foundry). Kept
+    // until the app that reads them is gone from production, then dropped.
     sceneUrl: text('scene_url'),
     sceneCaption: text('scene_caption').notNull().default(''),
     sessionNumber: integer('session_number').notNull().default(0),
-    /** Set while a session is running. */
     sessionStartedAt: timestamp('session_started_at', { withTimezone: true }),
+    foundryUrl: text('foundry_url'),
     nextSessionAt: timestamp('next_session_at', { withTimezone: true }),
     nextSessionNote: text('next_session_note').notNull().default(''),
-    /** The Foundry VTT server the mesa plays on (shared/src/foundry.ts normalises it). */
-    foundryUrl: text('foundry_url'),
     /** The plate under the Mestre's portrait at the mesa. */
     mestreLabel: text('mestre_label').notNull().default('Mestre'),
   },
   (t) => [
-    check('tables_scene_https', sql`${t.sceneUrl} is null or ${t.sceneUrl} like 'https://%'`),
-    check(
-      'tables_foundry_url',
-      sql`${t.foundryUrl} is null or (${t.foundryUrl} ~ '^https?://' and char_length(${t.foundryUrl}) <= 500)`,
-    ),
     check('tables_mestre_label', sql`char_length(${t.mestreLabel}) between 1 and 24`),
     check('tables_systems', sql`cardinality(${t.systems}) between 1 and 10`),
   ],
@@ -534,3 +529,120 @@ export const characters = pgTable(
 
 export type SheetTemplateRow = typeof sheetTemplates.$inferSelect
 export type CharacterRow = typeof characters.$inferSelect
+
+// ── VTT (Fase 8) ─────────────────────────────────────────────────────────────
+
+/** Maps and tokens of a Portal, in the private Blob store; any mesa of the Portal uses them. */
+export const vttAssets = pgTable(
+  'vtt_assets',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    portalId: uuid('portal_id')
+      .notNull()
+      .references(() => portals.id, { onDelete: 'cascade' }),
+    /** `map` (image or video) or `token`. */
+    kind: text('kind').notNull(),
+    name: text('name').notNull(),
+    pathname: text('pathname').notNull(),
+    contentType: text('content_type').notNull(),
+    width: integer('width').notNull(),
+    height: integer('height').notNull(),
+    bytes: bigint('bytes', { mode: 'number' }).notNull(),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('vtt_assets_portal').on(t.portalId, t.kind),
+    check('vtt_assets_kind', sql`${t.kind} in ('map', 'token')`),
+    check('vtt_assets_name', sql`char_length(${t.name}) between 1 and 80`),
+  ],
+)
+
+/** The scenes of a mesa: a map with its grid, and the items placed on it. */
+export const vttScenes = pgTable(
+  'vtt_scenes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    channelId: uuid('channel_id')
+      .notNull()
+      .references(() => channels.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    mapAssetId: uuid('map_asset_id').references(() => vttAssets.id, { onDelete: 'set null' }),
+    /** The map's size in pixels (the scene's coordinate space). */
+    width: integer('width').notNull(),
+    height: integer('height').notNull(),
+    grid: jsonb('grid').notNull(),
+    settings: jsonb('settings').notNull(),
+    /** The scene everyone at the mesa sees (one per mesa). */
+    active: boolean('active').notNull().default(false),
+    sort: integer('sort').notNull().default(0),
+    /** Goes up by one with each change to its items; clients fetch what is newer. */
+    seq: bigint('seq', { mode: 'number' }).notNull().default(0),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('vtt_scenes_channel').on(t.channelId),
+    uniqueIndex('vtt_scenes_one_active')
+      .on(t.channelId)
+      .where(sql`${t.active}`),
+    check('vtt_scenes_name', sql`char_length(${t.name}) between 1 and 60`),
+  ],
+)
+
+/**
+ * What is on a scene: tokens, drawings, areas, walls and lights. Ids come
+ * from the app (it shows an item before the server has it); deleted items
+ * stay as tombstones so every client learns of the deletion.
+ */
+export const vttItems = pgTable(
+  'vtt_items',
+  {
+    id: uuid('id').primaryKey(),
+    sceneId: uuid('scene_id')
+      .notNull()
+      .references(() => vttScenes.id, { onDelete: 'cascade' }),
+    kind: text('kind').notNull(),
+    data: jsonb('data').notNull(),
+    /** Only the Mestre sees it. */
+    hidden: boolean('hidden').notNull().default(false),
+    /** Who made it (drawings and areas are their maker's to change). */
+    ownerId: uuid('owner_id').references(() => users.id, { onDelete: 'set null' }),
+    /** The scene's seq when it last changed. */
+    seq: bigint('seq', { mode: 'number' }).notNull(),
+    deleted: boolean('deleted').notNull().default(false),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('vtt_items_scene_seq').on(t.sceneId, t.seq),
+    check('vtt_items_kind', sql`${t.kind} in ('token', 'drawing', 'template', 'wall', 'light')`),
+  ],
+)
+
+/**
+ * What each person has already seen of a scene (the explored fog), as a small
+ * PNG over the whole map. Only theirs: never sent to anyone else.
+ */
+export const vttFog = pgTable(
+  'vtt_fog',
+  {
+    sceneId: uuid('scene_id')
+      .notNull()
+      .references(() => vttScenes.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** A data URL (image/png). */
+    image: text('image').notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.sceneId, t.userId] }),
+    check('vtt_fog_image', sql`char_length(${t.image}) <= 2000000`),
+  ],
+)
+
+export type VttAssetRow = typeof vttAssets.$inferSelect
+export type VttSceneRow = typeof vttScenes.$inferSelect
+export type VttItemRow = typeof vttItems.$inferSelect

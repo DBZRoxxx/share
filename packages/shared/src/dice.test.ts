@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DICE_MAX_PER_TERM, parseDice, rollDice } from './dice'
+import { DICE_MAX_PER_TERM, parseDice, rollCommand, rollDice } from './dice'
 
 /** Returns the given values in order (wrapping around). */
 const fixed =
@@ -59,5 +59,21 @@ describe('dice', () => {
     const roll = rollDice('2d6 - 1d4 + 2', fixed(3, 5, 2))!
     expect(roll.total).toBe(3 + 5 - 2 + 2)
     expect(roll.expr).toBe('2d6 - 1d4 + 2')
+  })
+})
+
+describe('rollCommand', () => {
+  it('reads the dice and the label', () => {
+    expect(rollCommand('/r 1d20+5 Ataque')).toEqual({ expr: '1d20+5', label: 'Ataque' })
+    expect(rollCommand('/roll 2d6 + 3')).toEqual({ expr: '2d6 + 3', label: null })
+    expect(rollCommand('/R d20 Teste de Força')).toEqual({ expr: 'd20', label: 'Teste de Força' })
+    expect(rollCommand('/r 1d20 5')).toEqual({ expr: '1d20', label: '5' })
+  })
+
+  it('tells commands without dice from other text', () => {
+    expect(rollCommand('/r')).toBe('invalid')
+    expect(rollCommand('/r ataque')).toBe('invalid')
+    expect(rollCommand('/rir')).toBeNull()
+    expect(rollCommand('olá /r 1d20')).toBeNull()
   })
 })

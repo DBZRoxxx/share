@@ -117,3 +117,24 @@ export function rollDice(input: string, random: (sides: number) => number): Dice
   })
   return { expr: formatDice(parsed), terms, modifier: parsed.modifier, total }
 }
+
+/**
+ * A chat roll command: `/r 1d20+5 Ataque` (or `/roll`). The longest start
+ * that is valid dice is the expression; the rest is the label. Null when the
+ * text is not a roll command; `invalid` when it is one without valid dice.
+ */
+export function rollCommand(
+  text: string,
+): { expr: string; label: string | null } | 'invalid' | null {
+  const m = /^\/r(?:oll)?(?:\s+([\s\S]*))?$/i.exec(text.trim())
+  if (!m) return null
+  const words = (m[1] ?? '').trim().split(/\s+/).filter(Boolean)
+  for (let n = words.length; n > 0; n--) {
+    const expr = words.slice(0, n).join(' ')
+    if (parseDice(expr)) {
+      const label = words.slice(n).join(' ').slice(0, 80)
+      return { expr, label: label || null }
+    }
+  }
+  return 'invalid'
+}

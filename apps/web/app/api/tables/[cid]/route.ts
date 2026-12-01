@@ -1,9 +1,7 @@
 import { canAdminTable, tableUpdateSchema, type TableDetail } from '@share/shared/table'
-import { del } from '@vercel/blob'
 import { eq } from 'drizzle-orm'
 import { channels, tables } from '@/db/schema'
 import { readBody } from '@/lib/portals/access'
-import { publicBlobAuth } from '@/lib/public-blob'
 import { publishPortal } from '@/lib/realtime'
 import { routeKit } from '@/lib/route-kit'
 import { forbiddenAtTable, requireTable } from '@/lib/tables/access'
@@ -25,7 +23,7 @@ export async function GET(request: Request, { params }: Params) {
   return kit.json<TableDetail>(await tableDetail(ctx.db, ctx.channel, ctx.table, ctx.user.id))
 }
 
-/** Name and systems (mesa admins); scene, Foundry server and the Mestre's plate (also the Mestre). */
+/** Name and systems (mesa admins); the Mestre's plate (also the Mestre). */
 export async function PATCH(request: Request, { params }: Params) {
   const limited = kit.limit(request)
   if (limited) return limited
@@ -33,10 +31,8 @@ export async function PATCH(request: Request, { params }: Params) {
   if (ctx instanceof Response) return ctx
   const body = await readBody(request, tableUpdateSchema, kit.CORS)
   if (body instanceof Response) return body
-  const mestreOnly = Object.keys(body).every(
-    (k) => k === 'sceneCaption' || k === 'sceneUrl' || k === 'foundryUrl' || k === 'mestreLabel',
-  )
-  // Mestres may change the scene and the Foundry server; everything else is for the mesa's Admins.
+  const mestreOnly = Object.keys(body).every((k) => k === 'mestreLabel')
+  // Mestres may rename their plate; everything else is for the mesa's Admins.
   const allowed = canAdminTable(ctx.seat) || (mestreOnly && ctx.seat?.tag === 'mestre')
   if (!allowed) return forbiddenAtTable(kit.CORS, 'Só os admins da mesa podem mudar isso.')
 
@@ -45,15 +41,11 @@ export async function PATCH(request: Request, { params }: Params) {
   }
   const tableUpdate = {
     ...(body.systems && { systems: body.systems }),
-    ...(body.sceneCaption !== undefined && { sceneCaption: body.sceneCaption }),
-    ...(body.sceneUrl === null && { sceneUrl: null }),
-    ...(body.foundryUrl !== undefined && { foundryUrl: body.foundryUrl }),
     ...(body.mestreLabel !== undefined && { mestreLabel: body.mestreLabel }),
   }
   if (Object.keys(tableUpdate).length) {
     await ctx.db.update(tables).set(tableUpdate).where(eq(tables.channelId, ctx.channel.id))
   }
-  if (body.sceneUrl === null && ctx.table.sceneUrl) void removeImage(ctx.table.sceneUrl)
   void publishPortal(ctx.portal.id, { type: 'table', channelId: ctx.channel.id })
   if (body.name) void publishPortal(ctx.portal.id, { type: 'channels' })
   const [channel] = await ctx.db.select().from(channels).where(eq(channels.id, ctx.channel.id))
@@ -71,14 +63,6 @@ export async function DELETE(request: Request, { params }: Params) {
     return forbiddenAtTable(kit.CORS, 'Só os admins podem apagar a mesa.')
   }
   await ctx.db.delete(channels).where(eq(channels.id, ctx.channel.id))
-  if (ctx.table.sceneUrl) void removeImage(ctx.table.sceneUrl)
   void publishPortal(ctx.portal.id, { type: 'channels' })
   return new Response(null, { status: 204, headers: kit.CORS })
-}
-
-async function removeImage(url: string) {
-  const auth = publicBlobAuth()
-  if (auth && url.includes('.public.blob.vercel-storage.com/')) {
-    await del(url, auth).catch(() => undefined)
-  }
 }

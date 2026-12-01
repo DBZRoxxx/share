@@ -1,5 +1,4 @@
 import { z } from 'zod'
-import { FOUNDRY_URL_MAX, parseFoundryUrl, type FoundryAddress } from './foundry'
 import { DICE_EXPR_MAX, parseDice } from './dice'
 import type { ProfileStatus } from './profile'
 import type { RollResult } from './chat-protocol'
@@ -12,7 +11,6 @@ import type { RollResult } from './chat-protocol'
 
 export const TABLE_NAME_MAX = 40
 export const TABLE_NOTE_MAX = 500
-export const SCENE_CAPTION_MAX = 80
 export const TABLE_SESSION_NOTE_MAX = 120
 
 export interface QuickRoll {
@@ -116,23 +114,7 @@ export const tableUpdateSchema = z
   .object({
     name: tableNameSchema,
     systems: tableSystemsSchema,
-    sceneCaption: z.string().trim().max(SCENE_CAPTION_MAX),
-    sceneUrl: z.null(),
     mestreLabel: mestreLabelSchema,
-    /** The Foundry VTT server of the mesa (null removes it). */
-    foundryUrl: z
-      .string()
-      .max(FOUNDRY_URL_MAX)
-      .nullable()
-      .superRefine((v, ctx) => {
-        const parsed = v === null ? null : parseFoundryUrl(v)
-        if (parsed && 'error' in parsed) ctx.addIssue({ code: 'custom', message: parsed.error })
-      })
-      .transform((v) => {
-        if (v === null) return null
-        const parsed = parseFoundryUrl(v)
-        return 'error' in parsed ? null : parsed.url
-      }),
   })
   .partial()
 export type TableUpdate = z.infer<typeof tableUpdateSchema>
@@ -191,7 +173,7 @@ export interface TableSeat {
 
 /** Changes tags, Admin and the mesa's settings. */
 export const canAdminTable = (me: TableSeat | null) => !!me?.admin
-/** Schedules sessions and runs the mesa (Foundry, characters). */
+/** Schedules sessions and runs the mesa (the map, characters). */
 export const canRunTable = (me: TableSeat | null) => !!me && (me.tag === 'mestre' || me.admin)
 /** Rolls hidden from the players. */
 export const canRollSecret = (me: TableSeat | null) => me?.tag === 'mestre'
@@ -236,9 +218,6 @@ export interface TableDetail {
   portalId: string
   name: string
   systems: TableSystem[]
-  scene: { url: string | null; caption: string }
-  /** The Foundry VTT server everyone at the mesa opens (null: the mesa does not use Foundry). */
-  foundry: FoundryAddress | null
   /** The plate under the Mestre's portrait ("Mestre" unless changed). */
   mestreLabel: string
   session: TableSession

@@ -93,6 +93,17 @@ export const DEFAULT_AUDIO: AudioPrefs = {
   pttReleaseMs: 200,
 }
 
+/** Dice rolled on screen at the mesas (like Foundry's Dice So Nice). */
+export interface DicePrefs {
+  /** 3D dice roll on screen when someone rolls at the mesa. */
+  animate: boolean
+  sound: boolean
+  /** 0 to 1. */
+  volume: number
+}
+
+export const DEFAULT_DICE: DicePrefs = { animate: true, sound: true, volume: 0.6 }
+
 interface PrefsState {
   /** Random per-install id used as the LiveKit identity. */
   identity: string
@@ -113,6 +124,7 @@ interface PrefsState {
   musicVolume: number
   /** Music muted on this computer only (it keeps playing for everyone else). */
   musicMuted: boolean
+  dice: DicePrefs
   audio: AudioPrefs
   /** Each person's volume and mute, for this computer only. */
   peerAudio: PeerAudioMap
@@ -139,6 +151,7 @@ interface PrefsState {
   removeRecentRoom: (id: string) => void
   setNotifications: (partial: Partial<NotificationPrefs>) => void
   setAudio: (partial: Partial<AudioPrefs>) => void
+  setDice: (partial: Partial<DicePrefs>) => void
   setPeerAudio: (identity: string, patch: Partial<PeerAudio>) => void
 }
 
@@ -166,10 +179,12 @@ export const usePrefs = create<PrefsState>()(
       notifications: DEFAULT_NOTIFICATIONS,
       musicVolume: 0.7,
       musicMuted: false,
+      dice: DEFAULT_DICE,
       audio: DEFAULT_AUDIO,
       peerAudio: {},
       set: (partial) => set(partial),
       setAudio: (partial) => set((s) => ({ audio: { ...s.audio, ...partial } })),
+      setDice: (partial) => set((s) => ({ dice: { ...s.dice, ...partial } })),
       setPeerAudio: (identity, patch) =>
         set((s) => ({ peerAudio: updatePeerAudio(s.peerAudio, identity, patch) })),
       setNotifications: (partial) =>
@@ -227,6 +242,7 @@ export const usePrefs = create<PrefsState>()(
           ...current,
           ...saved,
           audio: { ...DEFAULT_AUDIO, ...saved.audio },
+          dice: { ...DEFAULT_DICE, ...saved.dice },
           notifications: {
             ...DEFAULT_NOTIFICATIONS,
             ...saved.notifications,

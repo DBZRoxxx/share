@@ -32,6 +32,14 @@ export interface ChatActions {
   remove(target: ChatMessage): void
 }
 
+/** A roll `/r` offers to fill in (a quick roll, or one from the viewer's sheet). */
+export interface RollSuggestion {
+  label: string
+  expr: string
+  /** Whose it is (a character's name), shown beside it. */
+  hint?: string
+}
+
 /** Everything the chat components need about the conversation they show. */
 export interface ChatBackend {
   /** Conversation id (also keys its attachments). */
@@ -46,6 +54,11 @@ export interface ChatBackend {
   placeholder: string
   /** Who sees a deletion, for the confirmation ("na sala", "no canal"). */
   audience: string
+  /** Dice rolls with `/r` (mesa chats, for those who may roll). */
+  roll?: {
+    suggestions: RollSuggestion[]
+    run: (expr: string, label: string | null) => Promise<boolean>
+  }
 }
 
 const ChatContext = createContext<ChatBackend | null>(null)

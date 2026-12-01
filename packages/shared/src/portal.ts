@@ -368,6 +368,12 @@ export type PortalEvent =
   | { type: 'table'; channelId: string }
   /** The sheets (templates) of a mesa changed: added, edited, published. */
   | { type: 'sheets'; channelId: string }
+  /** Items of a mesa's scene changed; clients fetch what is newer than their seq. */
+  | { type: 'vtt'; channelId: string; sceneId: string; seq: number }
+  /** A mesa's scenes changed: added, renamed, configured, another one active. */
+  | { type: 'vtt-scenes'; channelId: string }
+  /** The Mestre covered a scene with fog again. */
+  | { type: 'vtt-fog'; channelId: string; sceneId: string }
 
 /** What the server publishes to one person. */
 export type UserEvent =

@@ -1,6 +1,7 @@
 import type { PortalChannel, PortalSummary } from '@share/shared/portal'
 import {
   canPublish,
+  canRoll,
   canRunTable,
   TABLE_SYSTEMS,
   TAG_LABEL,
@@ -26,10 +27,11 @@ import { useCall } from '@/stores/call'
 import { usePortals } from '@/stores/portals'
 import { LobbyCharacters, useTableFichas } from '@/sheets/table-characters'
 import { useTables } from '@/stores/tables'
-import { canStartHere, StartFoundry, useLocalFoundry } from '@/foundry/local-foundry'
 import { sessionWhen } from './format'
 import { TableSettingsDialog } from './table-settings'
 import { TableStage } from './table-stage'
+import { useDiceRolls } from './dice-fx'
+import { rollAtTable, useRollSuggestions } from './table-rolls'
 
 const me = () => {
   const profile = useAuth.getState().profile
@@ -59,6 +61,8 @@ export function TableView({ portal, channel }: { portal: PortalSummary; channel:
 
   const conversation = useMemo(() => openChannel(channel.id, me, onSeq), [channel.id])
   const names = useMemo(() => new Map(detail?.members.map((m) => [m.userId, m.nickname])), [detail])
+  const mayRoll = !!detail && canRoll(detail.me)
+  const rollSuggestions = useRollSuggestions(detail, myId)
   const backend = useMemo<ChatBackend>(
     () => ({
       id: channel.id,
@@ -66,12 +70,19 @@ export function TableView({ portal, channel }: { portal: PortalSummary; channel:
       actions: makeChatActions(() => conversation),
       me: myId,
       nameOf: (identity) => names.get(identity) ?? null,
-      placeholder: `Mensagem em ${channel.name}`,
+      placeholder: mayRoll ? 'Mensagem ou /r' : 'Escreva à mesa',
       audience: 'na mesa',
+      roll: mayRoll
+        ? {
+            suggestions: rollSuggestions,
+            run: (expr, label) => rollAtTable(channel.id, expr, label),
+          }
+        : undefined,
     }),
-    [channel.id, channel.name, conversation, myId, names],
+    [channel.id, conversation, myId, names, mayRoll, rollSuggestions],
   )
   useMarkRead(channel.id, conversation)
+  useDiceRolls(channel.id, conversation.store)
   useTableFichas(channel.id)
 
   if (!detail) {
@@ -108,39 +119,6 @@ export function TableView({ portal, channel }: { portal: PortalSummary; channel:
       />
       {settings}
     </>
-  )
-}
-
-/** "Esta mesa joga no Foundry", and a way to start it here when this computer hosts it. */
-function FoundryNotice({ table }: { table: TableDetail }) {
-  const foundry = table.foundry!
-  const local = useLocalFoundry(foundry, 15_000)
-  return (
-    <section className="border-border bg-surface text-muted flex flex-col gap-3 rounded-xl border px-3 py-2.5 text-sm">
-      <p className="flex items-center gap-2">
-        <Swords className="text-accent size-4 shrink-0" />
-        <span>
-          Esta mesa joga no <strong className="text-fg">Foundry VTT</strong> (
-          {foundry.host === 'forge' ? 'The Forge' : foundry.label}). Ele abre no meio da mesa quando
-          você sentar.
-          {local.status?.local &&
-            local.status.running &&
-            ' O Foundry deste computador está aberto.'}
-        </span>
-      </p>
-      {canStartHere(local.status) && local.status && (
-        <StartFoundry
-          compact
-          channelId={table.channelId}
-          address={foundry}
-          status={local.status}
-          onStarted={() => {
-            void local.check()
-            toast('Foundry aberto. Os jogadores já podem entrar.')
-          }}
-        />
-      )}
-    </section>
   )
 }
 
@@ -292,24 +270,6 @@ function Lobby({
               </p>
             )}
           </section>
-
-          {table.foundry ? (
-            <FoundryNotice table={table} />
-          ) : (
-            canRunTable(table.me) && (
-              <p className="text-muted text-sm">
-                Joga no Foundry VTT? Cole o endereço do servidor em{' '}
-                <button
-                  type="button"
-                  className="text-accent underline-offset-2 hover:underline"
-                  onClick={() => usePortalUi.getState().set({ tableSettings: channel.id })}
-                >
-                  Configurar a mesa › Foundry
-                </button>{' '}
-                e ele abre no meio da mesa para todos.
-              </p>
-            )
-          )}
 
           <LobbyCharacters table={table} />
 

@@ -1,4 +1,3 @@
-import { foundryAddress } from '@share/shared/foundry'
 import { effectivePresence } from '@share/shared/social'
 import {
   normalizeSystems,
@@ -106,8 +105,6 @@ export async function tableDetail(
     portalId: channel.portalId!,
     name: channel.name,
     systems: normalizeSystems(table.systems),
-    scene: { url: table.sceneUrl, caption: table.sceneCaption },
-    foundry: foundryAddress(table.foundryUrl),
     mestreLabel: table.mestreLabel,
     session: {
       next: nextAt

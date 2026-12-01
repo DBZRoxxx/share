@@ -11,7 +11,6 @@ import { TooltipProvider } from '@/components/ui/primitives'
 import { usePortalsLive } from '@/portal/live'
 import { PortalSwitcher } from '@/portal/portal-switcher'
 import { UserCardDialog } from '@/components/user-card'
-import { FoundryHost } from '@/foundry/foundry-host'
 import { usePresenceBeat } from '@/social/presence'
 import { CharacterScreen, CharactersScreen } from '@/screens/characters'
 import { CompleteProfileScreen } from '@/screens/complete-profile'
@@ -220,7 +219,6 @@ export function App() {
             <PortalsScreen />
           )}
         </ScreenErrorBoundary>
-        <FoundryHost />
         <PortalSwitcher />
         <UserCardDialog />
       </CallHost>

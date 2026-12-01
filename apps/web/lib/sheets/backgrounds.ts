@@ -29,11 +29,12 @@ export async function deleteImages(pathnames: string[]): Promise<void> {
   })
 }
 
-/** Signed URLs for these page images, and when they stop working. */
+/** Signed URLs for these private files, and when they stop working. */
 export async function signedUrls(
   pathnames: string[],
+  ttlMs = URL_TTL_MS,
 ): Promise<{ urls: string[]; expiresAt: number }> {
-  const expiresAt = Date.now() + URL_TTL_MS
+  const expiresAt = Date.now() + ttlMs
   const urls = await Promise.all(
     pathnames.map(async (pathname) => {
       const token = await issueSignedToken({ pathname, operations: ['get'], validUntil: expiresAt })
