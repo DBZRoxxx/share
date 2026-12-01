@@ -3,10 +3,12 @@ import {
   useIsSpeaking,
   type TrackReferenceOrPlaceholder,
 } from '@livekit/components-react'
+import { ATTR_DEAFENED } from '@share/shared'
 import { ParticipantEvent, Track, type Participant, type VideoTrack } from 'livekit-client'
 import {
   AudioLines,
   Expand,
+  HeadphoneOff,
   MicOff,
   MonitorUp,
   PictureInPicture2,
@@ -68,6 +70,20 @@ export function useMicMuted(participant: Participant): boolean {
   })
 }
 
+/** True while the participant is deafened (hears nobody). Re-renders on every change. */
+export function useDeafened(participant: Participant): boolean {
+  const subscribe = useCallback(
+    (onChange: () => void) => {
+      participant.on(ParticipantEvent.AttributesChanged, onChange)
+      return () => {
+        participant.off(ParticipantEvent.AttributesChanged, onChange)
+      }
+    },
+    [participant],
+  )
+  return useSyncExternalStore(subscribe, () => participant.attributes[ATTR_DEAFENED] === '1')
+}
+
 export function Avatar({
   participant,
   size = 'md',
@@ -78,6 +94,7 @@ export function Avatar({
   speaking?: boolean
 }) {
   const muted = useMicMuted(participant)
+  const deafened = useDeafened(participant)
   return (
     <NameAvatar
       seed={participant.identity}
@@ -85,6 +102,7 @@ export function Avatar({
       size={size}
       speaking={speaking && !muted}
       muted={muted}
+      deafened={deafened}
     />
   )
 }
@@ -103,6 +121,7 @@ export function NameAvatar({
   size = 'md',
   speaking,
   muted,
+  deafened,
   src,
 }: {
   seed: string
@@ -111,6 +130,8 @@ export function NameAvatar({
   speaking?: boolean
   /** Shows a "microphone off" badge. */
   muted?: boolean
+  /** Shows a "deafened" badge (wins over `muted`). */
+  deafened?: boolean
   /** Profile photo; by default the one known for `seed` (see stores/avatars). */
   src?: string | null
 }) {
@@ -150,17 +171,17 @@ export function NameAvatar({
           initials(name)
         )}
       </span>
-      {muted && (
+      {(muted || deafened) && (
         <span
           className={cn(
             'bg-danger border-surface-2 absolute -right-0.5 -bottom-0.5 flex items-center justify-center rounded-full border-2 text-white',
             BADGE_SIZES[size],
           )}
           role="img"
-          aria-label="Microfone desligado"
-          title="Microfone desligado"
+          aria-label={deafened ? 'Ensurdecido' : 'Microfone desligado'}
+          title={deafened ? 'Ensurdecido' : 'Microfone desligado'}
         >
-          <MicOff />
+          {deafened ? <HeadphoneOff /> : <MicOff />}
         </span>
       )}
     </span>
@@ -236,6 +257,7 @@ export function MediaTile({
   const tileRef = useRef<HTMLDivElement>(null)
   const speaking = useIsSpeaking(participant)
   const micMuted = useMicMuted(participant)
+  const deafened = useDeafened(participant)
   const showStats = usePrefs((s) => s.showStats)
 
   const layout = useRoomUi((s) => s.layout)
@@ -317,9 +339,14 @@ export function MediaTile({
       {/* Name label */}
       <div className="pointer-events-none absolute bottom-2 left-2 flex max-w-[calc(100%-1rem)] items-center gap-1.5 rounded-lg bg-black/60 px-2 py-1 text-xs font-medium text-white backdrop-blur">
         {isScreen && <MonitorUp className="size-3.5 shrink-0" />}
-        {!isScreen && micMuted && (
-          <MicOff className="text-danger size-3.5 shrink-0" aria-label="Microfone desligado" />
-        )}
+        {!isScreen &&
+          (deafened ? (
+            <HeadphoneOff className="text-danger size-3.5 shrink-0" aria-label="Ensurdecido" />
+          ) : (
+            micMuted && (
+              <MicOff className="text-danger size-3.5 shrink-0" aria-label="Microfone desligado" />
+            )
+          ))}
         <span className="truncate">{label}</span>
       </div>
 

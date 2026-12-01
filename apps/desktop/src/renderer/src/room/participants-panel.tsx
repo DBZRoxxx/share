@@ -1,11 +1,11 @@
 import { useIsSpeaking, useParticipants } from '@livekit/components-react'
 import { Track, type Participant } from 'livekit-client'
-import { Camera, UserPlus, Mic, MicOff, MonitorUp, VolumeX } from 'lucide-react'
+import { Camera, HeadphoneOff, UserPlus, Mic, MicOff, MonitorUp, VolumeX } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip } from '@/components/ui/primitives'
 import { cn } from '@/lib/utils'
 import { usePrefs } from '@/stores/prefs'
-import { Avatar, displayName, useMicMuted } from './media-tile'
+import { Avatar, displayName, useDeafened, useMicMuted } from './media-tile'
 import { ParticipantMenu } from './participant-menu'
 
 /** People tab of the side panel. */
@@ -71,6 +71,7 @@ function ParticipantRow({ participant }: { participant: Participant }) {
   const screen = participant.getTrackPublication(Track.Source.ScreenShare)
   const camera = participant.getTrackPublication(Track.Source.Camera)
   const micOn = !useMicMuted(participant)
+  const deafened = useDeafened(participant)
 
   return (
     <ParticipantMenu participant={participant} name={name}>
@@ -83,13 +84,22 @@ function ParticipantRow({ participant }: { participant: Participant }) {
                 {name}
                 {participant.isLocal && <span className="text-muted font-normal"> (você)</span>}
               </span>
-              {!micOn && (
-                <Tooltip content="Microfone desligado">
-                  <MicOff
+              {deafened ? (
+                <Tooltip content="Ensurdecido">
+                  <HeadphoneOff
                     className="text-danger size-3.5 shrink-0"
-                    aria-label="Microfone desligado"
+                    aria-label="Ensurdecido"
                   />
                 </Tooltip>
+              ) : (
+                !micOn && (
+                  <Tooltip content="Microfone desligado">
+                    <MicOff
+                      className="text-danger size-3.5 shrink-0"
+                      aria-label="Microfone desligado"
+                    />
+                  </Tooltip>
+                )
               )}
             </p>
             {screen && <p className="text-accent text-xs">Compartilhando a tela</p>}

@@ -107,6 +107,12 @@ export interface ParticipantAccountMeta {
   status: ProfileStatus
 }
 
+/**
+ * LiveKit participant attribute set to `'1'` while the person is deafened
+ * (hears nobody, microphone off), like Discord's headphone button.
+ */
+export const ATTR_DEAFENED = 'share.deaf'
+
 /** Reads {@link ParticipantAccountMeta} from a participant's metadata, if present. */
 export function parseParticipantMeta(
   metadata: string | undefined | null,

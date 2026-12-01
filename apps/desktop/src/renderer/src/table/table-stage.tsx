@@ -6,6 +6,8 @@ import {
   CameraOff,
   DoorOpen,
   Feather,
+  HeadphoneOff,
+  Headphones,
   Map as MapIcon,
   Maximize,
   MessageCircle,
@@ -401,6 +403,21 @@ function FullscreenControls({
           </Tooltip>
         </>
       )}
+      <Tooltip
+        content={media.deafened ? 'Desativar ensurdecer' : 'Ensurdecer'}
+        shortcut="Ctrl+Shift+D"
+      >
+        <button
+          type="button"
+          aria-label={media.deafened ? 'Desativar ensurdecer' : 'Ensurdecer'}
+          aria-pressed={media.deafened}
+          disabled={media.busy === 'deafen'}
+          onClick={() => void media.toggleDeafen()}
+          className={button(!media.deafened)}
+        >
+          {media.deafened ? <HeadphoneOff /> : <Headphones />}
+        </button>
+      </Tooltip>
       <Tooltip content={chat.active ? 'Esconder o chat' : 'Chat e dados'}>
         <button
           type="button"

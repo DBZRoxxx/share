@@ -334,6 +334,8 @@ export interface VoiceParticipant {
   avatarUrl: string | null
   /** No microphone, or it is muted. */
   muted: boolean
+  /** Hears nobody (and their microphone is off). */
+  deafened: boolean
   camera: boolean
   /** Sharing their screen ("AO VIVO"). */
   screen: boolean

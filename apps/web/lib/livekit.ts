@@ -1,5 +1,5 @@
 import type { VoiceParticipant } from '@share/shared/portal'
-import { parseParticipantMeta } from '@share/shared'
+import { ATTR_DEAFENED, parseParticipantMeta } from '@share/shared'
 import { RoomServiceClient, TrackSource, type ParticipantInfo } from 'livekit-server-sdk'
 
 let service: RoomServiceClient | null = null
@@ -44,6 +44,7 @@ export async function roomParticipants(
             name: p.name || p.identity.slice(0, 8),
             avatarUrl: parseParticipantMeta(p.metadata)?.avatarUrl ?? null,
             muted: !publishing(p, TrackSource.MICROPHONE),
+            deafened: p.attributes?.[ATTR_DEAFENED] === '1',
             camera: publishing(p, TrackSource.CAMERA),
             screen: publishing(p, TrackSource.SCREEN_SHARE),
           })),

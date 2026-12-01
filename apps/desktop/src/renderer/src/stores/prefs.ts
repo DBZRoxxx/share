@@ -123,7 +123,15 @@ interface PrefsState {
   micId: string | null
   speakerId: string | null
   joinWithCamera: boolean
+  /** The microphone as the user last left it (on or off): the next call starts that way. */
   joinWithMic: boolean
+  /**
+   * Deafened (the headphone button): hears nobody and the mic is off. Saved,
+   * so the app comes back deafened, like Discord.
+   */
+  deafened: boolean
+  /** Whether the mic was on when deafening, so undeafening restores it. */
+  micBeforeDeafen: boolean
   screenQuality: ScreenQuality
   shareAudio: boolean
   videoCodec: PreferredCodec
@@ -184,6 +192,8 @@ export const usePrefs = create<PrefsState>()(
       speakerId: null,
       joinWithCamera: false,
       joinWithMic: false,
+      deafened: false,
+      micBeforeDeafen: false,
       screenQuality: 'motion',
       shareAudio: true,
       videoCodec: 'h264',
