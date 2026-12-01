@@ -251,12 +251,17 @@ function NotificationsSection() {
 function AppSection() {
   const [settings, setSettings] = useState<MainSettings | null>(null)
   const [version, setVersion] = useState<string | null>(null)
+  const [canOpenAtLogin, setCanOpenAtLogin] = useState(true)
   const checking = useUpdate((u) => u.checking)
 
   useEffect(() => {
     let alive = true
     void window.share.settings.get().then((s) => alive && setSettings(s))
-    void window.share.app.info().then((i) => alive && setVersion(versionLabel(i)))
+    void window.share.app.info().then((i) => {
+      if (!alive) return
+      setVersion(versionLabel(i))
+      setCanOpenAtLogin(i.canOpenAtLogin)
+    })
     return () => {
       alive = false
     }
@@ -264,6 +269,17 @@ function AppSection() {
 
   return (
     <section className="flex flex-col gap-3">
+      <ToggleRow
+        label="Abrir o Share junto com o Windows"
+        hint={
+          canOpenAtLogin
+            ? 'Ele inicia em segundo plano, só com o ícone perto do relógio.'
+            : 'Disponível só no app instalado.'
+        }
+        checked={canOpenAtLogin && (settings?.openAtLogin ?? true)}
+        disabled={!canOpenAtLogin}
+        onChange={(v) => void window.share.settings.set({ openAtLogin: v }).then(setSettings)}
+      />
       <ToggleRow
         label="Ao fechar, continuar rodando na bandeja"
         hint="Fechar a janela não tira você da voz. Para sair de vez, use o ícone do Share perto do relógio."

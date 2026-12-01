@@ -41,3 +41,13 @@
     ${EndIf}
   ${EndIf}
 !macroend
+
+# Removes the "open with Windows" entry the app writes (see src/main/login-item.ts).
+# Only on a real uninstall: an update runs the old uninstaller too, and must keep
+# the user's choice.
+!macro customUnInstall
+  ${ifNot} ${isUpdated}
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Share"
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "Share"
+  ${endIf}
+!macroend

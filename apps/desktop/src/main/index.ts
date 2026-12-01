@@ -3,11 +3,12 @@ import { DEV_PROTOCOL } from '@share/shared/auth-link'
 import { PROTOCOL } from '@share/shared/room'
 import { app, BrowserWindow, ipcMain, nativeTheme, screen, session, shell } from 'electron'
 import icon from '../../resources/icon.png?asset'
-import { IPC, type AppInfo } from '../shared/ipc'
+import { IPC, type AppInfo, type MainSettings } from '../shared/ipc'
 import { getAudioSupport, startAppAudio, stopAppAudio } from './app-audio'
 import { installDisplayMediaHandler, listSources, selectSource } from './capture'
 import { activeRendererEntry, cleanupHotBundles, currentVersion, markActiveBad } from './hot-update'
 import { cancelPttRecording, configurePtt, recordPttBinding, stopPtt } from './push-to-talk'
+import { applyLoginItem, canOpenAtLogin, launchedHidden } from './login-item'
 import { consumeResume } from './resume'
 import { getSettings, updateSettings } from './settings'
 import { AppTray } from './tray'
@@ -40,6 +41,8 @@ const BG_COLOR = '#14100c'
 let mainWindow: BrowserWindow | null = null
 /** True once the app is really quitting (tray menu, update, OS shutdown). */
 let isQuitting = false
+/** Started with Windows: the first window stays in the notification area until opened. */
+let startHidden = launchedHidden
 const tray = new AppTray(icon, () => mainWindow, showMainWindow)
 
 function showMainWindow() {
@@ -137,7 +140,10 @@ function createWindow() {
   // Pop-out stream windows group with the app in the taskbar too.
   win.webContents.on('did-create-window', (child) => applyWindowIdentity(child))
 
-  win.once('ready-to-show', () => win.show())
+  win.once('ready-to-show', () => {
+    if (startHidden) startHidden = false
+    else win.show()
+  })
   // The app lives in the tray for days: look for updates when the user comes back to it.
   win.on('show', checkIfStale)
   win.on('focus', checkIfStale)
@@ -264,6 +270,7 @@ function registerIpc() {
     shellVersion: app.getVersion(),
     isPackaged: app.isPackaged,
     profile,
+    canOpenAtLogin: canOpenAtLogin(),
   }))
   ipcMain.handle(IPC.openExternal, (_e, url: unknown) => {
     if (typeof url === 'string' && isExternalUrl(url)) return shell.openExternal(url)
@@ -298,9 +305,12 @@ function registerIpc() {
   })
   ipcMain.handle(IPC.consumeResume, () => consumeResume())
   ipcMain.handle(IPC.getSettings, () => getSettings())
-  ipcMain.handle(IPC.setSettings, (_e, partial: unknown) =>
-    updateSettings(typeof partial === 'object' && partial ? partial : {}),
-  )
+  ipcMain.handle(IPC.setSettings, (_e, partial: unknown) => {
+    const changes: Partial<MainSettings> = typeof partial === 'object' && partial ? partial : {}
+    const next = updateSettings(changes)
+    if (typeof changes.openAtLogin === 'boolean') applyLoginItem(next.openAtLogin)
+    return next
+  })
 
   ipcMain.handle(IPC.pttConfigure, (event, config: unknown) => configurePtt(event.sender, config))
   ipcMain.handle(IPC.pttRecord, (event) => recordPttBinding(event.sender))
@@ -317,6 +327,7 @@ function onReady() {
   void registerToastIdentity(icon)
   configureSession()
   registerIpc()
+  applyLoginItem(getSettings().openAtLogin)
   cleanupHotBundles()
   createWindow()
   tray.create()
