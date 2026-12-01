@@ -69,7 +69,7 @@ export async function DELETE(request: Request, { params }: Params) {
 
   // Files go after the rows: a failure here only leaves blobs that expire anyway.
   void deleteFiles(
-    channelRows.map((c) => `channels/${c.id}/`),
+    [...channelRows.map((c) => `channels/${c.id}/`), `sounds/${ctx.portal.id}/`],
     channelRows.filter((c) => c.kind === 'table').map((c) => `tables/${c.id}/`),
     ctx.portal.iconUrl,
   ).catch((error: unknown) => console.warn('portal file cleanup failed', error))

@@ -5,6 +5,7 @@ import {
 } from '@livekit/components-react'
 import { ParticipantEvent, Track, type Participant, type VideoTrack } from 'livekit-client'
 import {
+  AudioLines,
   Expand,
   MicOff,
   MonitorUp,
@@ -25,6 +26,7 @@ import {
 } from 'react'
 import { Slider, Tooltip } from '@/components/ui/primitives'
 import { cn, hueFor, initials } from '@/lib/utils'
+import { useSoundFx } from '@/soundboard/sound-store'
 import { useAvatarUrl } from '@/stores/avatars'
 import { usePrefs } from '@/stores/prefs'
 import { ParticipantMenu } from './participant-menu'
@@ -192,6 +194,26 @@ function TileButton({
   )
 }
 
+/** The sound this person just played from the painel de sons, for a moment. */
+function SoundFxBadge({ identity }: { identity: string }) {
+  const fx = useSoundFx((s) => s.byIdentity[identity])
+  if (!fx) return null
+  return (
+    <div
+      key={fx.at}
+      className="animate-scale-in pointer-events-none absolute top-2 left-1/2 flex max-w-[calc(100%-1rem)] -translate-x-1/2 items-center gap-1.5 rounded-full bg-black/65 px-2.5 py-1 text-xs font-medium text-white backdrop-blur"
+      role="status"
+    >
+      {fx.emoji ? (
+        <span className="text-base leading-none">{fx.emoji}</span>
+      ) : (
+        <AudioLines className="size-3.5 shrink-0" />
+      )}
+      <span className="truncate">{fx.name}</span>
+    </div>
+  )
+}
+
 export function MediaTile({
   trackRef,
   variant,
@@ -300,6 +322,8 @@ export function MediaTile({
         )}
         <span className="truncate">{label}</span>
       </div>
+
+      {!isScreen && <SoundFxBadge identity={participant.identity} />}
 
       {/* Stats */}
       {stats && (

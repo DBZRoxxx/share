@@ -19,6 +19,7 @@
     "./sheet-import": "./src/sheet-import.ts",
     "./sheets": "./src/sheets/index.ts",
     "./social": "./src/social.ts",
+    "./soundboard": "./src/soundboard.ts",
     "./table": "./src/table.ts",
     "./vtt": "./src/vtt/index.ts"
   },

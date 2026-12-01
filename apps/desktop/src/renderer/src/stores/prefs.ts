@@ -104,6 +104,16 @@ export interface DicePrefs {
 
 export const DEFAULT_DICE: DicePrefs = { animate: true, sound: true, volume: 0.6 }
 
+/** The painel de sons on this computer. */
+export interface SoundboardPrefs {
+  /** Hear the sounds people play (off: nobody's, your own included). */
+  enabled: boolean
+  /** 0 to 1. */
+  volume: number
+}
+
+export const DEFAULT_SOUNDBOARD: SoundboardPrefs = { enabled: true, volume: 0.6 }
+
 interface PrefsState {
   /** Random per-install id used as the LiveKit identity. */
   identity: string
@@ -125,6 +135,7 @@ interface PrefsState {
   /** Music muted on this computer only (it keeps playing for everyone else). */
   musicMuted: boolean
   dice: DicePrefs
+  soundboard: SoundboardPrefs
   audio: AudioPrefs
   /** Each person's volume and mute, for this computer only. */
   peerAudio: PeerAudioMap
@@ -140,6 +151,7 @@ interface PrefsState {
         | 'setNotifications'
         | 'setAudio'
         | 'setPeerAudio'
+        | 'setSoundboard'
       >
     >,
   ) => void
@@ -152,6 +164,7 @@ interface PrefsState {
   setNotifications: (partial: Partial<NotificationPrefs>) => void
   setAudio: (partial: Partial<AudioPrefs>) => void
   setDice: (partial: Partial<DicePrefs>) => void
+  setSoundboard: (partial: Partial<SoundboardPrefs>) => void
   setPeerAudio: (identity: string, patch: Partial<PeerAudio>) => void
 }
 
@@ -180,11 +193,13 @@ export const usePrefs = create<PrefsState>()(
       musicVolume: 0.7,
       musicMuted: false,
       dice: DEFAULT_DICE,
+      soundboard: DEFAULT_SOUNDBOARD,
       audio: DEFAULT_AUDIO,
       peerAudio: {},
       set: (partial) => set(partial),
       setAudio: (partial) => set((s) => ({ audio: { ...s.audio, ...partial } })),
       setDice: (partial) => set((s) => ({ dice: { ...s.dice, ...partial } })),
+      setSoundboard: (partial) => set((s) => ({ soundboard: { ...s.soundboard, ...partial } })),
       setPeerAudio: (identity, patch) =>
         set((s) => ({ peerAudio: updatePeerAudio(s.peerAudio, identity, patch) })),
       setNotifications: (partial) =>
@@ -243,6 +258,7 @@ export const usePrefs = create<PrefsState>()(
           ...saved,
           audio: { ...DEFAULT_AUDIO, ...saved.audio },
           dice: { ...DEFAULT_DICE, ...saved.dice },
+          soundboard: { ...DEFAULT_SOUNDBOARD, ...saved.soundboard },
           notifications: {
             ...DEFAULT_NOTIFICATIONS,
             ...saved.notifications,

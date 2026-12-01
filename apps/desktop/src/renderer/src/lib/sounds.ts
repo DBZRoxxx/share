@@ -60,7 +60,8 @@ declare global {
   }
 }
 
-async function context(): Promise<AudioContext> {
+/** The app's AudioContext for its own sounds, on the output device chosen in the settings. */
+export async function audioContext(): Promise<AudioContext> {
   ctx ??= new AudioContext({ latencyHint: 'interactive' })
   if (ctx.state === 'suspended') await ctx.resume().catch(() => undefined)
   const wanted = usePrefs.getState().speakerId ?? ''
@@ -78,7 +79,7 @@ async function context(): Promise<AudioContext> {
 async function play(kind: SoundKind, volume: number) {
   window.__sounds?.push(kind)
   if (volume <= 0) return
-  const ac = await context()
+  const ac = await audioContext()
   const start = ac.currentTime + 0.01
   const master = ac.createGain()
   master.gain.value = Math.min(1, volume) * 0.22

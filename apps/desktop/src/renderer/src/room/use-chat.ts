@@ -105,13 +105,18 @@ export function useChatTransport(room: Room, roomId: string, seed: ChatEnvelope[
     }
     room.on(RoomEvent.ParticipantNameChanged, onName)
 
-    // Files dropped anywhere in the room go to the chat (and never navigate the window).
+    // Files dropped anywhere in the room go to the chat (and never navigate the window),
+    // except where something else took them (a drop zone of its own) and inside dialogs,
+    // which are about something else (the painel de sons' file, a PDF to import…).
     const onDragOver = (e: DragEvent) => {
       if (e.dataTransfer?.types.includes('Files')) e.preventDefault()
     }
     const onDrop = (e: DragEvent) => {
       if (!e.dataTransfer?.files.length) return
+      const taken = e.defaultPrevented
       e.preventDefault()
+      const inDialog = e.target instanceof Element && !!e.target.closest('[role="dialog"]')
+      if (taken || inDialog) return
       useRoomUi.getState().setPanel('chat')
       stageFiles(useChat, [...e.dataTransfer.files])
     }
