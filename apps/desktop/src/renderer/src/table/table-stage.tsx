@@ -229,7 +229,7 @@ export function TableStage({
         onLobby={onLobby}
       />
       {play}
-      <ControlBar hideLayout chat={{ active: asideShown && tab === 'chat', toggle: toggleChat }} />
+      <ControlBar chat={{ active: asideShown && tab === 'chat', toggle: toggleChat }} />
       <NoteComposer table={table} />
     </div>
   )

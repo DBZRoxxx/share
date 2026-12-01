@@ -11,6 +11,7 @@ import {
   MonitorUp,
   PhoneOff,
   Repeat2,
+  Settings,
 } from 'lucide-react'
 import { Tooltip } from '@/components/ui/primitives'
 import { cn } from '@/lib/utils'
@@ -21,65 +22,93 @@ import { useRoomUi } from '@/room/room-ui'
 import { useScreenShareState, type ScreenShareController } from '@/room/screen-share'
 import { SoundboardButton } from '@/soundboard/soundboard-button'
 import { PanelButton } from './panel-button'
-import { useCall } from '@/stores/call'
+import { AccountMenu } from '@/components/account-menu'
+import { useAuth } from '@/stores/auth'
+import { useCall, type CallStatus, type CallTarget } from '@/stores/call'
 import { goToCall } from '@/stores/nav'
 import { usePrefs } from '@/stores/prefs'
+import { useSettingsUi } from '@/stores/settings-ui'
 
 /**
- * The call's controls at the bottom of a sidebar, like Discord's: where the
- * user is, mic, headphones and leave; under it the camera, the screen and the
- * painel de sons. Shown wherever the user is, so the call never needs its own
- * screen open to be handled.
+ * The bottom of a sidebar, like Discord's. While in a call: where the user is
+ * and leave, then the camera, the screen and the painel de sons. Always: the
+ * user (their account menu), mic, headphones and settings. Out of a call the
+ * mic and headphones set how the next call starts.
  */
 export function VoicePanel() {
   const target = useCall((s) => s.target)
   const status = useCall((s) => s.status)
-  if (!target) return null
-  const state = status.state
-  const leaveLabel = target.channelKind === 'table' ? 'Sair da mesa' : 'Sair da voz'
+  const signedIn = useAuth((s) => s.status === 'ready' && !!s.profile)
+  if (!signedIn) return null
+  const connected = status.state === 'connected'
   return (
-    <div className="border-border bg-surface-2/60 flex flex-col gap-2 border-t p-2">
-      <div className="flex items-center gap-1">
-        <button
-          type="button"
-          onClick={() => goToCall(target)}
-          className="min-w-0 flex-1 rounded-lg px-1 text-left"
-        >
-          <span
-            className={cn(
-              'block text-xs font-semibold',
-              state === 'connected'
-                ? 'text-success'
-                : state === 'connecting'
-                  ? 'text-warning'
-                  : 'text-danger',
-            )}
-          >
-            {state === 'connected'
-              ? 'Na voz'
-              : state === 'connecting'
-                ? 'Conectando…'
-                : 'Fora da voz'}
-          </span>
-          <span className="text-muted block truncate text-xs">
-            {target.name} · {target.place}
-          </span>
-        </button>
-        {state === 'connected' && <ConnectedToggles />}
-        <Tooltip content={leaveLabel}>
+    <div className="border-border bg-surface-2/60 flex flex-col border-t">
+      {target && (
+        <div className="border-border flex flex-col gap-2 border-b p-2">
+          <CallRow target={target} state={status.state} />
+          {status.state === 'connected' && (
+            <MediaRow controller={status.controller} portalId={target.portalId} />
+          )}
+        </div>
+      )}
+      <div className="flex items-center gap-0.5 p-1.5">
+        <AccountMenu variant="panel" />
+        {connected ? <ConnectedToggles /> : <SavedToggles />}
+        <Tooltip content="Configurações">
           <button
             type="button"
-            aria-label={leaveLabel}
-            onClick={() => useCall.getState().leave()}
-            className="text-muted hover:bg-danger/20 hover:text-danger rounded-lg p-1.5"
+            aria-label="Configurações"
+            onClick={() => useSettingsUi.getState().setOpen(true)}
+            className="text-muted hover:bg-surface-3 hover:text-fg rounded-lg p-1.5"
           >
-            <PhoneOff className="size-4" />
+            <Settings className="size-4" />
           </button>
         </Tooltip>
       </div>
-      {state === 'connected' && (
-        <MediaRow controller={status.controller} portalId={target.portalId} />
-      )}
+    </div>
+  )
+}
+
+/** "Na voz", the channel and where (click to go back to it), and leave. */
+function CallRow({ target, state }: { target: CallTarget; state: CallStatus['state'] }) {
+  const leaveLabel = target.channelKind === 'table' ? 'Sair da mesa' : 'Sair da voz'
+  return (
+    <div className="flex items-center gap-1">
+      <button
+        type="button"
+        onClick={() => goToCall(target)}
+        className="min-w-0 flex-1 rounded-lg px-1 text-left"
+      >
+        <span
+          className={cn(
+            'block text-xs font-semibold',
+            state === 'connected'
+              ? 'text-success'
+              : state === 'connecting'
+                ? 'text-warning'
+                : 'text-danger',
+          )}
+        >
+          {state === 'connected'
+            ? 'Na voz'
+            : state === 'connecting'
+              ? 'Conectando…'
+              : 'Fora da voz'}
+        </span>
+        <span className="text-muted block truncate text-xs">
+          {target.name} · {target.place}
+        </span>
+      </button>
+      <Tooltip content={leaveLabel}>
+        <button
+          type="button"
+          aria-label={leaveLabel}
+          onClick={() => useCall.getState().leave()}
+          className="text-muted hover:bg-danger/20 hover:text-danger rounded-lg p-1.5"
+        >
+          <PhoneOff className="size-4" />
+        </button>
+      </Tooltip>
     </div>
   )
 }
@@ -94,33 +123,86 @@ function ConnectedToggles() {
   const media = useMediaToggles()
   const mayPublish = useMayPublish()
   const transmitting = useMic((s) => !!s.level?.open)
+  return (
+    <MicAndHeadphones
+      mic={mayPublish ? media.isMicrophoneEnabled : null}
+      transmitting={transmitting}
+      deafened={media.deafened}
+      busy={!!media.busy}
+      onMic={() => void media.toggleMic()}
+      onDeafen={() => void media.toggleDeafen()}
+    />
+  )
+}
+
+/**
+ * Out of a call: the saved state the next call starts with, changed the way
+ * the call's buttons would change it (see useMediaToggles).
+ */
+function SavedToggles() {
+  const joinWithMic = usePrefs((s) => s.joinWithMic)
+  const deafened = usePrefs((s) => s.deafened)
+  const set = usePrefs((s) => s.set)
+  return (
+    <MicAndHeadphones
+      mic={joinWithMic && !deafened}
+      deafened={deafened}
+      onMic={() => {
+        // Like Discord: speaking again means hearing again.
+        if (joinWithMic && !deafened) set({ joinWithMic: false })
+        else set({ joinWithMic: true, deafened: false })
+      }}
+      onDeafen={() => {
+        if (!deafened) set({ deafened: true, micBeforeDeafen: joinWithMic && !deafened })
+        else set({ deafened: false, joinWithMic: usePrefs.getState().micBeforeDeafen })
+      }}
+    />
+  )
+}
+
+function MicAndHeadphones({
+  mic,
+  transmitting,
+  deafened,
+  busy,
+  onMic,
+  onDeafen,
+}: {
+  /** Whether the mic is on, or null when the user can't speak (no button). */
+  mic: boolean | null
+  transmitting?: boolean
+  deafened: boolean
+  busy?: boolean
+  onMic: () => void
+  onDeafen: () => void
+}) {
   const pttKey = usePrefs((s) => (usesPushToTalk(s.audio) ? s.audio.pttBinding?.label : null))
-  const micLabel = media.isMicrophoneEnabled
+  const micLabel = mic
     ? pttKey
       ? `Desligar microfone · segure ${pttKey} para falar`
       : 'Desligar microfone'
     : 'Ligar microfone'
-  const deafenLabel = media.deafened ? 'Desativar ensurdecer' : 'Ensurdecer'
+  const deafenLabel = deafened ? 'Desativar ensurdecer' : 'Ensurdecer'
   return (
     <>
-      {mayPublish && (
+      {mic !== null && (
         <Tooltip content={micLabel} shortcut="Ctrl+Shift+M">
           <button
             type="button"
             aria-label={micLabel}
-            aria-pressed={!media.isMicrophoneEnabled}
-            disabled={!!media.busy}
-            onClick={() => void media.toggleMic()}
+            aria-pressed={!mic}
+            disabled={busy}
+            onClick={onMic}
             className={cn(
               'rounded-lg p-1.5 disabled:opacity-60',
-              !media.isMicrophoneEnabled
+              !mic
                 ? 'bg-danger/20 text-danger'
                 : transmitting
                   ? 'text-success hover:bg-surface-3'
                   : 'text-muted hover:bg-surface-3 hover:text-fg',
             )}
           >
-            {media.isMicrophoneEnabled ? <Mic className="size-4" /> : <MicOff className="size-4" />}
+            {mic ? <Mic className="size-4" /> : <MicOff className="size-4" />}
           </button>
         </Tooltip>
       )}
@@ -128,17 +210,15 @@ function ConnectedToggles() {
         <button
           type="button"
           aria-label={deafenLabel}
-          aria-pressed={media.deafened}
-          disabled={!!media.busy}
-          onClick={() => void media.toggleDeafen()}
+          aria-pressed={deafened}
+          disabled={busy}
+          onClick={onDeafen}
           className={cn(
             'rounded-lg p-1.5 disabled:opacity-60',
-            media.deafened
-              ? 'bg-danger/20 text-danger'
-              : 'text-muted hover:bg-surface-3 hover:text-fg',
+            deafened ? 'bg-danger/20 text-danger' : 'text-muted hover:bg-surface-3 hover:text-fg',
           )}
         >
-          {media.deafened ? <HeadphoneOff className="size-4" /> : <Headphones className="size-4" />}
+          {deafened ? <HeadphoneOff className="size-4" /> : <Headphones className="size-4" />}
         </button>
       </Tooltip>
     </>

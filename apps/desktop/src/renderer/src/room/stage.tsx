@@ -4,11 +4,13 @@ import {
   type TrackReferenceOrPlaceholder,
 } from '@livekit/components-react'
 import { Track } from 'livekit-client'
-import { MonitorUp, UserPlus, X } from 'lucide-react'
+import { LayoutGrid, MonitorUp, Music, RectangleHorizontal, UserPlus, X } from 'lucide-react'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { Tooltip } from '@/components/ui/primitives'
 import { bestGrid } from '@/lib/layout'
-import { useCurrentItem } from '@/music/music-store'
+import { cn } from '@/lib/utils'
+import { useCurrentItem, useMusic } from '@/music/music-store'
 import { WatchTile } from '@/music/watch-tile'
 import { usePrefs } from '@/stores/prefs'
 import { MediaTile } from './media-tile'
@@ -168,40 +170,107 @@ export function Stage({ onInvite }: { onInvite?: () => void }) {
   const [emptyDismissed, setEmptyDismissed] = useState(false)
 
   return (
-    <div className="relative flex min-h-0 min-w-0 flex-1 gap-2 p-2">
-      <div className="relative min-h-0 min-w-0 flex-1">
-        <TileGrid
-          tiles={main}
-          screenAudio={screenAudio}
-          singleDoubleClick={spotlit ? 'fullscreen' : 'spotlight'}
-        />
-        {nobodySharing && !emptyDismissed && (
-          <EmptyState
-            onShare={() => setPickerOpen(true)}
-            onInvite={onInvite}
-            onDismiss={() => setEmptyDismissed(true)}
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <StageToolbar />
+      <div className="relative flex min-h-0 min-w-0 flex-1 gap-2 p-2 pt-0">
+        <div className="relative min-h-0 min-w-0 flex-1">
+          <TileGrid
+            tiles={main}
+            screenAudio={screenAudio}
+            singleDoubleClick={spotlit ? 'fullscreen' : 'spotlight'}
           />
+          {nobodySharing && !emptyDismissed && (
+            <EmptyState
+              onShare={() => setPickerOpen(true)}
+              onInvite={onInvite}
+              onDismiss={() => setEmptyDismissed(true)}
+            />
+          )}
+        </div>
+        {strip.length > 0 && (
+          <aside
+            aria-label="Outros vídeos"
+            className="animate-fade-in flex w-60 shrink-0 flex-col gap-2 overflow-y-auto pr-0.5 xl:w-72"
+          >
+            {strip.map((tile) =>
+              tile.kind === 'watch' ? (
+                <WatchTile key={WATCH_KEY} variant="strip" />
+              ) : (
+                <MediaTile
+                  key={keyOf(tile)}
+                  trackRef={tile.ref}
+                  variant="strip"
+                  hasScreenAudio={screenAudio.has(tile.ref.participant.identity)}
+                />
+              ),
+            )}
+          </aside>
         )}
       </div>
-      {strip.length > 0 && (
-        <aside
-          aria-label="Outros vídeos"
-          className="animate-fade-in flex w-60 shrink-0 flex-col gap-2 overflow-y-auto pr-0.5 xl:w-72"
-        >
-          {strip.map((tile) =>
-            tile.kind === 'watch' ? (
-              <WatchTile key={WATCH_KEY} variant="strip" />
-            ) : (
-              <MediaTile
-                key={keyOf(tile)}
-                trackRef={tile.ref}
-                variant="strip"
-                hasScreenAudio={screenAudio.has(tile.ref.participant.identity)}
-              />
-            ),
-          )}
-        </aside>
-      )}
     </div>
+  )
+}
+
+/** Top right of the stage: grid or spotlight, and the music and watch party panel. */
+function StageToolbar() {
+  const layout = useRoomUi((s) => s.layout)
+  const setLayout = useRoomUi((s) => s.setLayout)
+  const musicOpen = useRoomUi((s) => s.panel === 'music')
+  const togglePanel = useRoomUi((s) => s.togglePanel)
+  const playing = useMusic((s) => !!s.room?.playing)
+  return (
+    <div className="flex h-10 shrink-0 items-center justify-end gap-1 px-2">
+      <StageButton
+        label={layout === 'grid' ? 'Modo destaque' : 'Modo grade'}
+        shortcut="Ctrl+Shift+L"
+        onClick={() => setLayout(layout === 'grid' ? 'spotlight' : 'grid')}
+      >
+        {layout === 'grid' ? <RectangleHorizontal /> : <LayoutGrid />}
+      </StageButton>
+      <StageButton
+        label="Música e watch party"
+        active={musicOpen}
+        onClick={() => togglePanel('music')}
+      >
+        <Music />
+        {playing && (
+          <span
+            className="bg-accent ring-bg absolute top-1 right-1 size-2 rounded-full ring-2"
+            aria-label="Tocando"
+          />
+        )}
+      </StageButton>
+    </div>
+  )
+}
+
+function StageButton({
+  label,
+  shortcut,
+  active,
+  onClick,
+  children,
+}: {
+  label: string
+  shortcut?: string
+  active?: boolean
+  onClick: () => void
+  children: React.ReactNode
+}) {
+  return (
+    <Tooltip content={label} shortcut={shortcut} side="bottom">
+      <button
+        type="button"
+        aria-label={label}
+        aria-pressed={active}
+        onClick={onClick}
+        className={cn(
+          'relative flex size-8 items-center justify-center rounded-lg transition-colors [&_svg]:size-4',
+          active ? 'bg-surface-3 text-fg' : 'text-muted hover:bg-surface-2 hover:text-fg',
+        )}
+      >
+        {children}
+      </button>
+    </Tooltip>
   )
 }
