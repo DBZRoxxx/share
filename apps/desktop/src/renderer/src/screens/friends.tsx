@@ -44,7 +44,13 @@ import { Stage } from '@/room/stage'
 import { callPeer, useOutgoingRing } from '@/social/ring'
 import { useAuth } from '@/stores/auth'
 import { useCall } from '@/stores/call'
-import { threadUnread, useFriends, useRequestCount } from '@/stores/friends'
+import {
+  requestKey,
+  requestUnseen,
+  threadUnread,
+  useFriends,
+  useRequestCount,
+} from '@/stores/friends'
 import { useNav } from '@/stores/nav'
 
 /**
@@ -330,6 +336,7 @@ function Requests() {
   const outgoing = useFriends((s) => s.outgoing)
   const threads = useFriends((s) => s.threads)
   const [tab, setTab] = useState<RequestsTab>('received')
+  const fresh = useFreshRequests(incoming)
   const messages = threads.filter((t) => t.request)
   // Someone with both a friend request and a Sussurro waiting shows once, as the friend request.
   const sentMessages = threads.filter(
@@ -376,6 +383,7 @@ function Requests() {
                     <RequestRow
                       key={t.channelId}
                       user={t.other}
+                      unread={threadUnread(t)}
                       hint={
                         t.lastSeq - t.readSeq > 0
                           ? `Quer conversar · ${t.lastSeq - t.readSeq} ${t.lastSeq - t.readSeq === 1 ? 'mensagem nova' : 'mensagens novas'}`
@@ -399,6 +407,7 @@ function Requests() {
                     <RequestRow
                       key={u.id}
                       user={u}
+                      unread={fresh.has(requestKey(u))}
                       hint="Quer ser seu amigo"
                       onOpen={() => openUserCard(u.id)}
                     >
@@ -478,6 +487,33 @@ function Requests() {
   )
 }
 
+type Incoming = ReturnType<typeof useFriends.getState>['incoming']
+
+/**
+ * Friend requests the user hadn't seen when Solicitações opened, or that
+ * arrived while it was open. They count as seen right away, so the dot stays
+ * for this visit only.
+ */
+function useFreshRequests(incoming: Incoming): ReadonlySet<string> {
+  const [state, setState] = useState(() => ({ incoming, fresh: unseenRequests(incoming) }))
+  let fresh = state.fresh
+  if (state.incoming !== incoming) {
+    // Before the effect below marks them seen: what's new in this list joins the dots.
+    const unseen = unseenRequests(incoming)
+    if (unseen.size > 0) fresh = new Set([...fresh, ...unseen])
+    setState({ incoming, fresh })
+  }
+  useEffect(() => {
+    useFriends.getState().markRequestsSeen()
+  }, [incoming])
+  return fresh
+}
+
+function unseenRequests(incoming: Incoming): ReadonlySet<string> {
+  const { seenRequests } = useFriends.getState()
+  return new Set(incoming.filter((u) => requestUnseen(u, seenRequests)).map(requestKey))
+}
+
 function RequestsTabButton({
   label,
   count,
@@ -548,11 +584,14 @@ async function refuse(thread: DmThread) {
 function RequestRow({
   user,
   hint,
+  unread = false,
   onOpen,
   children,
 }: {
   user: UserSummary
   hint: string
+  /** New to the user: bold name and the dot, like unread Sussurros. */
+  unread?: boolean
   onOpen: () => void
   children: React.ReactNode
 }) {
@@ -570,7 +609,14 @@ function RequestRow({
           </span>
         </span>
         <span className="min-w-0">
-          <span className="block truncate text-sm font-semibold">{user.nickname}</span>
+          <span className="flex items-center gap-2">
+            <span className={cn('truncate text-sm', unread ? 'font-bold' : 'font-semibold')}>
+              {user.nickname}
+            </span>
+            {unread && (
+              <span className="bg-accent size-2 shrink-0 rounded-full" aria-label="Nova" />
+            )}
+          </span>
           <span className="text-muted block truncate text-xs">{hint}</span>
         </span>
       </button>

@@ -66,8 +66,8 @@ export interface UserSummary {
 /** `GET /api/friends` */
 export interface FriendsResponse {
   friends: (UserSummary & { since: string })[]
-  /** Asked to be the caller's amigo. */
-  incoming: UserSummary[]
+  /** Asked to be the caller's amigo, with when they asked (ISO). */
+  incoming: (UserSummary & { requestedAt: string })[]
   /** The caller asked them. */
   outgoing: UserSummary[]
   blocked: Omit<UserSummary, 'presence'>[]
