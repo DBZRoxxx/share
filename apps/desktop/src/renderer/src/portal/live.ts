@@ -11,12 +11,12 @@ import { useEffect } from 'react'
 import { toast } from 'sonner'
 import { RealtimeClient } from '@/lib/realtime'
 import { playSound } from '@/lib/sounds'
-import { inBackground } from '@/room/notify'
+import { inBackground, notifyAttention } from '@/room/notify'
 import { chatNotice } from '@/room/notify-rules'
 import { useAuth } from '@/stores/auth'
 import { onRing, onRingEnd, watchRings } from '@/social/ring'
 import { useCall } from '@/stores/call'
-import { useFriends } from '@/stores/friends'
+import { requestKey, useFriends } from '@/stores/friends'
 import { openWhisperUserId, useNav } from '@/stores/nav'
 import { findChannel, usePortals } from '@/stores/portals'
 import { usePrefs } from '@/stores/prefs'
@@ -24,6 +24,7 @@ import { useSheets } from '@/stores/sheets'
 import { useTables } from '@/stores/tables'
 import { useVtt } from '@/stores/vtt'
 import { closeChannels, forEachLoadedChannel, loadedChannel } from './channel-chat'
+import { usePortalUi } from './portal-ui'
 
 /** Safety net for missed realtime events. */
 const POLL_MS = 90_000
@@ -97,19 +98,31 @@ function onUserEvent(event: UserEvent) {
       void usePortals.getState().load()
       return
     case 'friends': {
-      const before = new Set(friends.incoming.map((u) => u.id))
+      // Before the first load nothing is known yet: what comes is not news.
+      const known = friends.status === 'ready' ? new Set(friends.incoming.map(requestKey)) : null
       void friends.load().then(() => {
+        if (!known) return
         for (const u of useFriends.getState().incoming) {
-          if (before.has(u.id)) continue
-          playSound('message')
-          toast(`${u.nickname} quer ser seu amigo`, {
-            id: `friend-${u.id}`,
-            action: { label: 'Ver', onClick: () => useNav.getState().openRequests() },
+          if (known.has(requestKey(u))) continue
+          notifyAttention({
+            title: `${u.nickname} quer ser seu amigo`,
+            body: 'Pedido de amizade no Share.',
+            description: '',
+            sound: 'message',
+            toastId: `friend-${u.id}`,
+            actionLabel: 'Ver',
+            onClick: () => {
+              void window.share.app.show()
+              useNav.getState().openRequests()
+            },
           })
         }
       })
       return
     }
+    case 'join-request':
+      notifyJoinRequest(event)
+      return
     case 'dms':
       void friends.loadThreads()
       return
@@ -171,28 +184,16 @@ function onTableNote(note: TableNote) {
     return
   }
   const found = findChannel(note.channelId)
-  playSound('reply')
-  const open = () => {
-    void window.share.app.show()
-    if (found) useNav.getState().openPortal(found.portal.id, note.channelId)
-  }
-  if (inBackground() && usePrefs.getState().notifications.desktop) {
-    try {
-      const n = new Notification(`Bilhete de ${note.from.nickname}`, {
-        body: note.text.slice(0, 200),
-        tag: `share-note-${note.id}`,
-        silent: true,
-      })
-      n.onclick = open
-    } catch {
-      // The note waits on the mesa.
-    }
-    return
-  }
-  toast(`Bilhete de ${note.from.nickname}`, {
-    id: `note-${note.id}`,
-    description: note.text.length > 120 ? `${note.text.slice(0, 120)}…` : note.text,
-    action: found ? { label: 'Abrir a mesa', onClick: open } : undefined,
+  notifyAttention({
+    title: `Bilhete de ${note.from.nickname}`,
+    body: note.text,
+    sound: 'reply',
+    toastId: `note-${note.id}`,
+    actionLabel: 'Abrir a mesa',
+    onClick: () => {
+      void window.share.app.show()
+      if (found) useNav.getState().openPortal(found.portal.id, note.channelId)
+    },
   })
 }
 
@@ -303,25 +304,14 @@ function notifyChannelMessage(channelId: string, envelope: ChatEnvelope) {
     useNav.getState().openPortal(found.portal.id, channelId)
     setTimeout(() => loadedChannel(channelId)?.store.getState().setHighlight(notice.messageId), 200)
   }
-  playSound(notice.kind)
-  if (inBackground()) {
-    if (!usePrefs.getState().notifications.desktop) return
-    try {
-      const n = new Notification(`${notice.title} em #${found.channel.name}`, {
-        body: notice.body.slice(0, 200),
-        tag: `share-channel-${notice.messageId}`,
-        silent: true,
-      })
-      n.onclick = open
-    } catch {
-      // Notifications unavailable; the unread mark still shows.
-    }
-    return
-  }
-  toast(notice.title, {
-    id: `channel-${channelId}`,
+  notifyAttention({
+    // The Windows notification names the channel; the toast says where after the text.
+    title: inBackground() ? `${notice.title} em #${found.channel.name}` : notice.title,
+    body: notice.body,
     description: `${notice.body.length > 100 ? `${notice.body.slice(0, 100)}…` : notice.body} — ${where}`,
-    action: { label: 'Abrir', onClick: open },
+    sound: notice.kind,
+    toastId: `channel-${channelId}`,
+    onClick: open,
   })
 }
 
@@ -342,28 +332,39 @@ function notifyWhisper(channelId: string, envelope: ChatEnvelope) {
     messages: loaded?.store.getState().messages ?? [],
   })
   if (!notice || (isChatAction(envelope.event) && !loaded)) return
-  const open = () => {
-    void window.share.app.show()
-    useNav.getState().openFriends(envelope.from)
-  }
-  playSound(notice.kind)
-  if (inBackground()) {
-    if (!usePrefs.getState().notifications.desktop) return
-    try {
-      const n = new Notification(`${notice.title} sussurrou`, {
-        body: notice.body.slice(0, 200),
-        tag: `share-whisper-${notice.messageId}`,
-        silent: true,
-      })
-      n.onclick = open
-    } catch {
-      // The unread mark still shows.
-    }
-    return
-  }
-  toast(`${notice.title} sussurrou`, {
-    id: `whisper-${channelId}`,
-    description: notice.body.length > 120 ? `${notice.body.slice(0, 120)}…` : notice.body,
-    action: { label: 'Abrir', onClick: open },
+  // A message request: someone who isn't a friend yet (a thread not listed yet
+  // is one too, unless it is with a friend).
+  const thread = useFriends.getState().threads.find((t) => t.channelId === channelId)
+  const request = thread ? thread.request : !isFriend(envelope.from)
+  notifyAttention({
+    title: request ? `${notice.title} quer conversar com você` : `${notice.title} sussurrou`,
+    body: notice.body,
+    sound: notice.kind,
+    toastId: `whisper-${channelId}`,
+    onClick: () => {
+      void window.share.app.show()
+      if (request) useNav.getState().openRequests()
+      else useNav.getState().openFriends(envelope.from)
+    },
+  })
+}
+
+function isFriend(userId: string): boolean {
+  return useFriends.getState().friends.some((f) => f.id === userId)
+}
+
+/** Someone asked to join a Portal the user approves members of. */
+function notifyJoinRequest(event: Extract<UserEvent, { type: 'join-request' }>) {
+  notifyAttention({
+    title: `${event.user.nickname} pediu para entrar`,
+    body: `Pedido de entrada em ${event.portalName}.`,
+    sound: 'message',
+    toastId: `join-request-${event.portalId}-${event.user.id}`,
+    actionLabel: 'Ver',
+    onClick: () => {
+      void window.share.app.show()
+      useNav.getState().openPortal(event.portalId)
+      usePortalUi.getState().set({ settingsTab: 'members' })
+    },
   })
 }

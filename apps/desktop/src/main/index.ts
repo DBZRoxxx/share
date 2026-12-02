@@ -9,6 +9,12 @@ import { installDisplayMediaHandler, listSources, selectSource } from './capture
 import { activeRendererEntry, cleanupHotBundles, currentVersion, markActiveBad } from './hot-update'
 import { cancelPttRecording, configurePtt, recordPttBinding, stopPtt } from './push-to-talk'
 import { applyLoginItem, canOpenAtLogin, launchedHidden } from './login-item'
+import {
+  diagnoseNotifications,
+  openNotificationSettings,
+  setupNotifications,
+  showNotification,
+} from './notifications'
 import { consumeResume } from './resume'
 import { getSettings, updateSettings } from './settings'
 import { AppTray } from './tray'
@@ -308,6 +314,20 @@ function registerIpc() {
     return url
   })
   ipcMain.handle(IPC.showWindow, () => showMainWindow())
+  ipcMain.handle(IPC.notificationShow, (_e, n: unknown) => {
+    const v = (typeof n === 'object' && n ? n : {}) as Record<string, unknown>
+    if (typeof v.id !== 'string' || typeof v.title !== 'string') {
+      throw new Error('notificação inválida')
+    }
+    return showNotification({
+      id: v.id.slice(0, 200),
+      title: v.title.slice(0, 200),
+      body: typeof v.body === 'string' ? v.body : '',
+      icon: typeof v.icon === 'string' ? v.icon : undefined,
+    })
+  })
+  ipcMain.handle(IPC.notificationDiagnose, () => diagnoseNotifications())
+  ipcMain.handle(IPC.notificationSettings, () => openNotificationSettings())
   ipcMain.handle(IPC.setRoom, (_e, roomId: unknown, name: unknown) => {
     tray.setRoom(
       typeof roomId === 'string' && roomId ? roomId : null,
@@ -339,6 +359,7 @@ function onReady() {
   app.setAppUserModelId(APP_ID)
   adoptShortcuts()
   void registerToastIdentity(icon)
+  setupNotifications({ getWindow: () => mainWindow, showWindow: showMainWindow, icon })
   configureSession()
   registerIpc()
   applyLoginItem(getSettings().openAtLogin)

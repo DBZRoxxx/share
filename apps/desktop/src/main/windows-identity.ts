@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { app, shell, type BrowserWindow } from 'electron'
 
@@ -32,14 +32,18 @@ const run = promisify(execFile)
  * Registers the notification identity explicitly (the documented way for
  * unpackaged desktop apps): toasts then say "Share" with the app's icon,
  * whatever Windows cached before. The icon must be a real file, so it is
- * copied out of app.asar into userData.
+ * copied out of app.asar. Without this key Windows may drop the toasts of an
+ * ID it has never seen, so development registers its own ID too (a separate
+ * key, which never touches the installed app's).
  */
-export async function registerToastIdentity(iconInAsar: string): Promise<void> {
-  if (process.platform !== 'win32' || !IS_REAL_INSTALL) return
+async function register(iconInAsar: string): Promise<void> {
+  if (process.platform !== 'win32') return
   try {
     // The installed app's folder, not a test profile's: the registry is shared.
-    const icon = join(app.getPath('appData'), 'Share', 'notification-icon.png')
-    mkdirSync(dirname(icon), { recursive: true })
+    // Development keeps the icon in its own profile (its ID is separate).
+    const dir = IS_REAL_INSTALL ? join(app.getPath('appData'), 'Share') : app.getPath('userData')
+    const icon = join(dir, 'notification-icon.png')
+    mkdirSync(dir, { recursive: true })
     const bytes = readFileSync(iconInAsar)
     if (!existsSync(icon) || !readFileSync(icon).equals(bytes)) copyFileSync(iconInAsar, icon)
 
@@ -61,6 +65,19 @@ export async function registerToastIdentity(iconInAsar: string): Promise<void> {
   } catch (error) {
     console.warn('[identity] could not register the notification identity', error)
   }
+}
+
+let registration: Promise<void> | null = null
+
+/** Starts the registration once; notifications wait for it before the first toast. */
+export function registerToastIdentity(iconInAsar: string): Promise<void> {
+  registration ??= register(iconInAsar)
+  return registration
+}
+
+/** Resolves once the notification identity is registered (or failed to be). */
+export function toastIdentityReady(): Promise<void> {
+  return registration ?? Promise.resolve()
 }
 
 /** Taskbar name, icon and relaunch target for a window, regardless of cached data. */

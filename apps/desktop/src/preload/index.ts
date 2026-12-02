@@ -23,6 +23,12 @@ const api: ShareApi = {
     consumeResume: () => ipcRenderer.invoke(IPC.consumeResume),
     onLeaveRoomRequest: (callback) => subscribe<void>(IPC.trayLeaveRoom, callback),
   },
+  notifications: {
+    show: (notification) => ipcRenderer.invoke(IPC.notificationShow, notification),
+    onClick: (callback) => subscribe<string>(IPC.notificationClick, callback),
+    diagnose: () => ipcRenderer.invoke(IPC.notificationDiagnose),
+    openSettings: () => ipcRenderer.invoke(IPC.notificationSettings),
+  },
   settings: {
     get: () => ipcRenderer.invoke(IPC.getSettings),
     set: (partial) => ipcRenderer.invoke(IPC.setSettings, partial),
