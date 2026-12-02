@@ -244,6 +244,7 @@ function NotificationsSection() {
         checked={n.desktop}
         onChange={(v) => setN({ desktop: v })}
       />
+      <WindowsNotificationTest />
       <ToggleRow
         label="Sons"
         hint="Um som curto para cada notificação."
@@ -266,6 +267,77 @@ function NotificationsSection() {
         </Button>
       </div>
     </section>
+  )
+}
+
+type TestState =
+  { state: 'idle' | 'testing' } | { state: 'shown' } | { state: 'blocked'; message: string }
+
+/**
+ * Shows a Windows notification right away, or says why Windows would hide it
+ * (notifications off for every app, or for Share).
+ */
+function WindowsNotificationTest() {
+  const [test, setTest] = useState<TestState>({ state: 'idle' })
+
+  const run = async () => {
+    setTest({ state: 'testing' })
+    const d = await window.share.notifications.diagnose()
+    if (!d.supported || d.globalOff || d.appOff) {
+      setTest({
+        state: 'blocked',
+        message: !d.supported
+          ? 'Este Windows não aceita notificações de apps.'
+          : d.globalOff
+            ? 'As notificações estão desligadas no Windows para todos os apps.'
+            : 'As notificações do Share estão desligadas nas configurações do Windows.',
+      })
+      return
+    }
+    const result = await window.share.notifications.show({
+      id: crypto.randomUUID(),
+      title: 'Notificações funcionando',
+      body: 'É assim que as mensagens chegam quando o Share está em segundo plano.',
+    })
+    setTest(
+      result.ok
+        ? { state: 'shown' }
+        : { state: 'blocked', message: `O Windows recusou a notificação (${result.error}).` },
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          size="sm"
+          variant="secondary"
+          disabled={test.state === 'testing'}
+          onClick={() => void run()}
+        >
+          <Bell /> Testar notificação do Windows
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => void window.share.notifications.openSettings()}
+        >
+          Abrir configurações do Windows
+        </Button>
+      </div>
+      {test.state === 'blocked' && (
+        <p className="text-danger text-xs" role="alert">
+          {test.message} Ligue em Configurações → Sistema → Notificações.
+        </p>
+      )}
+      {test.state === 'shown' && (
+        <p className="text-muted text-xs">
+          Não apareceu no canto da tela? O “Não perturbe” do Windows pode estar ligado (ele liga
+          sozinho durante jogos e em tela cheia): a notificação fica guardada na central de
+          notificações, perto do relógio.
+        </p>
+      )}
+    </div>
   )
 }
 

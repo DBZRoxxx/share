@@ -1,7 +1,6 @@
 import { toast } from 'sonner'
-import appIcon from '@/assets/app-icon.png'
 import { avatarImage } from '@/lib/avatar-image'
-import { playSound } from '@/lib/sounds'
+import { playSound, type SoundKind } from '@/lib/sounds'
 import { useCall } from '@/stores/call'
 import { goToCall, useNav } from '@/stores/nav'
 import { usePrefs } from '@/stores/prefs'
@@ -44,26 +43,72 @@ function openChatAt(messageId: string) {
   setTimeout(() => useChat.getState().setHighlight(messageId), 150)
 }
 
-function nativeNotification(
-  title: string,
-  body: string,
-  tag: string,
-  onClick: () => void,
-  icon: string = appIcon,
-) {
+/** What to run when each Windows notification is clicked, by id. */
+const clickHandlers = new Map<string, () => void>()
+const MAX_HANDLERS = 50
+let listening = false
+
+/**
+ * A Windows notification, shown by the main process (which logs when Windows
+ * refuses one). Silent: the app plays its own sound and respects its volume.
+ * `icon` is a PNG data URL; the app icon otherwise.
+ */
+export function notifyNative(title: string, body: string, onClick: () => void, icon?: string) {
   window.__notified?.push({ title, body, native: true })
-  try {
-    // Silent: the app plays its own sound (and respects its volume).
-    const n = new Notification(title, {
-      body: body.slice(0, 200),
-      tag,
-      silent: true,
-      icon,
+  if (!listening) {
+    listening = true
+    window.share.notifications.onClick((id) => {
+      const handler = clickHandlers.get(id)
+      clickHandlers.delete(id)
+      handler?.()
     })
-    n.onclick = onClick
-  } catch {
-    // Notifications unavailable; the unread badge still shows.
   }
+  const id = crypto.randomUUID()
+  clickHandlers.set(id, onClick)
+  while (clickHandlers.size > MAX_HANDLERS) {
+    clickHandlers.delete(clickHandlers.keys().next().value as string)
+  }
+  void window.share.notifications
+    .show({ id, title, body, icon: icon?.startsWith('data:') ? icon : undefined })
+    .then((result) => {
+      // The unread marks still show; the main process logged why.
+      if (!result.ok) console.warn('[notify] Windows notification failed:', result.error)
+    })
+    .catch((error: unknown) => console.warn('[notify] Windows notification failed:', error))
+}
+
+const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max)}…` : text)
+
+export interface Attention {
+  title: string
+  body: string
+  /** Sound to play first (null: none). */
+  sound: SoundKind | null
+  /** In-app toast id: a newer one with the same id replaces it. */
+  toastId: string
+  /** Toast text, when it should differ from `body`. */
+  description?: string
+  actionLabel?: string
+  onClick: () => void
+  icon?: string
+}
+
+/**
+ * Sound, then a Windows notification when the app is in the background (and
+ * the user keeps them on), or an in-app toast when it is in front.
+ */
+export function notifyAttention(n: Attention) {
+  if (n.sound) playSound(n.sound)
+  if (inBackground()) {
+    if (usePrefs.getState().notifications.desktop) notifyNative(n.title, n.body, n.onClick, n.icon)
+    return
+  }
+  window.__notified?.push({ title: n.title, body: n.body, native: false })
+  toast(n.title, {
+    id: n.toastId,
+    description: n.description ?? (n.body ? clip(n.body, 120) : undefined),
+    action: { label: n.actionLabel ?? 'Abrir', onClick: n.onClick },
+  })
 }
 
 /** Sound + Windows notification or toast, depending on where the user is looking. */
@@ -72,9 +117,7 @@ export function deliverChatNotice(notice: ChatNotice) {
   const { desktop } = usePrefs.getState().notifications
   if (inBackground()) {
     if (desktop) {
-      nativeNotification(notice.title, notice.body, `share-chat-${notice.messageId}`, () =>
-        openChatAt(notice.messageId),
-      )
+      notifyNative(notice.title, notice.body, () => openChatAt(notice.messageId))
     }
     return
   }
@@ -83,7 +126,7 @@ export function deliverChatNotice(notice: ChatNotice) {
   window.__notified?.push({ title: notice.title, body: notice.body, native: false })
   toast(notice.title, {
     id: 'chat-message',
-    description: notice.body.length > 120 ? `${notice.body.slice(0, 120)}…` : notice.body,
+    description: clip(notice.body, 120),
     action: { label: 'Abrir chat', onClick: () => openChatAt(notice.messageId) },
   })
 }
@@ -102,10 +145,9 @@ export function notifyPresence(
   if (!joinLeave) return false
   playSound(joined ? 'join' : 'leave')
   if (inBackground() && desktop) {
-    nativeNotification(
+    notifyNative(
       joined ? `${name} entrou na sala` : `${name} saiu da sala`,
       joined ? 'Clique para abrir o Share.' : '',
-      'share-presence',
       () => void window.share.app.show(),
       // The person's initial on their color, as in the room.
       avatarImage(person.identity, name),

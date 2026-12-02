@@ -125,6 +125,27 @@ export interface AppInfo {
   canOpenAtLogin: boolean
 }
 
+/** A Windows notification the renderer asks for. */
+export interface NativeNotification {
+  /** Comes back through `onClick` when the notification is clicked. */
+  id: string
+  title: string
+  body: string
+  /** PNG data URL (e.g. a person's avatar); the app icon otherwise. */
+  icon?: string
+}
+
+export type ShowNotificationResult = { ok: true } | { ok: false; error: string }
+
+/** What the Windows settings say about the app's notifications. */
+export interface NotificationDiagnosis {
+  supported: boolean
+  /** "Notifications" is off for every app. */
+  globalOff: boolean
+  /** Notifications are off for Share. */
+  appOff: boolean
+}
+
 export interface ShareApi {
   app: {
     info(): Promise<AppInfo>
@@ -139,6 +160,15 @@ export interface ShareApi {
     consumeResume(): Promise<ResumeState | null>
     /** "Sair da sala" was clicked in the tray menu. */
     onLeaveRoomRequest(callback: () => void): () => void
+  }
+  notifications: {
+    /** Shows a Windows notification; resolves with whether Windows accepted it. */
+    show(notification: NativeNotification): Promise<ShowNotificationResult>
+    /** A notification was clicked (the main window is already brought back). */
+    onClick(callback: (id: string) => void): () => void
+    diagnose(): Promise<NotificationDiagnosis>
+    /** Opens Windows' notification settings. */
+    openSettings(): Promise<void>
   }
   settings: {
     get(): Promise<MainSettings>
@@ -203,4 +233,8 @@ export const IPC = {
   pttState: 'ptt:state',
   pttRecord: 'ptt:record',
   pttCancelRecord: 'ptt:cancel-record',
+  notificationShow: 'notifications:show',
+  notificationClick: 'notifications:click',
+  notificationDiagnose: 'notifications:diagnose',
+  notificationSettings: 'notifications:open-settings',
 } as const

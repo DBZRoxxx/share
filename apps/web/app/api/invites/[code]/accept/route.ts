@@ -36,7 +36,12 @@ export async function POST(request: Request, { params }: Params) {
     kit.json<ErrorResponse>({ error, code: 'invite_invalid' }, 410)
   if (!isInviteCode(code)) return invalid()
 
-  const result = await me.db.execute<{ portal_id: string; pending: boolean; owner_id: string }>(sql`
+  const result = await me.db.execute<{
+    portal_id: string
+    pending: boolean
+    owner_id: string
+    portal_name: string
+  }>(sql`
     with inv as (
       update portal_invites set uses = uses + 1
       where code = ${code}
@@ -49,18 +54,28 @@ export async function POST(request: Request, { params }: Params) {
         )
       returning portal_id
     ),
-    p as (select id, join_mode, owner_id from portals where id = (select portal_id from inv))
+    p as (select id, join_mode, owner_id, name from portals where id = (select portal_id from inv))
     insert into portal_members (portal_id, user_id, pending)
     select p.id, ${me.user.id}::uuid, p.join_mode = 'approval' from p
     on conflict do nothing
-    returning portal_id, pending, (select owner_id from p) as owner_id
+    returning portal_id, pending, (select owner_id from p) as owner_id,
+      (select name from p) as portal_name
   `)
   const joined = result.rows[0]
   if (joined) {
     const portalId = joined.portal_id
     if (joined.pending) {
       const approvers = await approverIds(me.db, portalId, joined.owner_id)
-      await Promise.all(approvers.map((id) => publishUser(id, { type: 'portals' })))
+      const asked = {
+        type: 'join-request' as const,
+        portalId,
+        portalName: joined.portal_name,
+        user: { id: me.user.id, nickname: me.user.nickname },
+      }
+      // 'portals' refreshes their list; 'join-request' tells them someone is waiting.
+      await Promise.all(
+        approvers.flatMap((id) => [publishUser(id, { type: 'portals' }), publishUser(id, asked)]),
+      )
     }
     await publishPortal(portalId, { type: 'members' })
     await publishUser(me.user.id, { type: 'portals' })

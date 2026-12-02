@@ -395,6 +395,13 @@ export type UserEvent =
   | ({ type: 'channel-messages'; portalId: string } & ChannelMessages)
   /** Amigos or requests changed (or one of them changed presence). */
   | { type: 'friends' }
+  /** Someone asked to join a Portal (to those who approve its members). */
+  | {
+      type: 'join-request'
+      portalId: string
+      portalName: string
+      user: { id: string; nickname: string }
+    }
   /** A Sussurro was opened with the person. */
   | { type: 'dms' }
   | { type: 'dm-messages'; channelId: string; envelopes: (ChatEnvelope & { seq: number })[] }

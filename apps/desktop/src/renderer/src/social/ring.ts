@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import { create } from 'zustand'
 import { playSound } from '@/lib/sounds'
 import { socialApi } from '@/lib/social-api'
-import { inBackground } from '@/room/notify'
+import { inBackground, notifyNative } from '@/room/notify'
 import { useCall, type CallTarget } from '@/stores/call'
 import { useFriends } from '@/stores/friends'
 import { useNav } from '@/stores/nav'
@@ -114,20 +114,12 @@ export function onRing(
     action: { label: 'Atender', onClick: () => void answer() },
     cancel: { label: 'Recusar', onClick: () => decline() },
   })
+  // A call gets through even with Windows notifications off in the app's settings.
   if (inBackground()) {
-    try {
-      const n = new Notification(`${from.nickname} está te chamando`, {
-        body: 'Clique para atender no Share.',
-        tag: `share-ring-${channelId}`,
-        silent: true,
-      })
-      n.onclick = () => {
-        void window.share.app.show()
-        void answer()
-      }
-    } catch {
-      // The toast is still there.
-    }
+    notifyNative(`${from.nickname} está te chamando`, 'Clique para atender no Share.', () => {
+      void window.share.app.show()
+      void answer()
+    })
   }
 }
 
