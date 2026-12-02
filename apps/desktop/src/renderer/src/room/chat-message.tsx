@@ -243,7 +243,7 @@ export const MessageRow = memo(function MessageRow({
               type="button"
               onClick={() => !own && openUserCard(message.from)}
               className={cn(!own && 'hover:underline')}
-              style={{ color: authorColor(message.from) }}
+              style={{ color: chat.nameColor?.(message.from) ?? authorColor(message.from) }}
             >
               {message.fromName}
             </button>
@@ -428,7 +428,7 @@ export function Quote({
   const exists = useChatState((s) =>
     s.messages.some((m) => m.payload.id === replyTo.id && !m.deleted),
   )
-  const color = authorColor(replyTo.from)
+  const color = chat.nameColor?.(replyTo.from) ?? authorColor(replyTo.from)
   const Icon = replyTo.kind === 'image' ? ImageIcon : replyTo.kind === 'file' ? Paperclip : null
   const content = (
     <>

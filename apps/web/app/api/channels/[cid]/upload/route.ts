@@ -5,6 +5,7 @@ import { handleUpload, type HandleUploadBody } from '@vercel/blob/client'
 import { readBody, requireChannel } from '@/lib/portals/access'
 import { channelUploadPrefix } from '@/lib/portals/channel-db'
 import { canView } from '@/lib/portals/permissions'
+import { has, P } from '@share/shared/permissions'
 import { routeKit } from '@/lib/route-kit'
 import { z } from 'zod'
 
@@ -28,6 +29,12 @@ export async function POST(request: Request, { params }: Params) {
   if (ctx instanceof Response) return ctx
   if (ctx.channel.kind === 'voice') {
     return kit.json<ErrorResponse>({ error: 'Este canal não tem mensagens.' }, 400)
+  }
+  if (ctx.kind === 'portal' && !has(ctx.perms, P.SEND_MESSAGES | P.ATTACH_FILES)) {
+    return kit.json<ErrorResponse>(
+      { error: 'Você não pode enviar arquivos neste canal.', code: 'forbidden' },
+      403,
+    )
   }
   const body = await readBody(
     request,

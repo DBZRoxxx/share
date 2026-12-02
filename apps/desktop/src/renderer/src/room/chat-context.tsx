@@ -66,6 +66,14 @@ export interface ChatBackend {
   mentionPeople?: readonly MentionTarget[]
   /** The local person's nickname, to highlight messages that mention them. */
   myName?: string
+  /** False where the person may read but not write (a Portal channel's permissions). */
+  canSend?: boolean
+  /** False where the person may not attach files. */
+  canAttach?: boolean
+  /** False where `@here` would ping nobody (it is not offered then). */
+  canMentionHere?: boolean
+  /** A name color for someone (their Class's), instead of the one from their id. */
+  nameColor?: (identity: string) => string | null
   /** Dice rolls with `/r` (mesa chats, for those who may roll). */
   roll?: {
     suggestions: RollSuggestion[]

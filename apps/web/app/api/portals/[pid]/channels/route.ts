@@ -4,6 +4,7 @@ import { eq } from 'drizzle-orm'
 import { channels } from '@/db/schema'
 import { getRedis } from '@/lib/chat-db'
 import { readBody, requirePortal } from '@/lib/portals/access'
+import { channelPermsOf } from '@/lib/portals/classes'
 import { nextPosition, toChannel } from '@/lib/portals/channels'
 import { canManageChannels } from '@/lib/portals/permissions'
 import { markPortalRooms } from '@/lib/portals/voice-rooms'
@@ -18,7 +19,7 @@ export const OPTIONS = kit.OPTIONS
 
 type Params = { params: Promise<{ pid: string }> }
 
-/** Adds a text or voice channel at the end. Admins only. */
+/** Adds a text or voice channel at the end. Needs Gerenciar canais. */
 export async function POST(request: Request, { params }: Params) {
   const limited = kit.limit(request)
   if (limited) return limited
@@ -60,5 +61,8 @@ export async function POST(request: Request, { params }: Params) {
     })
     .returning()
   void publishPortal(ctx.portal.id, { type: 'channels' })
-  return kit.json<PortalChannel>(toChannel(row!), 201)
+  return kit.json<PortalChannel>(
+    toChannel(row!, channelPermsOf(ctx.authz, ctx.membership!, [])),
+    201,
+  )
 }

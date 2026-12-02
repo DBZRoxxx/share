@@ -1,3 +1,4 @@
+import { nameColor } from '@share/shared/permissions'
 import type { PortalMember, PortalSummary } from '@share/shared/portal'
 import { Crown, Volume2 } from 'lucide-react'
 import { useEffect, useMemo } from 'react'
@@ -8,8 +9,12 @@ import { useAuth } from '@/stores/auth'
 import { useAvatars } from '@/stores/avatars'
 import { useCall } from '@/stores/call'
 import { usePortals } from '@/stores/portals'
+import { groupMembers } from './permissions'
 
-/** Members of the Portal, admins first, with who is in a voice channel. */
+/**
+ * Members of the Portal: one group per Class shown separately (top first), then
+ * everyone else; names in their Class's color, with who is in a voice channel.
+ */
 export function MembersPanel({ portal }: { portal: PortalSummary }) {
   const members = usePortals((s) => s.members[portal.id])
   const voice = usePortals((s) => s.voice)
@@ -33,9 +38,14 @@ export function MembersPanel({ portal }: { portal: PortalSummary }) {
     return ids
   }, [portal.channels, voice, myId, meInVoice])
 
-  const active = members?.filter((m) => !m.pending) ?? []
-  const admins = active.filter((m) => m.role === 'admin')
-  const others = active.filter((m) => m.role !== 'admin')
+  const groups = useMemo(
+    () =>
+      groupMembers(
+        (members ?? []).filter((m) => !m.pending),
+        portal.classes,
+      ),
+    [members, portal.classes],
+  )
 
   return (
     <aside
@@ -45,20 +55,15 @@ export function MembersPanel({ portal }: { portal: PortalSummary }) {
       {!members ? (
         <p className="text-muted px-2 text-xs">Carregando membros…</p>
       ) : (
-        <>
+        groups.map((g) => (
           <Group
-            label={`Admins — ${admins.length}`}
-            members={admins}
+            key={g.cls?.id ?? 'rest'}
+            label={`${g.cls?.name ?? 'Membros'} — ${g.members.length}`}
+            members={g.members}
             portal={portal}
             inVoice={inVoice}
           />
-          <Group
-            label={`Membros — ${others.length}`}
-            members={others}
-            portal={portal}
-            inVoice={inVoice}
-          />
-        </>
+        ))
       )}
     </aside>
   )
@@ -97,7 +102,12 @@ function Group({
             </span>
             <span className="min-w-0 flex-1">
               <span className="flex items-center gap-1 truncate text-sm font-medium">
-                <span className="truncate">{m.nickname}</span>
+                <span
+                  className="truncate"
+                  style={{ color: nameColor(m.classIds, portal.classes) ?? undefined }}
+                >
+                  {m.nickname}
+                </span>
                 {m.userId === portal.ownerId && (
                   <Crown className="text-accent size-3.5 shrink-0" aria-label="Dono" />
                 )}

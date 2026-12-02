@@ -2,7 +2,7 @@ import type { ErrorResponse } from '@share/shared'
 import { SOUND_MAX_BYTES, SOUND_TYPES } from '@share/shared/soundboard'
 import { handleUpload, type HandleUploadBody } from '@vercel/blob/client'
 import { requirePortal } from '@/lib/portals/access'
-import { canView } from '@/lib/portals/permissions'
+import { canUploadSounds } from '@/lib/portals/permissions'
 import { routeKit } from '@/lib/route-kit'
 
 export const runtime = 'nodejs'
@@ -21,7 +21,7 @@ type Params = { params: Promise<{ pid: string }> }
 export async function POST(request: Request, { params }: Params) {
   const limited = kit.limit(request)
   if (limited) return limited
-  const ctx = await requirePortal(request, (await params).pid, kit.CORS, canView)
+  const ctx = await requirePortal(request, (await params).pid, kit.CORS, canUploadSounds)
   if (ctx instanceof Response) return ctx
   let body: HandleUploadBody
   try {

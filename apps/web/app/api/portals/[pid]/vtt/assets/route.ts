@@ -12,7 +12,7 @@ import { del, head } from '@vercel/blob'
 import { and, desc, eq } from 'drizzle-orm'
 import { vttAssets } from '@/db/schema'
 import { readBody, requirePortal } from '@/lib/portals/access'
-import { canView } from '@/lib/portals/permissions'
+import { canUploadAssets, canView } from '@/lib/portals/permissions'
 import { routeKit } from '@/lib/route-kit'
 import { toAsset } from '@/lib/vtt/store'
 
@@ -53,7 +53,7 @@ export async function GET(request: Request, { params }: Params) {
 export async function POST(request: Request, { params }: Params) {
   const limited = kit.limit(request)
   if (limited) return limited
-  const ctx = await requirePortal(request, (await params).pid, kit.CORS, canView)
+  const ctx = await requirePortal(request, (await params).pid, kit.CORS, canUploadAssets)
   if (ctx instanceof Response) return ctx
   const body = await readBody(request, vttAssetCreateSchema, kit.CORS)
   if (body instanceof Response) return body

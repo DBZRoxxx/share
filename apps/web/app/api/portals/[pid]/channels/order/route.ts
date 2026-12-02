@@ -4,6 +4,7 @@ import { and, eq } from 'drizzle-orm'
 import { channels } from '@/db/schema'
 import { readBody, requirePortal } from '@/lib/portals/access'
 import { reorder } from '@/lib/portals/channels'
+import { visibleChannelIds } from '@/lib/portals/classes'
 import { canManageChannels } from '@/lib/portals/permissions'
 import { publishPortal } from '@/lib/realtime'
 import { routeKit } from '@/lib/route-kit'
@@ -16,7 +17,7 @@ export const OPTIONS = kit.OPTIONS
 
 type Params = { params: Promise<{ pid: string }> }
 
-/** Body: every channel id of the Portal, in the new order. Admins only. */
+/** Body: every channel id the caller sees, in the new order. Needs Gerenciar canais. */
 export async function PUT(request: Request, { params }: Params) {
   const limited = kit.limit(request)
   if (limited) return limited
@@ -26,10 +27,16 @@ export async function PUT(request: Request, { params }: Params) {
   if (body instanceof Response) return body
 
   const current = await ctx.db
-    .select({ id: channels.id })
+    .select({ id: channels.id, position: channels.position, name: channels.name })
     .from(channels)
     .where(eq(channels.portalId, ctx.portal.id))
-  const positions = reorder(current, body.ids)
+  const visible = await visibleChannelIds(
+    ctx.db,
+    ctx.authz,
+    ctx.membership!,
+    current.map((c) => c.id),
+  )
+  const positions = reorder(current, body.ids, (id) => visible.has(id))
   if (!positions) {
     return kit.json<ErrorResponse>({ error: 'A lista de canais mudou. Tente de novo.' }, 409)
   }

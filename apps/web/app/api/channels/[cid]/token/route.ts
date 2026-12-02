@@ -1,4 +1,5 @@
 import type { ErrorResponse } from '@share/shared'
+import { has, P } from '@share/shared/permissions'
 import type { VoiceTokenResponse } from '@share/shared/portal'
 import { TABLE_TAG_ATTR, type TableTag } from '@share/shared/table'
 import { AccessToken } from 'livekit-server-sdk'
@@ -40,6 +41,14 @@ export async function POST(request: Request, { params }: Params) {
   if (ctx.channel.kind === 'text' || !roomId) {
     return kit.json<ErrorResponse>({ error: 'Este canal não é de voz.' }, 400)
   }
+  // Conectar to join at all; without Falar they only listen (and write).
+  if (ctx.kind === 'portal' && !has(ctx.perms, P.CONNECT)) {
+    return kit.json<ErrorResponse>(
+      { error: 'Você não pode entrar neste canal.', code: 'forbidden' },
+      403,
+    )
+  }
+  const speak = ctx.kind !== 'portal' || has(ctx.perms, P.SPEAK)
 
   // At a mesa the tag decides: spectators watch and write, without mic or camera.
   let tag: TableTag | null = null
@@ -73,7 +82,7 @@ export async function POST(request: Request, { params }: Params) {
   at.addGrant({
     room: roomId,
     roomJoin: true,
-    canPublish: tag === null || tag !== 'espectador',
+    canPublish: speak && tag !== 'espectador',
     canSubscribe: true,
     canPublishData: true,
     canUpdateOwnMetadata: true,

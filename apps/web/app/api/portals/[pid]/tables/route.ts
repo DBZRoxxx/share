@@ -5,7 +5,7 @@ import { channels, tableMembers, tables } from '@/db/schema'
 import { getRedis } from '@/lib/chat-db'
 import { readBody, requirePortal } from '@/lib/portals/access'
 import { nextPosition } from '@/lib/portals/channels'
-import { canView } from '@/lib/portals/permissions'
+import { canCreateTables } from '@/lib/portals/permissions'
 import { markPortalRooms } from '@/lib/portals/voice-rooms'
 import { publishPortal } from '@/lib/realtime'
 import { routeKit } from '@/lib/route-kit'
@@ -28,7 +28,7 @@ type Params = { params: Promise<{ pid: string }> }
 export async function POST(request: Request, { params }: Params) {
   const limited = kit.limit(request)
   if (limited) return limited
-  const ctx = await requirePortal(request, (await params).pid, kit.CORS, canView)
+  const ctx = await requirePortal(request, (await params).pid, kit.CORS, canCreateTables)
   if (ctx instanceof Response) return ctx
   const body = await readBody(request, tableCreateSchema, kit.CORS)
   if (body instanceof Response) return body

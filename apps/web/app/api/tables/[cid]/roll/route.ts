@@ -1,11 +1,12 @@
 import { randomInt } from 'node:crypto'
 import type { ErrorResponse } from '@share/shared'
 import { rollDice } from '@share/shared/dice'
+import { has, P } from '@share/shared/permissions'
 import { canRoll, canRollSecret, rollRequestSchema, type RollResponse } from '@share/shared/table'
 import { metaKey } from '@/lib/chat-plan'
 import { readBody } from '@/lib/portals/access'
 import { appendChannelEvents } from '@/lib/portals/channel-db'
-import { publishMessages } from '@/lib/portals/publish'
+import { deliverMessages } from '@/lib/portals/deliver'
 import { publishUser } from '@/lib/realtime'
 import { routeKit } from '@/lib/route-kit'
 import { forbiddenAtTable, requireTable } from '@/lib/tables/access'
@@ -30,6 +31,9 @@ export async function POST(request: Request, { params }: Params) {
   const ctx = await requireTable(request, (await params).cid, kit.CORS)
   if (ctx instanceof Response) return ctx
   if (!canRoll(ctx.seat)) return forbiddenAtTable(kit.CORS, 'Espectadores só assistem.')
+  if (!has(ctx.perms, P.SEND_MESSAGES)) {
+    return forbiddenAtTable(kit.CORS, 'Você não pode enviar mensagens nesta mesa.')
+  }
   const body = await readBody(request, rollRequestSchema, kit.CORS)
   if (body instanceof Response) return body
   if (body.secret && !canRollSecret(ctx.seat)) {
@@ -60,7 +64,7 @@ export async function POST(request: Request, { params }: Params) {
       ],
     },
   ])
-  if (stored.length) void publishMessages(ctx, stored)
+  void deliverMessages(ctx, stored)
 
   if (body.secret) {
     const others = (await mestreIds(ctx.db, ctx.channel.id)).filter((u) => u !== ctx.user.id)

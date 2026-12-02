@@ -17,12 +17,19 @@ import type {
   PortalCreate,
   PortalInvite,
   PortalResponse,
-  PortalRole,
   PortalsResponse,
   PortalUpdate,
   VoiceResponse,
   VoiceTokenResponse,
 } from '@share/shared/portal'
+import type {
+  ClassCreate,
+  ClassUpdate,
+  MemberClassesEdit,
+  OverrideUpdate,
+  OverridesResponse,
+  PortalClass,
+} from '@share/shared/permissions'
 import { upload } from '@vercel/blob/client'
 import { useAuth } from '@/stores/auth'
 import { AccountError } from './account-api'
@@ -89,8 +96,8 @@ export const portalApi = {
     }),
 
   members: (id: string) => apiCall<MembersResponse>(`/api/portals/${id}/members`),
-  setRole: (id: string, userId: string, role: PortalRole) =>
-    apiCall<void>(`/api/portals/${id}/members/${userId}`, send('PATCH', { role })),
+  editMemberClasses: (id: string, userId: string, edit: MemberClassesEdit) =>
+    apiCall<void>(`/api/portals/${id}/members/${userId}/classes`, send('PATCH', edit)),
   removeMember: (id: string, userId: string) =>
     apiCall<void>(`/api/portals/${id}/members/${userId}`, send('DELETE')),
   approve: (id: string, userId: string) =>
@@ -103,6 +110,19 @@ export const portalApi = {
   removeChannel: (channelId: string) => apiCall<void>(`/api/channels/${channelId}`, send('DELETE')),
   orderChannels: (id: string, ids: string[]) =>
     apiCall<void>(`/api/portals/${id}/channels/order`, send('PUT', { ids })),
+
+  createClass: (id: string, input: ClassCreate) =>
+    apiCall<PortalClass>(`/api/portals/${id}/classes`, send('POST', input)),
+  updateClass: (id: string, classId: string, input: ClassUpdate) =>
+    apiCall<PortalClass>(`/api/portals/${id}/classes/${classId}`, send('PATCH', input)),
+  removeClass: (id: string, classId: string) =>
+    apiCall<void>(`/api/portals/${id}/classes/${classId}`, send('DELETE')),
+  orderClasses: (id: string, ids: string[]) =>
+    apiCall<void>(`/api/portals/${id}/classes/order`, send('PUT', { ids })),
+  overrides: (channelId: string) =>
+    apiCall<OverridesResponse>(`/api/channels/${channelId}/overrides`),
+  setOverride: (channelId: string, classId: string, input: OverrideUpdate) =>
+    apiCall<void>(`/api/channels/${channelId}/overrides/${classId}`, send('PUT', input)),
 
   invites: (id: string) => apiCall<InvitesResponse>(`/api/portals/${id}/invites`),
   createInvite: (id: string, input: InviteCreate) =>

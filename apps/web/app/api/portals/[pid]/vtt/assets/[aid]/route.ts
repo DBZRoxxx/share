@@ -3,7 +3,7 @@ import { del } from '@vercel/blob'
 import { and, eq } from 'drizzle-orm'
 import { vttAssets } from '@/db/schema'
 import { forbidden, requirePortal } from '@/lib/portals/access'
-import { canView } from '@/lib/portals/permissions'
+import { canManageMedia, canView } from '@/lib/portals/permissions'
 import { routeKit } from '@/lib/route-kit'
 
 export const runtime = 'nodejs'
@@ -31,8 +31,11 @@ export async function DELETE(request: Request, { params }: Params) {
     .where(and(eq(vttAssets.id, aid), eq(vttAssets.portalId, ctx.portal.id)))
     .limit(1)
   if (!asset) return kit.json<ErrorResponse>({ error: 'Arquivo não encontrado.' }, 404)
-  if (asset.createdBy !== ctx.user.id && ctx.membership?.role !== 'admin') {
-    return forbidden(kit.CORS, 'Só quem enviou ou um admin do Portal apaga este arquivo.')
+  if (asset.createdBy !== ctx.user.id && !canManageMedia(ctx.membership)) {
+    return forbidden(
+      kit.CORS,
+      'Só quem enviou, ou quem gerencia sons e recursos, apaga este arquivo.',
+    )
   }
   await ctx.db.delete(vttAssets).where(eq(vttAssets.id, asset.id))
   void del(asset.pathname).catch(() => undefined)

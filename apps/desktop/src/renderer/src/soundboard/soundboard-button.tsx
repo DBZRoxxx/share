@@ -1,3 +1,4 @@
+import { has, P } from '@share/shared/permissions'
 import { SOUNDS_PER_PORTAL, type PortalSound } from '@share/shared/soundboard'
 import {
   AudioLines,
@@ -37,8 +38,10 @@ export function SoundboardButton({ portalId }: { portalId: string }) {
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<Editing>(null)
   const me = useAuth((s) => s.profile?.id)
-  const admin = usePortals((s) => s.portals.find((p) => p.id === portalId)?.role === 'admin')
-  const canManage = (sound: PortalSound) => admin || (!!me && sound.createdBy === me)
+  const bits = usePortals((s) => s.portals.find((p) => p.id === portalId)?.permissions ?? 0)
+  const canUpload = has(bits, P.UPLOAD_SOUNDS)
+  const canManage = (sound: PortalSound) =>
+    has(bits, P.MANAGE_MEDIA) || (!!me && sound.createdBy === me)
 
   const show = (next: boolean) => {
     // A preview is for picking a sound: it ends with the painel.
@@ -63,7 +66,7 @@ export function SoundboardButton({ portalId }: { portalId: string }) {
           <SoundboardPanel
             portalId={portalId}
             canManage={canManage}
-            onAdd={() => edit({ mode: 'add' })}
+            onAdd={canUpload ? () => edit({ mode: 'add' }) : undefined}
             onEdit={(sound) => edit({ mode: 'edit', sound })}
           />
         </PopoverContent>
@@ -88,7 +91,8 @@ function SoundboardPanel({
 }: {
   portalId: string
   canManage: (sound: PortalSound) => boolean
-  onAdd: () => void
+  /** Missing without Enviar sons. */
+  onAdd?: () => void
   onEdit: (sound: PortalSound) => void
 }) {
   const sounds = useSounds((s) => s.byPortal[portalId] ?? NO_SOUNDS)
@@ -163,7 +167,7 @@ function SoundboardPanel({
                   onEdit={canManage(sound) ? () => onEdit(sound) : undefined}
                 />
               ))}
-              {sounds.length < SOUNDS_PER_PORTAL && (
+              {onAdd && sounds.length < SOUNDS_PER_PORTAL && (
                 <button
                   type="button"
                   onClick={onAdd}

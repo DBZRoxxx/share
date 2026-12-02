@@ -1,3 +1,4 @@
+import { has, P } from '@share/shared/permissions'
 import type { PortalChannel, PortalSummary } from '@share/shared/portal'
 import {
   canPublish,
@@ -17,6 +18,7 @@ import { Button } from '@/components/ui/button'
 import { tableApi } from '@/lib/table-api'
 import { cn } from '@/lib/utils'
 import { openChannel } from '@/portal/channel-chat'
+import { useNameColors } from '@/portal/permissions'
 import { usePortalUi } from '@/portal/portal-ui'
 import { useChannelReading } from '@/portal/text-channel'
 import { ChatProvider, makeChatActions, type ChatBackend } from '@/room/chat-context'
@@ -61,7 +63,10 @@ export function TableView({ portal, channel }: { portal: PortalSummary; channel:
 
   const conversation = useMemo(() => openChannel(channel.id, me, onSeq), [channel.id])
   const names = useMemo(() => new Map(detail?.members.map((m) => [m.userId, m.nickname])), [detail])
-  const mayRoll = !!detail && canRoll(detail.me)
+  const bits = channel.permissions
+  const canSend = has(bits, P.SEND_MESSAGES)
+  const mayRoll = !!detail && canRoll(detail.me) && canSend
+  const nameColor = useNameColors(portal.id)
   const rollSuggestions = useRollSuggestions(detail, myId)
   const reading = useChannelReading(channel.id, conversation)
   const portalMembers = usePortals((s) => s.members[portal.id])
@@ -81,6 +86,10 @@ export function TableView({ portal, channel }: { portal: PortalSummary; channel:
         ?.filter((m) => !m.pending)
         .map((m) => ({ id: m.userId, nickname: m.nickname, avatarUrl: m.avatarUrl })),
       myName,
+      canSend,
+      canAttach: has(bits, P.ATTACH_FILES),
+      canMentionHere: has(bits, P.MENTION_HERE),
+      nameColor,
       roll: mayRoll
         ? {
             suggestions: rollSuggestions,
@@ -98,6 +107,9 @@ export function TableView({ portal, channel }: { portal: PortalSummary; channel:
       reading,
       portalMembers,
       myName,
+      canSend,
+      bits,
+      nameColor,
     ],
   )
   useDiceRolls(channel.id, conversation.store)
@@ -267,7 +279,17 @@ function Lobby({
                 </Button>
               </div>
             ) : (
-              <Button size="lg" variant="primary" onClick={seat}>
+              <Button
+                size="lg"
+                variant="primary"
+                onClick={seat}
+                disabled={!has(channel.permissions, P.CONNECT)}
+                title={
+                  has(channel.permissions, P.CONNECT)
+                    ? undefined
+                    : 'Você não tem permissão para entrar nesta mesa.'
+                }
+              >
                 {canPublish(table.me) ? <Swords /> : <Eye />}
                 {canPublish(table.me) ? 'Sentar à mesa' : 'Assistir a mesa'}
               </Button>

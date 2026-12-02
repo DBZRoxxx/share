@@ -1,3 +1,4 @@
+import { has, P } from '@share/shared/permissions'
 import {
   canAdminTable,
   canRunTable,
@@ -51,11 +52,13 @@ const save = (p: Promise<TableDetail>) =>
 /** Configurar a mesa: members and tags, systems, Foundry, the next session. */
 export function TableSettingsDialog({ table }: { table: TableDetail }) {
   const open = usePortalUi((s) => s.tableSettings === table.channelId)
-  const portalRole = usePortals((s) => s.portals.find((p) => p.id === table.portalId)?.role)
+  const portalBits = usePortals(
+    (s) => s.portals.find((p) => p.id === table.portalId)?.permissions ?? 0,
+  )
   const close = () => usePortalUi.getState().set({ tableSettings: null })
   const admin = canAdminTable(table.me)
   const runs = canRunTable(table.me)
-  const mayDelete = admin || portalRole === 'admin'
+  const mayDelete = admin || has(portalBits, P.MANAGE_CHANNELS)
   return (
     <Dialog open={open} onOpenChange={(o) => !o && close()}>
       {open && (
