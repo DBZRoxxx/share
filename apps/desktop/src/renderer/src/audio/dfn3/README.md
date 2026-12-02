@@ -11,8 +11,12 @@ Don't edit by hand: rerun the script to upgrade.
 | --- | --- | --- |
 | `df_bg.wasm` | libDF compiled to WebAssembly (SIMD), without the model | `28af711badedd8144837fb5741ac023399a6a82e69804f1b24dc10fe02caad4d` |
 | `df.js` | wasm-bindgen glue (`--target web`) | |
-| `DeepFilterNet3_onnx.tar.gz` | model, from `models/` in the same commit | `c94d91f70911001c946e0fabb4aa9adc37045f45a03b56008cb0c8244cb63616` |
+| `DeepFilterNet3_onnx.tgz` | model, `models/DeepFilterNet3_onnx.tar.gz` from the same commit | `c94d91f70911001c946e0fabb4aa9adc37045f45a03b56008cb0c8244cb63616` |
 | `df.d.ts` | hand-written types for the glue | |
+
+The model keeps the `.tgz` name on purpose: the Vite dev server sends any
+`.gz` file with `Content-Encoding: gzip`, so `fetch()` would hand libDF the
+unpacked tar and it would panic (`RuntimeError: unreachable`).
 
 The current `df_bg.wasm` was built without wasm-pack (it didn't compile on the
 machine at hand), doing the same steps by hand: `cargo build -p deep_filter

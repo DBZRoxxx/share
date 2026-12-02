@@ -1,6 +1,7 @@
 import { toast } from 'sonner'
 import { usePrefs, type AudioPrefs, type NoiseSuppression } from '@/stores/prefs'
-import modelUrl from './dfn3/DeepFilterNet3_onnx.tar.gz?url'
+// .tgz, not .tar.gz: see dfn3/README.md.
+import modelUrl from './dfn3/DeepFilterNet3_onnx.tgz?url'
 import wasmUrl from './dfn3/df_bg.wasm?url'
 import workletUrl from './mic.worklet.ts?worker&url'
 import {
