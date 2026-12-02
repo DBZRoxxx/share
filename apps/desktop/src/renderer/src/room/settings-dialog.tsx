@@ -9,6 +9,7 @@ import {
   UserRound,
   Video,
   Volume2,
+  X,
   type LucideIcon,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -17,6 +18,7 @@ import { ConnectedAccounts, ProfileEditor } from '@/components/profile-editor'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   Field,
   Select,
@@ -61,54 +63,74 @@ export function SettingsDialog() {
   // A room-only tab picked last time falls back to audio outside a room.
   const tab = tabs.some((t) => t.value === savedTab) ? savedTab : 'audio'
 
+  const hint = room ? undefined : 'Valem para todas as salas.'
+
+  // Large, like Discord's: sections in a column at the left, the open one at the right.
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent
         title="Configurações"
-        description={room ? undefined : 'Valem para todas as salas.'}
-        className="h-[min(680px,calc(100vh-4rem))]"
+        description={hint}
+        hideHeader
+        className="h-[min(860px,calc(100vh-4rem))] w-[min(1280px,calc(100vw-4rem))] overflow-hidden"
       >
         {open && (
           <Tabs
             value={tab}
             onValueChange={(v) => setTab(v as SettingsTab)}
-            className="flex min-h-0 flex-1 flex-col"
+            orientation="vertical"
+            className="flex min-h-0 flex-1"
           >
-            <div className="px-6 pb-4">
-              <TabsList className="flex w-full">
+            <aside className="border-border bg-bg/40 flex w-60 shrink-0 flex-col overflow-y-auto border-r p-3 pt-6">
+              <p className="text-muted px-2.5 pb-2 text-xs font-semibold tracking-wide uppercase">
+                Configurações
+              </p>
+              <TabsList className="flex flex-col gap-0.5 bg-transparent p-0">
                 {tabs.map(({ value, label, icon: Icon }) => (
                   <TabsTrigger
                     key={value}
                     value={value}
-                    className="flex-auto px-2.5 whitespace-nowrap"
+                    className="hover:bg-surface-2 flex w-full items-center gap-2.5 px-2.5 py-2 text-left"
                   >
-                    <span className="flex items-center justify-center gap-1.5">
-                      <Icon className="size-4 shrink-0" aria-hidden="true" /> {label}
-                    </span>
+                    <Icon className="size-4 shrink-0" aria-hidden="true" /> {label}
                   </TabsTrigger>
                 ))}
               </TabsList>
-            </div>
-            <div className="border-border min-h-0 flex-1 overflow-y-auto border-t px-6 pt-5 pb-6">
-              <TabsContent value="profile" className="outline-none">
-                <ProfileSection />
-              </TabsContent>
-              {room && (
-                <RoomContext.Provider value={room}>
-                  <TabsContent value="video" className="outline-none">
-                    <VideoSection />
+              {hint && <p className="text-muted mt-auto px-2.5 pt-4 text-xs">{hint}</p>}
+            </aside>
+            <div className="relative flex min-w-0 flex-1 flex-col">
+              <DialogClose
+                className="text-muted hover:bg-surface-2 hover:text-fg absolute top-4 right-4 z-10 rounded-lg p-1.5 transition-colors"
+                aria-label="Fechar"
+              >
+                <X className="size-5" />
+              </DialogClose>
+              <div className="min-h-0 flex-1 overflow-y-auto px-10 pt-10 pb-10">
+                <div className="mx-auto max-w-2xl">
+                  <h2 className="mb-6 text-xl font-semibold">
+                    {tabs.find((t) => t.value === tab)?.label}
+                  </h2>
+                  <TabsContent value="profile" className="outline-none">
+                    <ProfileSection />
                   </TabsContent>
-                </RoomContext.Provider>
-              )}
-              <TabsContent value="audio" className="outline-none">
-                <AudioSection room={room} />
-              </TabsContent>
-              <TabsContent value="notifications" className="outline-none">
-                <NotificationsSection />
-              </TabsContent>
-              <TabsContent value="app" className="outline-none">
-                <AppSection />
-              </TabsContent>
+                  {room && (
+                    <RoomContext.Provider value={room}>
+                      <TabsContent value="video" className="outline-none">
+                        <VideoSection />
+                      </TabsContent>
+                    </RoomContext.Provider>
+                  )}
+                  <TabsContent value="audio" className="outline-none">
+                    <AudioSection room={room} />
+                  </TabsContent>
+                  <TabsContent value="notifications" className="outline-none">
+                    <NotificationsSection />
+                  </TabsContent>
+                  <TabsContent value="app" className="outline-none">
+                    <AppSection />
+                  </TabsContent>
+                </div>
+              </div>
             </div>
           </Tabs>
         )}

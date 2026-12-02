@@ -64,8 +64,41 @@ export function DialogContent({
   description,
   className,
   children,
+  hideHeader,
   ...props
-}: ComponentProps<typeof DialogPrimitive.Content> & { title: string; description?: ReactNode }) {
+}: ComponentProps<typeof DialogPrimitive.Content> & {
+  title: string
+  description?: ReactNode
+  /** The content draws its own title bar and close button; title and description stay for screen readers. */
+  hideHeader?: boolean
+}) {
+  const header = hideHeader ? (
+    <>
+      <DialogPrimitive.Title className="sr-only">{title}</DialogPrimitive.Title>
+      <DialogPrimitive.Description className="sr-only">
+        {description ?? title}
+      </DialogPrimitive.Description>
+    </>
+  ) : (
+    <div className="flex items-start justify-between gap-4 px-6 pt-5 pb-4">
+      <div>
+        <DialogPrimitive.Title className="text-lg font-semibold">{title}</DialogPrimitive.Title>
+        {description ? (
+          <DialogPrimitive.Description className="text-muted mt-1 text-sm">
+            {description}
+          </DialogPrimitive.Description>
+        ) : (
+          <DialogPrimitive.Description className="sr-only">{title}</DialogPrimitive.Description>
+        )}
+      </div>
+      <DialogPrimitive.Close
+        className="text-muted hover:bg-surface-2 hover:text-fg -mr-2 rounded-lg p-1.5 transition-colors"
+        aria-label="Fechar"
+      >
+        <X className="size-5" />
+      </DialogPrimitive.Close>
+    </div>
+  )
   return (
     <DialogPrimitive.Portal>
       <DialogPrimitive.Overlay className="animate-fade-in fixed inset-0 z-40 bg-black/60 backdrop-blur-sm" />
@@ -76,24 +109,7 @@ export function DialogContent({
         )}
         {...props}
       >
-        <div className="flex items-start justify-between gap-4 px-6 pt-5 pb-4">
-          <div>
-            <DialogPrimitive.Title className="text-lg font-semibold">{title}</DialogPrimitive.Title>
-            {description ? (
-              <DialogPrimitive.Description className="text-muted mt-1 text-sm">
-                {description}
-              </DialogPrimitive.Description>
-            ) : (
-              <DialogPrimitive.Description className="sr-only">{title}</DialogPrimitive.Description>
-            )}
-          </div>
-          <DialogPrimitive.Close
-            className="text-muted hover:bg-surface-2 hover:text-fg -mr-2 rounded-lg p-1.5 transition-colors"
-            aria-label="Fechar"
-          >
-            <X className="size-5" />
-          </DialogPrimitive.Close>
-        </div>
+        {header}
         {children}
       </DialogPrimitive.Content>
     </DialogPrimitive.Portal>
