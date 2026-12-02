@@ -1,43 +1,56 @@
-import type { InvitePolicy, PortalRole } from '@share/shared/portal'
+import { canKick as kickRule, has, P } from '@share/shared/permissions'
 
 /** Someone's place in a Portal, as the permission rules need it. */
 export interface Membership {
   userId: string
-  role: PortalRole
-  /** Asked to join and waits for an admin: sees nothing yet. */
+  /** Asked to join and waits for approval: sees nothing yet. */
   pending: boolean
   owner: boolean
+  /** Classes they hold (@todos is implied, not listed). */
+  classIds: string[]
+  /** Their bits in the Portal (before channel overrides); everything for the owner. */
+  permissions: number
+  /** Position of their top Class (-1 for the owner, Infinity without Classes). */
+  rank: number
 }
 
 const active = (m: Membership | null): m is Membership => !!m && !m.pending
-const admin = (m: Membership | null): m is Membership => active(m) && m.role === 'admin'
+const can =
+  (bit: number) =>
+  (m: Membership | null): boolean =>
+    active(m) && has(m.permissions, bit)
 
-/** Reads the Portal, its channels and messages, joins its voice channels. */
+/** Reads the Portal and the channels they can see. */
 export const canView = (m: Membership | null) => active(m)
 
-/** Renames the Portal, changes its icon, join mode and invite policy. */
-export const canEditPortal = (m: Membership | null) => admin(m)
-
-/** Creates, renames, reorders and deletes channels. */
-export const canManageChannels = (m: Membership | null) => admin(m)
-
-/** Creates invites; revokes the ones they made (admins revoke any). */
-export const canInvite = (m: Membership | null, policy: InvitePolicy) =>
-  admin(m) || (active(m) && policy === 'members')
+/** Renames the Portal, changes its icon and join mode. */
+export const canEditPortal = can(P.MANAGE_PORTAL)
+/** Creates, renames, reorders and deletes channels; sets their permissions. */
+export const canManageChannels = can(P.MANAGE_CHANNELS)
+export const canManageClasses = can(P.MANAGE_CLASSES)
+export const canCreateInvite = can(P.CREATE_INVITES)
+/** Sees and revokes everyone's invites. */
+export const canManageInvites = can(P.MANAGE_INVITES)
+/** Accepts or refuses people waiting to join. */
+export const canApprove = can(P.APPROVE_MEMBERS)
+export const canCreateTables = can(P.CREATE_TABLES)
+export const canUploadSounds = can(P.UPLOAD_SOUNDS)
+export const canUploadAssets = can(P.UPLOAD_ASSETS)
+/** Edits or deletes sounds, assets and sheet templates others made. */
+export const canManageMedia = can(P.MANAGE_MEDIA)
 
 export const canRevokeInvite = (m: Membership | null, createdBy: string | null) =>
-  active(m) && (m.role === 'admin' || createdBy === m.userId)
+  active(m) && (has(m.permissions, P.MANAGE_INVITES) || createdBy === m.userId)
 
-/** Accepts or refuses people waiting to join. */
-export const canApprove = (m: Membership | null) => admin(m)
-
-/** Promotes to or demotes from admin. Nobody changes the owner, nor their own role. */
-export const canChangeRole = (actor: Membership | null, target: Membership) =>
-  admin(actor) && !target.owner && target.userId !== actor.userId && !target.pending
-
-/** Removes someone (or refuses a request). Leaving is a separate action. */
-export const canRemove = (actor: Membership | null, target: Membership) =>
-  admin(actor) && !target.owner && target.userId !== actor.userId
+/**
+ * Removes someone: refusing a request needs Aprovar entradas; removing a member
+ * needs Expulsar membros and a top Class above theirs. Leaving is separate.
+ */
+export function canRemove(actor: Membership | null, target: Membership): boolean {
+  if (!active(actor)) return false
+  if (target.pending) return has(actor.permissions, P.APPROVE_MEMBERS)
+  return kickRule(actor, target)
+}
 
 /** Only the owner deletes the Portal; the owner cannot leave it. */
 export const canDeletePortal = (m: Membership | null) => active(m) && m.owner

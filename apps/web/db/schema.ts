@@ -3,6 +3,7 @@ import {
   bigint,
   boolean,
   check,
+  foreignKey,
   index,
   integer,
   jsonb,
@@ -92,8 +93,6 @@ export type UserRow = typeof users.$inferSelect
  */
 
 export const joinMode = pgEnum('portal_join_mode', ['invite', 'approval'])
-export const invitePolicy = pgEnum('portal_invite_policy', ['admins', 'members'])
-export const portalRole = pgEnum('portal_role', ['admin', 'member'])
 /** `dm`: a Sussurro between two people (no Portal), see dm_threads. */
 export const channelKind = pgEnum('channel_kind', ['text', 'voice', 'dm', 'table'])
 
@@ -106,8 +105,7 @@ export const portals = pgTable(
     iconUrl: text('icon_url'),
     iconHue: integer('icon_hue').notNull().default(30),
     joinMode: joinMode('join_mode').notNull().default('invite'),
-    invitePolicy: invitePolicy('invite_policy').notNull().default('admins'),
-    /** Always an admin; cannot be removed or demoted. */
+    /** Has every permission; cannot be removed. */
     ownerId: uuid('owner_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
@@ -131,7 +129,6 @@ export const portalMembers = pgTable(
     userId: uuid('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    role: portalRole('role').notNull().default('member'),
     /** Asked to join a Portal with approval; not a member yet. */
     pending: boolean('pending').notNull().default(false),
     joinedAt: timestamp('joined_at', { withTimezone: true }).notNull().defaultNow(),
@@ -261,6 +258,77 @@ export const portalInvites = pgTable(
   (t) => [index('portal_invites_portal').on(t.portalId)],
 )
 
+/**
+ * Classes: a Portal's roles (packages/shared/src/permissions.ts). The row whose
+ * id is the Portal's id is @todos, which everyone has. `position` 0 is the top.
+ */
+export const portalClasses = pgTable(
+  'portal_classes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    portalId: uuid('portal_id')
+      .notNull()
+      .references(() => portals.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    color: text('color'),
+    position: integer('position').notNull().default(0),
+    permissions: integer('permissions').notNull().default(0),
+    hoist: boolean('hoist').notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('portal_classes_portal').on(t.portalId, t.position),
+    uniqueIndex('portal_classes_id_portal').on(t.id, t.portalId),
+    check('portal_classes_name_length', sql`char_length(${t.name}) between 1 and 32`),
+    check('portal_classes_color', sql`${t.color} is null or ${t.color} ~ '^#[0-9a-f]{6}$'`),
+    check('portal_classes_permissions', sql`${t.permissions} >= 0`),
+  ],
+)
+
+export const portalMemberClasses = pgTable(
+  'portal_member_classes',
+  {
+    portalId: uuid('portal_id').notNull(),
+    userId: uuid('user_id').notNull(),
+    classId: uuid('class_id').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.portalId, t.userId, t.classId] }),
+    index('portal_member_classes_class').on(t.classId),
+    foreignKey({
+      name: 'portal_member_classes_member_fk',
+      columns: [t.portalId, t.userId],
+      foreignColumns: [portalMembers.portalId, portalMembers.userId],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'portal_member_classes_class_fk',
+      columns: [t.classId, t.portalId],
+      foreignColumns: [portalClasses.id, portalClasses.portalId],
+    }).onDelete('cascade'),
+  ],
+)
+
+/** A channel's permission overrides for one Class (bits it allows and denies there). */
+export const channelOverrides = pgTable(
+  'channel_overrides',
+  {
+    channelId: uuid('channel_id')
+      .notNull()
+      .references(() => channels.id, { onDelete: 'cascade' }),
+    classId: uuid('class_id')
+      .notNull()
+      .references(() => portalClasses.id, { onDelete: 'cascade' }),
+    allow: integer('allow').notNull().default(0),
+    deny: integer('deny').notNull().default(0),
+  },
+  (t) => [
+    primaryKey({ columns: [t.channelId, t.classId] }),
+    index('channel_overrides_class').on(t.classId),
+    check('channel_overrides_disjoint', sql`(${t.allow} & ${t.deny}) = 0`),
+  ],
+)
+
+export type PortalClassRow = typeof portalClasses.$inferSelect
 export type PortalRow = typeof portals.$inferSelect
 export type ChannelRow = typeof channels.$inferSelect
 export type InviteRow = typeof portalInvites.$inferSelect

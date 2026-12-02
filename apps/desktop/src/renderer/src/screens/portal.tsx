@@ -1,5 +1,6 @@
 import type { PortalChannel, PortalSummary, VoiceParticipant } from '@share/shared/portal'
 import { ATTR_DEAFENED, parseParticipantMeta } from '@share/shared'
+import { has, P } from '@share/shared/permissions'
 import type { TableTag } from '@share/shared/table'
 import {
   ArrowLeft,
@@ -13,6 +14,7 @@ import {
   MicOff,
   Plus,
   Settings,
+  Shield,
   Swords,
   UserPlus,
   Video,
@@ -29,6 +31,10 @@ import { PortalIcon } from '@/components/portal-icon'
 import { PortalRail } from '@/components/portal-rail'
 import { TitleBar } from '@/components/title-bar'
 import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger,
   Kbd,
   Menu,
   MenuContent,
@@ -43,6 +49,7 @@ import { ChannelDialog } from '@/portal/channel-dialog'
 import { InviteDialog } from '@/portal/invite-dialog'
 import { MembersPanel } from '@/portal/members-panel'
 import { PortalSettingsDialog } from '@/portal/portal-settings'
+import { usePortalPerms } from '@/portal/permissions'
 import { usePortalUi } from '@/portal/portal-ui'
 import { TextChannelView } from '@/portal/text-channel'
 import { sessionWhen } from '@/table/format'
@@ -128,8 +135,10 @@ export function PortalScreen({
 
 function Sidebar({ portal, channelId }: { portal: PortalSummary; channelId: string | null }) {
   const me = useAuth((s) => s.profile?.id)
-  const isAdmin = portal.role === 'admin'
-  const canInvite = isAdmin || portal.invitePolicy === 'members'
+  const perms = usePortalPerms(portal)
+  const canManage = perms.has(P.MANAGE_CHANNELS)
+  const canInvite = perms.has(P.CREATE_INVITES)
+  const canCreateTables = perms.has(P.CREATE_TABLES)
   const voice = usePortals((s) => s.voice)
   const texts = portal.channels.filter((c) => c.kind === 'text')
   const voices = portal.channels.filter((c) => c.kind === 'voice')
@@ -165,12 +174,12 @@ function Sidebar({ portal, channelId }: { portal: PortalSummary; channelId: stri
               <UserPlus /> Convidar pessoas
             </MenuItem>
           )}
-          {isAdmin && (
-            <MenuItem onSelect={() => ui.set({ settingsTab: 'general' })}>
+          {perms.canOpenSettings && (
+            <MenuItem onSelect={() => ui.set({ settingsTab: defaultSettingsTab(perms) })}>
               <Settings /> Configurações do Portal
             </MenuItem>
           )}
-          {isAdmin && (
+          {canManage && (
             <MenuItem onSelect={() => ui.set({ channelDialog: { kind: 'text' } })}>
               <Plus /> Criar canal
             </MenuItem>
@@ -195,7 +204,7 @@ function Sidebar({ portal, channelId }: { portal: PortalSummary; channelId: stri
       <nav className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-2 pt-3">
         <Section
           label="Texto"
-          onAdd={isAdmin ? () => ui.set({ channelDialog: { kind: 'text' } }) : undefined}
+          onAdd={canManage ? () => ui.set({ channelDialog: { kind: 'text' } }) : undefined}
         >
           {texts.map((c) => (
             <ChannelRow
@@ -209,7 +218,7 @@ function Sidebar({ portal, channelId }: { portal: PortalSummary; channelId: stri
         </Section>
         <Section
           label="Voz"
-          onAdd={isAdmin ? () => ui.set({ channelDialog: { kind: 'voice' } }) : undefined}
+          onAdd={canManage ? () => ui.set({ channelDialog: { kind: 'voice' } }) : undefined}
           live={inVoice > 0}
         >
           {voices.length === 0 && (
@@ -224,11 +233,14 @@ function Sidebar({ portal, channelId }: { portal: PortalSummary; channelId: stri
         </Section>
         <Section
           label="Mesas"
-          onAdd={() => ui.set({ newTableOpen: true })}
+          onAdd={canCreateTables ? () => ui.set({ newTableOpen: true }) : undefined}
           addLabel="Abrir uma mesa"
           live={tables.some((c) => (voice[c.id]?.length ?? 0) > 0)}
         >
-          {tables.length === 0 && (
+          {tables.length === 0 && !canCreateTables && (
+            <p className="text-muted px-2 py-1 text-xs">Nenhuma mesa ainda.</p>
+          )}
+          {tables.length === 0 && canCreateTables && (
             <button
               type="button"
               onClick={() => ui.set({ newTableOpen: true })}
@@ -256,6 +268,15 @@ function Sidebar({ portal, channelId }: { portal: PortalSummary; channelId: stri
       <VoicePanel />
     </aside>
   )
+}
+
+/** The first settings section the user may open. */
+function defaultSettingsTab(perms: ReturnType<typeof usePortalPerms>) {
+  if (perms.has(P.MANAGE_PORTAL)) return 'general' as const
+  if (perms.has(P.MANAGE_CLASSES)) return 'classes' as const
+  if (perms.has(P.KICK_MEMBERS) || perms.has(P.APPROVE_MEMBERS)) return 'members' as const
+  if (perms.has(P.MANAGE_INVITES)) return 'invites' as const
+  return 'danger' as const
 }
 
 async function leavePortal(portal: PortalSummary) {
@@ -332,7 +353,10 @@ function ChannelRow({
   const isTable = channel.kind === 'table'
   const inCall = useCall((s) => s.target?.channelId === channel.id)
   const mentions = unreadMentions(portal, channel.id)
-  return (
+  const canManage = has(portal.permissions, P.MANAGE_CHANNELS)
+  const editPermissions = () =>
+    usePortalUi.getState().set({ channelDialog: { channel, tab: 'permissions' } })
+  const row = (
     <div
       className={cn(
         'group relative flex items-center rounded-lg transition-colors',
@@ -376,7 +400,7 @@ function ChannelRow({
         )}
       </button>
       {channel.kind === 'voice' && inCall && <CallChatButton portal={portal} channel={channel} />}
-      {(portal.role === 'admin' || isTable) && (
+      {(canManage || isTable) && (
         <button
           type="button"
           aria-label={`Editar ${channel.name}`}
@@ -395,6 +419,24 @@ function ChannelRow({
         </button>
       )}
     </div>
+  )
+  if (!canManage) return row
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger asChild>{row}</ContextMenuTrigger>
+      <ContextMenuContent>
+        {!isTable && (
+          <ContextMenuItem
+            onSelect={() => usePortalUi.getState().set({ channelDialog: { channel } })}
+          >
+            <Settings /> Editar canal
+          </ContextMenuItem>
+        )}
+        <ContextMenuItem onSelect={editPermissions}>
+          <Shield /> Permissões {isTable ? 'da mesa' : 'do canal'}
+        </ContextMenuItem>
+      </ContextMenuContent>
+    </ContextMenu>
   )
 }
 
@@ -447,6 +489,10 @@ const NO_TAGS = new Map<string, TableTag>()
 function openChannelRow(portal: PortalSummary, channel: PortalChannel) {
   useNav.getState().openPortal(portal.id, channel.id)
   if (channel.kind === 'text' || !channel.roomId) return
+  if (!has(channel.permissions, P.CONNECT)) {
+    toast('Você não tem permissão para entrar neste canal.', { id: `no-connect-${channel.id}` })
+    return
+  }
   useCall.getState().join({
     kind: 'portal',
     portalId: portal.id,

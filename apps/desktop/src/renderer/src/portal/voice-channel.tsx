@@ -1,3 +1,4 @@
+import { has, P } from '@share/shared/permissions'
 import type { PortalChannel, PortalSummary, VoiceParticipant } from '@share/shared/portal'
 import { Loader2, RotateCw, Volume2, WifiOff } from 'lucide-react'
 import { InCall } from '@/call/in-call'
@@ -101,9 +102,13 @@ function JoinVoice({
       ) : (
         <p className="text-muted text-sm">Ninguém na voz ainda.</p>
       )}
-      <Button variant="primary" size="lg" onClick={join}>
-        {elsewhere ? 'Trocar para esta voz' : 'Entrar na voz'}
-      </Button>
+      {has(channel.permissions, P.CONNECT) ? (
+        <Button variant="primary" size="lg" onClick={join}>
+          {elsewhere ? 'Trocar para esta voz' : 'Entrar na voz'}
+        </Button>
+      ) : (
+        <p className="text-muted text-sm">Você não tem permissão para entrar neste canal.</p>
+      )}
       {elsewhere && (
         <p className="text-muted text-xs">
           Você sai de {elsewhere.name} ({elsewhere.place}).

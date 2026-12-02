@@ -4,7 +4,7 @@ import { and, desc, eq, isNull, or, gt, sql } from 'drizzle-orm'
 import { portalInvites, users } from '@/db/schema'
 import { forbidden, readBody, requirePortal } from '@/lib/portals/access'
 import { createInviteCode, inviteExpiry } from '@/lib/portals/invites'
-import { canInvite, canView } from '@/lib/portals/permissions'
+import { canCreateInvite, canManageInvites, canView } from '@/lib/portals/permissions'
 import { routeKit } from '@/lib/route-kit'
 
 export const runtime = 'nodejs'
@@ -15,13 +15,13 @@ export const OPTIONS = kit.OPTIONS
 
 type Params = { params: Promise<{ pid: string }> }
 
-/** Invites still usable. Admins see all of them; others only the ones they made. */
+/** Invites still usable. Gerenciar convites sees all of them; others only the ones they made. */
 export async function GET(request: Request, { params }: Params) {
   const limited = kit.limit(request)
   if (limited) return limited
   const ctx = await requirePortal(request, (await params).pid, kit.CORS, canView)
   if (ctx instanceof Response) return ctx
-  const isAdmin = ctx.membership?.role === 'admin'
+  const all = canManageInvites(ctx.membership)
   const rows = await ctx.db
     .select({ invite: portalInvites, nickname: users.nickname })
     .from(portalInvites)
@@ -32,7 +32,7 @@ export async function GET(request: Request, { params }: Params) {
         isNull(portalInvites.revokedAt),
         or(isNull(portalInvites.expiresAt), gt(portalInvites.expiresAt, sql`now()`)),
         or(isNull(portalInvites.maxUses), sql`${portalInvites.uses} < ${portalInvites.maxUses}`),
-        isAdmin ? undefined : eq(portalInvites.createdBy, ctx.user.id),
+        all ? undefined : eq(portalInvites.createdBy, ctx.user.id),
       ),
     )
     .orderBy(desc(portalInvites.createdAt))
@@ -48,8 +48,8 @@ export async function POST(request: Request, { params }: Params) {
   if (limited) return limited
   const ctx = await requirePortal(request, (await params).pid, kit.CORS, canView)
   if (ctx instanceof Response) return ctx
-  if (!canInvite(ctx.membership, ctx.portal.invitePolicy)) {
-    return forbidden(kit.CORS, 'Só os admins deste Portal podem convidar.')
+  if (!canCreateInvite(ctx.membership)) {
+    return forbidden(kit.CORS, 'Você não pode convidar pessoas para este Portal.')
   }
   const body = await readBody(request, inviteCreateSchema, kit.CORS)
   if (body instanceof Response) return body

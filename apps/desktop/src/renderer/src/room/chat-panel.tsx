@@ -14,6 +14,7 @@ import {
   Dices,
   File as FileIcon,
   ImagePlay,
+  Lock,
   MessageCircle,
   Paperclip,
   Pencil,
@@ -251,6 +252,10 @@ export function ChatPanel() {
         if (!e.dataTransfer.files.length) return
         e.preventDefault()
         e.stopPropagation()
+        if (chat.canAttach === false) {
+          toast('Você não pode enviar arquivos aqui.')
+          return
+        }
         stageFiles(chat.store, [...e.dataTransfer.files])
       }}
     >
@@ -489,7 +494,7 @@ function Composer() {
   const mentionAt = chat.mentionPeople && !rolling ? mentionQueryAt(value, caret) : null
   const mentionOptions: MentionOption[] = mentionAt
     ? [
-        ...(HERE.startsWith(mentionAt.query.toLocaleLowerCase())
+        ...(chat.canMentionHere !== false && HERE.startsWith(mentionAt.query.toLocaleLowerCase())
           ? [{ kind: 'here' as const, nickname: HERE }]
           : []),
         ...rankMentions(
@@ -526,6 +531,18 @@ function Composer() {
   const remaining = CHAT_TEXT_MAX - value.length
   const canSend =
     !!value.trim() || staged.length > 0 || (!!editing && editingFile(chat.store, editing.id))
+
+  // Read-only here (editing one's own messages still works).
+  if (chat.canSend === false && !editing) {
+    return (
+      <div className="border-border border-t p-3">
+        <p className="border-border bg-surface-2/60 text-muted flex items-center gap-2 rounded-2xl border px-4 py-3 text-sm">
+          <Lock className="size-4 shrink-0" /> Você não pode enviar mensagens neste canal.
+        </p>
+      </div>
+    )
+  }
+  const canAttach = chat.canAttach !== false
 
   return (
     <div className="border-border relative border-t p-3">
@@ -634,7 +651,7 @@ function Composer() {
       {staged.length > 0 && !editing && <StagedTray staged={staged} />}
 
       <div className="border-border bg-surface-2 focus-within:border-accent flex items-end gap-1 rounded-2xl border p-1.5 transition-colors">
-        {!editing && (
+        {!editing && canAttach && (
           <ComposerButton
             label="Anexar arquivo (até 100 MB)"
             onClick={() => fileInput.current?.click()}
@@ -666,7 +683,7 @@ function Composer() {
           onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
           onPaste={(e) => {
             const files = [...e.clipboardData.files]
-            if (!files.length || editing) return
+            if (!files.length || editing || !canAttach) return
             e.preventDefault()
             stageFiles(chat.store, files)
           }}

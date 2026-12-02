@@ -1,8 +1,8 @@
 import { isChatAction, type ChatEnvelope } from '@share/shared/chat'
-import { findMentions } from '@share/shared/mentions'
 import {
   portalRealtimeChannel,
   userRealtimeChannel,
+  type ChannelMessages,
   type PortalEvent,
   type UserEvent,
 } from '@share/shared/portal'
@@ -113,6 +113,9 @@ function onUserEvent(event: UserEvent) {
     case 'dms':
       void friends.loadThreads()
       return
+    case 'channel-messages':
+      onChannelMessages(event)
+      return
     case 'dm-messages': {
       const seq = Math.max(...event.envelopes.map((e) => e.seq))
       const thread = friends.threads.find((t) => t.channelId === event.channelId)
@@ -194,37 +197,32 @@ function onTableNote(note: TableNote) {
 }
 
 /**
- * Whether someone else's new message calls the user: `@here`, or their
- * nickname, matched against the Portal's members like the server does (so
- * "@Ana Clara" isn't taken for "@Ana").
+ * New messages of a Portal channel (from the Portal's realtime channel, or the
+ * user's own for channels only some members see). The server says whom each
+ * message mentions, so `@here` without permission does not count.
  */
-function mentionsUser(portalId: string, envelope: ChatEnvelope): boolean {
-  const profile = useAuth.getState().profile
-  if (!profile || envelope.from === profile.id) return false
-  const event = envelope.event
-  const text = event.kind === 'text' ? event.text : event.kind === 'file' ? event.text : undefined
-  if (!text?.includes('@')) return false
-  const members = usePortals.getState().members[portalId]
-  const names = members?.map((m) => m.nickname) ?? [profile.nickname]
-  const { here, names: found } = findMentions(text, names)
-  return (
-    here || [...found].some((n) => n.toLocaleLowerCase() === profile.nickname.toLocaleLowerCase())
-  )
+function onChannelMessages(event: ChannelMessages) {
+  const store = usePortals.getState()
+  // A channel the user cannot see (or no longer can): nothing to show.
+  if (!findChannel(event.channelId)) return
+  const me = useAuth.getState().profile?.id
+  const seq = Math.max(...event.envelopes.map((e) => e.seq))
+  store.bumpChannel(event.channelId, seq)
+  for (const envelope of event.envelopes) {
+    if (me && event.mentioned?.[envelope.seq]?.includes(me)) {
+      store.addMention(event.channelId, envelope.seq)
+    }
+  }
+  loadedChannel(event.channelId)?.receive(event.envelopes)
+  for (const envelope of event.envelopes) notifyChannelMessage(event.channelId, envelope)
 }
 
 function onPortalEvent(portalId: string, event: PortalEvent) {
   const store = usePortals.getState()
   switch (event.type) {
-    case 'messages': {
-      const seq = Math.max(...event.envelopes.map((e) => e.seq))
-      store.bumpChannel(event.channelId, seq)
-      for (const envelope of event.envelopes) {
-        if (mentionsUser(portalId, envelope)) store.addMention(event.channelId, envelope.seq)
-      }
-      loadedChannel(event.channelId)?.receive(event.envelopes)
-      for (const envelope of event.envelopes) notifyChannelMessage(event.channelId, envelope)
+    case 'messages':
+      onChannelMessages(event)
       return
-    }
     case 'channels':
     case 'portal':
       void store.refreshPortal(portalId)

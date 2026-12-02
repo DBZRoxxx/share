@@ -1,10 +1,9 @@
 import type { ErrorResponse } from '@share/shared'
-import { memberUpdateSchema } from '@share/shared/portal'
 import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { portalMembers } from '@/db/schema'
-import { forbidden, readBody, requirePortal } from '@/lib/portals/access'
-import { canChangeRole, canRemove, canView } from '@/lib/portals/permissions'
+import { forbidden, requirePortal } from '@/lib/portals/access'
+import { canRemove, canView } from '@/lib/portals/permissions'
 import { memberOf } from '@/lib/portals/store'
 import { publishPortal, publishUser } from '@/lib/realtime'
 import { routeKit } from '@/lib/route-kit'
@@ -25,30 +24,17 @@ async function target(request: Request, params: Params['params']) {
   const ctx = await requirePortal(request, pid, kit.CORS, canView)
   if (ctx instanceof Response) return ctx
   if (!z.string().uuid().safeParse(uid).success) return missing()
-  const member = await memberOf(ctx.db, ctx.portal, uid)
+  const member = await memberOf(ctx.db, ctx.portal, ctx.authz, uid)
   if (!member) return missing()
   return { ...ctx, member }
 }
 
-/** Promotes to or demotes from admin. */
-export async function PATCH(request: Request, { params }: Params) {
-  const limited = kit.limit(request)
-  if (limited) return limited
-  const ctx = await target(request, params)
-  if (ctx instanceof Response) return ctx
-  if (!canChangeRole(ctx.membership, ctx.member)) return forbidden(kit.CORS)
-  const body = await readBody(request, memberUpdateSchema, kit.CORS)
-  if (body instanceof Response) return body
-  await ctx.db
-    .update(portalMembers)
-    .set({ role: body.role })
-    .where(
-      and(eq(portalMembers.portalId, ctx.portal.id), eq(portalMembers.userId, ctx.member.userId)),
-    )
-  await publishPortal(ctx.portal.id, { type: 'members' })
-  // Their own role changed: what they may do in the app changes too.
-  await publishUser(ctx.member.userId, { type: 'portals' })
-  return new Response(null, { status: 204, headers: kit.CORS })
+/** Roles became Classes (PATCH /members/<uid>/classes): an old app asking for this needs an update. */
+export async function PATCH() {
+  return kit.json<ErrorResponse>(
+    { error: 'Atualize o app para mudar as classes dos membros.', code: 'outdated' },
+    410,
+  )
 }
 
 /** Removes someone from the Portal, or refuses their request to join. */

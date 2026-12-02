@@ -44,6 +44,7 @@ export async function planEvents({
   raw,
   getMeta,
   findUpload,
+  refuse,
   now = Date.now(),
 }: {
   caller: RoomCaller
@@ -51,6 +52,8 @@ export async function planEvents({
   getMeta: (fields: string[]) => Promise<Map<string, string>>
   /** Pathname of the uploaded blob for an attachment, or null if missing. */
   findUpload: (fileId: string) => Promise<string | null>
+  /** Why the caller may not send this event (e.g. channel permissions), or null. */
+  refuse?: (event: ChatEvent) => string | null
   now?: number
 }): Promise<Plan> {
   const rejected: Plan['rejected'] = []
@@ -61,7 +64,11 @@ export async function planEvents({
     // Dice rolls are rolled and written by the server (POST /api/tables/<id>/roll).
     else if (parsed.data.kind === 'roll')
       rejected.push({ id: parsed.data.id, reason: 'server only' })
-    else events.push(parsed.data)
+    else {
+      const reason = refuse?.(parsed.data)
+      if (reason) rejected.push({ id: parsed.data.id, reason })
+      else events.push(parsed.data)
+    }
   }
 
   const fields = new Set<string>()

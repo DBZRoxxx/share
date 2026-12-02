@@ -5,6 +5,7 @@ import type { RingEndReason } from './social'
 import type { TableNote, TableSummary } from './table'
 import type { RollResult } from './chat-protocol'
 import { PROTOCOL, ROOM_ID_ALPHABET } from './room'
+import type { PortalClass } from './permissions'
 
 /**
  * Portais: a group's place with text channels and voice channels (and, later,
@@ -57,18 +58,10 @@ export const CHANNEL_KINDS = ['text', 'voice'] as const
 export const channelKindSchema = z.enum(CHANNEL_KINDS)
 export type ChannelKind = z.infer<typeof channelKindSchema>
 
-/** `invite`: anyone with a valid invite joins; `approval`: an admin accepts each person. */
+/** `invite`: anyone with a valid invite joins; `approval`: someone with Aprovar entradas accepts each person. */
 export const JOIN_MODES = ['invite', 'approval'] as const
 export const joinModeSchema = z.enum(JOIN_MODES)
 export type JoinMode = z.infer<typeof joinModeSchema>
-
-export const INVITE_POLICIES = ['admins', 'members'] as const
-export const invitePolicySchema = z.enum(INVITE_POLICIES)
-export type InvitePolicy = z.infer<typeof invitePolicySchema>
-
-export const PORTAL_ROLES = ['admin', 'member'] as const
-export const portalRoleSchema = z.enum(PORTAL_ROLES)
-export type PortalRole = z.infer<typeof portalRoleSchema>
 
 export const portalHueSchema = z.number().int().min(0).max(359)
 
@@ -121,7 +114,6 @@ export const portalUpdateSchema = z
     iconHue: portalHueSchema,
     iconUrl: z.string().url().max(1024).nullable(),
     joinMode: joinModeSchema,
-    invitePolicy: invitePolicySchema,
   })
   .partial()
 export type PortalUpdate = z.infer<typeof portalUpdateSchema>
@@ -144,8 +136,6 @@ export const channelOrderSchema = z.object({
     .min(1)
     .max(PORTAL_CHANNELS_MAX * 2),
 })
-
-export const memberUpdateSchema = z.object({ role: portalRoleSchema })
 
 // ── Invites ──────────────────────────────────────────────────────────────────
 
@@ -236,6 +226,8 @@ export interface PortalChannel {
   lastSeq: number
   /** For mesas: sessions and systems at a glance. */
   table?: TableSummary
+  /** The caller's permission bits in this channel (see @share/shared/permissions). */
+  permissions: number
 }
 
 export interface Portal {
@@ -245,14 +237,18 @@ export interface Portal {
   iconUrl: string | null
   iconHue: number
   joinMode: JoinMode
-  invitePolicy: InvitePolicy
   ownerId: string
   memberCount: number
 }
 
 export interface PortalSummary extends Portal {
-  /** The caller's role. */
-  role: PortalRole
+  /** The caller's permission bits in the Portal (see @share/shared/permissions). */
+  permissions: number
+  /** The caller's Classes (@todos is implied, not listed). */
+  classIds: string[]
+  /** Every Class of the Portal, top first, @todos last. */
+  classes: PortalClass[]
+  /** Only the channels the caller can see. */
   channels: PortalChannel[]
   /** Last read seq per text channel id, for unread counts. */
   reads: Record<string, number>
@@ -266,7 +262,7 @@ export interface PortalSummary extends Portal {
 /** `GET /api/portals` */
 export interface PortalsResponse {
   portals: PortalSummary[]
-  /** Portals the caller asked to join and are waiting for an admin. */
+  /** Portals the caller asked to join and are waiting for approval. */
   pending: Pick<Portal, 'id' | 'name' | 'iconUrl' | 'iconHue'>[]
   /** Who is in each voice channel (by channel id) right now; empty ones are left out. */
   voice: Record<string, VoiceParticipant[]>
@@ -277,7 +273,8 @@ export interface PortalMember {
   nickname: string
   avatarUrl: string | null
   status: ProfileStatus
-  role: PortalRole
+  /** Their Classes (@todos is implied, not listed). */
+  classIds: string[]
   pending: boolean
   owner: boolean
   joinedAt: string
@@ -329,7 +326,7 @@ export interface VoiceTokenResponse {
 
 export interface InviteAcceptResponse {
   portalId: string
-  /** True when an admin still has to accept the person. */
+  /** True when someone still has to accept the person. */
   pending: boolean
 }
 
@@ -363,7 +360,8 @@ export const userRealtimeChannel = (userId: string) => `user-${userId}`
  * so clients can show them right away; anything else is a hint to refetch.
  */
 export type PortalEvent =
-  | { type: 'messages'; channelId: string; envelopes: (ChatEnvelope & { seq: number })[] }
+  /** New messages of a channel every member can see (see `channel-messages` for the others). */
+  | ({ type: 'messages' } & ChannelMessages)
   | { type: 'channels' }
   | { type: 'portal' }
   | { type: 'deleted' }
@@ -382,9 +380,19 @@ export type PortalEvent =
   /** The Mestre covered a scene with fog again. */
   | { type: 'vtt-fog'; channelId: string; sceneId: string }
 
+/** New stored events of a Portal channel. */
+export interface ChannelMessages {
+  channelId: string
+  envelopes: (ChatEnvelope & { seq: number })[]
+  /** User ids each new message (by seq) mentions, `@here` included. */
+  mentioned?: Record<number, string[]>
+}
+
 /** What the server publishes to one person. */
 export type UserEvent =
   | { type: 'portals' }
+  /** New messages of a channel only some members can see, to each of them. */
+  | ({ type: 'channel-messages'; portalId: string } & ChannelMessages)
   /** Amigos or requests changed (or one of them changed presence). */
   | { type: 'friends' }
   /** A Sussurro was opened with the person. */
@@ -427,4 +435,10 @@ export const userEventSchema = z.custom<UserEvent>(
 
 /** Error codes of the Portal endpoints (see ErrorResponse). */
 export type PortalErrorCode =
-  'not_found' | 'forbidden' | 'invite_invalid' | 'too_many_channels' | 'last_text_channel'
+  | 'not_found'
+  | 'forbidden'
+  | 'invite_invalid'
+  | 'too_many_channels'
+  | 'last_text_channel'
+  | 'too_many_classes'
+  | 'outdated'

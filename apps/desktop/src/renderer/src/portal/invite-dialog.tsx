@@ -1,3 +1,4 @@
+import { has, P } from '@share/shared/permissions'
 import {
   formatInviteCode,
   INVITE_EXPIRY_OPTIONS,
@@ -43,7 +44,7 @@ export function InviteDialog({ portal }: { portal: PortalSummary }) {
   const [uses, setUses] = useState<string>('null')
   const [busy, setBusy] = useState(false)
   const [copied, setCopied] = useState(false)
-  const isAdmin = portal.role === 'admin'
+  const seesAll = has(portal.permissions, P.MANAGE_INVITES)
 
   const create = useCallback(
     async (settings: InviteCreate) => {
@@ -130,7 +131,7 @@ export function InviteDialog({ portal }: { portal: PortalSummary }) {
               <p className="text-muted text-xs">
                 Também funciona só o código{' '}
                 <strong className="text-fg font-mono">{formatInviteCode(current.code)}</strong>, em
-                Meus Portais. {describe(current)}
+                Meus Portais. {describeInvite(current)}
               </p>
             )}
           </div>
@@ -180,7 +181,7 @@ export function InviteDialog({ portal }: { portal: PortalSummary }) {
             <span className="text-sm font-medium">
               Convites ativos{' '}
               <span className="text-muted text-xs font-normal">
-                {isAdmin ? '· todos os do Portal' : '· os que você criou'}
+                {seesAll ? '· todos os do Portal' : '· os que você criou'}
               </span>
             </span>
             {invites === null ? (
@@ -193,7 +194,7 @@ export function InviteDialog({ portal }: { portal: PortalSummary }) {
                   <li key={i.code} className="flex items-center gap-3 px-3 py-2 text-sm">
                     <span className="font-mono">{formatInviteCode(i.code)}</span>
                     <span className="text-muted min-w-0 flex-1 truncate text-xs">
-                      {i.createdBy?.nickname ?? 'Alguém'} · {describe(i)}
+                      {i.createdBy?.nickname ?? 'Alguém'} · {describeInvite(i)}
                     </span>
                     <button
                       type="button"
@@ -214,7 +215,7 @@ export function InviteDialog({ portal }: { portal: PortalSummary }) {
   )
 }
 
-function describe(invite: PortalInvite): string {
+export function describeInvite(invite: PortalInvite): string {
   const uses =
     invite.maxUses === null
       ? `${invite.uses} ${invite.uses === 1 ? 'uso' : 'usos'}`

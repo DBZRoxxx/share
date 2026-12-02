@@ -1,3 +1,4 @@
+import { has, P } from '@share/shared/permissions'
 import type { PortalChannel, PortalSummary } from '@share/shared/portal'
 import { Hash, UserPlus, Users } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -15,6 +16,7 @@ import { useAuth } from '@/stores/auth'
 import { findChannel, usePortals } from '@/stores/portals'
 import { openChannel } from './channel-chat'
 import { viewingChannel } from './live'
+import { useNameColors } from './permissions'
 import { usePortalUi } from './portal-ui'
 
 const me = () => {
@@ -35,7 +37,9 @@ export function TextChannelView({
   const myName = useAuth((s) => s.profile?.nickname ?? '')
   const members = usePortals((s) => s.members[portal.id])
   const membersOpen = usePortalUi((s) => s.membersOpen)
-  const canInvite = portal.role === 'admin' || portal.invitePolicy === 'members'
+  const canInvite = has(portal.permissions, P.CREATE_INVITES)
+  const bits = channel.permissions
+  const nameColor = useNameColors(portal.id)
 
   // Kept open across channel switches (see channel-chat.ts).
   const conversation = useMemo(() => openChannel(channel.id, me, onSeq), [channel.id])
@@ -56,8 +60,12 @@ export function TextChannelView({
         ?.filter((m) => !m.pending)
         .map((m) => ({ id: m.userId, nickname: m.nickname, avatarUrl: m.avatarUrl })),
       myName,
+      canSend: has(bits, P.SEND_MESSAGES),
+      canAttach: has(bits, P.ATTACH_FILES),
+      canMentionHere: has(bits, P.MENTION_HERE),
+      nameColor,
     }
-  }, [channel.id, channel.name, conversation, members, myId, myName, reading])
+  }, [channel.id, channel.name, conversation, members, myId, myName, reading, bits, nameColor])
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">

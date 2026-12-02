@@ -28,7 +28,7 @@ export async function GET(request: Request, { params }: Params) {
   })
 }
 
-/** Name, description, icon color, join mode and invite policy. Admins only. */
+/** Name, description, icon color and join mode. Needs Gerenciar Portal. */
 export async function PATCH(request: Request, { params }: Params) {
   const limited = kit.limit(request)
   if (limited) return limited

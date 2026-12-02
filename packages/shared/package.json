@@ -12,6 +12,7 @@
     "./dice": "./src/dice.ts",
     "./mentions": "./src/mentions.ts",
     "./music": "./src/music.ts",
+    "./permissions": "./src/permissions.ts",
     "./portal": "./src/portal.ts",
     "./profile": "./src/profile.ts",
     "./room": "./src/room.ts",

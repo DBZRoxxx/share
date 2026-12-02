@@ -1,4 +1,5 @@
 import type { ErrorResponse } from '@share/shared'
+import { has, P, type ChannelOverride } from '@share/shared/permissions'
 import { eq } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Db } from '@/db'
@@ -6,6 +7,7 @@ import { channels, dmThreads, type ChannelRow, type PortalRow, type UserRow } fr
 import { requireUser } from '@/lib/auth/require-user'
 import { jsonResponse } from '@/lib/http'
 import { pairFacts } from '@/lib/social/store'
+import { channelPermsOf, overridesOf, type PortalAuthz } from './classes'
 import type { Membership } from './permissions'
 import { loadPortal } from './store'
 
@@ -16,6 +18,8 @@ export interface PortalContext {
   user: UserRow
   portal: PortalRow
   membership: Membership | null
+  /** The Portal's Classes. */
+  authz: PortalAuthz
 }
 
 const fail = (cors: Record<string, string>, status: number, body: ErrorResponse) =>
@@ -41,28 +45,37 @@ export async function requirePortal(
   if (!uuid.safeParse(portalId).success) return notFound(cors)
   const found = await loadPortal(me.db, portalId, me.user.id)
   if (!found) return notFound(cors)
-  const { portal, membership } = found
+  const { portal, membership, authz } = found
   if (!allow(membership, portal)) {
     return membership && !membership.pending ? forbidden(cors) : notFound(cors)
   }
-  return { db: me.db, user: me.user, portal, membership }
+  return { db: me.db, user: me.user, portal, membership, authz }
 }
 
 export type ChannelContext =
-  | (PortalContext & { kind: 'portal'; channel: ChannelRow })
+  | (PortalContext & {
+      kind: 'portal'
+      channel: ChannelRow
+      /** The channel's overrides. */
+      overrides: ChannelOverride[]
+      /** The caller's bits in the channel. */
+      perms: number
+    })
   /** A Sussurro: `other` is the other person in it. */
   | { kind: 'dm'; db: Db; user: UserRow; channel: ChannelRow; other: string }
 
 /**
- * The signed-in caller and a channel they may use. A Portal channel goes
- * through `allow` like {@link requirePortal}; a Sussurro (only with
- * `opts.dm`) is for its two people, and not across a block.
+ * The signed-in caller and a channel they may use. A Portal channel is only
+ * for those who see it (others get a 404, as if it did not exist), then goes
+ * through `allow` like {@link requirePortal}, which also gets the caller's bits
+ * in the channel; a Sussurro (only with `opts.dm`) is for its two people, and
+ * not across a block.
  */
 export async function requireChannel(
   request: Request,
   channelId: string,
   cors: Record<string, string>,
-  allow: (membership: Membership | null, portal: PortalRow) => boolean,
+  allow: (membership: Membership | null, portal: PortalRow, perms: number) => boolean,
   opts: { dm?: boolean } = {},
 ): Promise<ChannelContext | Response> {
   const me = await requireUser(request, cors)
@@ -90,17 +103,25 @@ export async function requireChannel(
     return { kind: 'dm', db: me.db, user: me.user, channel, other }
   }
 
-  const found = await loadPortal(me.db, channel.portalId, me.user.id)
-  if (!found || !allow(found.membership, found.portal)) {
-    return found?.membership && !found.membership.pending ? forbidden(cors) : missing()
-  }
+  const [found, overrides] = await Promise.all([
+    loadPortal(me.db, channel.portalId, me.user.id),
+    overridesOf(me.db, [channel.id]).then((m) => m.get(channel.id) ?? []),
+  ])
+  const membership = found?.membership
+  if (!found || !membership || membership.pending) return missing()
+  const perms = channelPermsOf(found.authz, membership, overrides)
+  if (!has(perms, P.VIEW_CHANNELS)) return missing()
+  if (!allow(membership, found.portal, perms)) return forbidden(cors)
   return {
     kind: 'portal',
     db: me.db,
     user: me.user,
     portal: found.portal,
-    membership: found.membership,
+    membership,
+    authz: found.authz,
     channel,
+    overrides,
+    perms,
   }
 }
 

@@ -1,5 +1,11 @@
 import type { ErrorResponse } from '@share/shared'
-import { chatPostSchema, type ChatEventsResponse, type ChatPostResponse } from '@share/shared/chat'
+import {
+  chatPostSchema,
+  isChatAction,
+  type ChatEventsResponse,
+  type ChatPostResponse,
+} from '@share/shared/chat'
+import { has, P } from '@share/shared/permissions'
 import { del, list } from '@vercel/blob'
 import { metaKey, planEvents } from '@/lib/chat-plan'
 import { readBody, requireChannel } from '@/lib/portals/access'
@@ -9,9 +15,8 @@ import {
   getChannelMeta,
   listChannelEvents,
 } from '@/lib/portals/channel-db'
-import { recordMentions } from '@/lib/portals/mentions'
 import { canView } from '@/lib/portals/permissions'
-import { publishMessages } from '@/lib/portals/publish'
+import { deliverMessages } from '@/lib/portals/deliver'
 import { routeKit } from '@/lib/route-kit'
 
 export const runtime = 'nodejs'
@@ -40,7 +45,9 @@ export async function GET(request: Request, { params }: Params) {
 
 /**
  * Stores a batch of chat events (same format and rules as the room chat) and
- * publishes the stored ones to the Portal's realtime channel.
+ * publishes the stored ones to whoever sees the channel. New messages need
+ * Enviar mensagens (and Anexar arquivos for files); reacting and changing
+ * one's own messages only need to see the channel.
  */
 export async function POST(request: Request, { params }: Params) {
   const limited = kit.limit(request)
@@ -52,6 +59,7 @@ export async function POST(request: Request, { params }: Params) {
   if (body instanceof Response) return body
 
   const channelId = ctx.channel.id
+  const perms = ctx.kind === 'portal' ? ctx.perms : null
   const { planned, rejected } = await planEvents({
     caller: { roomId: channelId, identity: ctx.user.id, name: ctx.user.nickname },
     raw: body.events,
@@ -60,17 +68,18 @@ export async function POST(request: Request, { params }: Params) {
       const { blobs } = await list({ prefix: channelUploadPrefix(channelId, fileId), limit: 1 })
       return blobs[0]?.pathname ?? null
     },
+    refuse: (event) => {
+      if (perms === null || isChatAction(event)) return null
+      if (!has(perms, P.SEND_MESSAGES)) return 'forbidden'
+      if (event.kind === 'file' && !has(perms, P.ATTACH_FILES)) return 'forbidden'
+      return null
+    },
   })
   const stored = await appendChannelEvents(ctx.db, channelId, ctx.user.id, planned)
-  if (stored.length) {
-    // Before publishing, so a refresh triggered by the message already counts the mention.
-    if (ctx.channel.portalId) {
-      await recordMentions(ctx.db, ctx.channel.portalId, channelId, ctx.user.id, stored).catch(
-        (error) => console.warn('mentions failed', error),
-      )
-    }
-    void publishMessages(ctx, stored)
-  }
+  // Mentions are recorded before this returns, so the author's next refresh counts them.
+  await deliverMessages(ctx, stored).catch((error: unknown) =>
+    console.warn('delivering messages failed', error),
+  )
 
   // Deleting a message also deletes its attachment.
   const toDelete = planned.flatMap((e) => (e.deleteFileId ? [e.deleteFileId] : []))

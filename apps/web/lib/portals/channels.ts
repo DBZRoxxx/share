@@ -31,20 +31,27 @@ export function nextPosition(existing: Pick<ChannelRow, 'position'>[]): number {
 }
 
 /**
- * New positions for a reorder request. `ids` must list every channel of the
- * Portal exactly once; returns null otherwise.
+ * New positions for a reorder request. `ids` must list every channel the
+ * caller sees exactly once (returns null otherwise); channels hidden from them
+ * keep their place among the others.
  */
 export function reorder(
-  current: Pick<ChannelRow, 'id'>[],
+  current: Pick<ChannelRow, 'id' | 'position' | 'name'>[],
   ids: string[],
+  visible: (id: string) => boolean = () => true,
 ): Map<string, number> | null {
-  if (ids.length !== current.length || new Set(ids).size !== ids.length) return null
-  const known = new Set(current.map((c) => c.id))
+  const sorted = [...current].sort(byPosition)
+  const seen = sorted.filter((c) => visible(c.id))
+  if (ids.length !== seen.length || new Set(ids).size !== ids.length) return null
+  const known = new Set(seen.map((c) => c.id))
   if (!ids.every((id) => known.has(id))) return null
-  return new Map(ids.map((id, position) => [id, position]))
+  let next = 0
+  const order = sorted.map((c) => (visible(c.id) ? ids[next++]! : c.id))
+  return new Map(order.map((id, position) => [id, position]))
 }
 
-export function toChannel(row: ChannelRow): PortalChannel {
+/** `permissions`: the caller's bits in the channel. */
+export function toChannel(row: ChannelRow, permissions: number): PortalChannel {
   return {
     id: row.id,
     // Portal channels always have a Portal and are text or voice (dm: Sussurros).
@@ -55,6 +62,7 @@ export function toChannel(row: ChannelRow): PortalChannel {
     position: row.position,
     roomId: row.roomId,
     lastSeq: row.lastSeq,
+    permissions,
   }
 }
 

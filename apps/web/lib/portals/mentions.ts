@@ -1,51 +1,35 @@
 import type { ChatEnvelope } from '@share/shared/chat'
-import { findMentions } from '@share/shared/mentions'
-import { and, eq, lte, sql } from 'drizzle-orm'
+import { and, eq, inArray, lte, sql } from 'drizzle-orm'
 import type { Db } from '@/db'
-import { channelMentions, portalMembers, users } from '@/db/schema'
+import { channelMentions, users } from '@/db/schema'
+import { mentionTargets, mentionTexts } from './mention-targets'
 
 type Stored = ChatEnvelope & { seq: number }
 
-/** The text a message carries, where a mention can be. */
-function textOf(envelope: ChatEnvelope): string | null {
-  const event = envelope.event
-  if (event.kind === 'text') return event.text
-  if (event.kind === 'file') return event.text ?? null
-  return null
-}
-
 /**
- * Stores who the new messages of a Portal channel mention: `@nickname` of a
- * member, or every member for `@here`. Nobody is told they mentioned
- * themselves. Edits don't add mentions.
+ * Stores who the new messages of a Portal channel mention, among `viewerIds`
+ * (who can see the channel); returns them by seq. Edits don't add mentions.
  */
 export async function recordMentions(
   db: Db,
-  portalId: string,
   channelId: string,
   authorId: string,
   stored: Stored[],
-): Promise<void> {
-  const texts = stored.flatMap((e) => {
-    const text = textOf(e)
-    return text?.includes('@') ? [{ seq: e.seq, text }] : []
-  })
-  if (!texts.length) return
-  const members = await db
+  viewerIds: string[],
+  allowHere: boolean,
+): Promise<Record<number, string[]>> {
+  const texts = mentionTexts(stored)
+  if (!texts.length || !viewerIds.length) return {}
+  const viewers = await db
     .select({ id: users.id, nickname: users.nickname })
-    .from(portalMembers)
-    .innerJoin(users, eq(users.id, portalMembers.userId))
-    .where(and(eq(portalMembers.portalId, portalId), eq(portalMembers.pending, false)))
-  const byName = new Map(members.map((m) => [m.nickname, m.id]))
-  const nicknames = members.map((m) => m.nickname)
-  const rows = texts.flatMap(({ seq, text }) => {
-    const { here, names } = findMentions(text, nicknames)
-    const ids = here ? members.map((m) => m.id) : [...names].map((n) => byName.get(n)!)
-    return [...new Set(ids)]
-      .filter((id) => id && id !== authorId)
-      .map((userId) => ({ userId, channelId, seq }))
-  })
+    .from(users)
+    .where(inArray(users.id, viewerIds))
+  const mentioned = mentionTargets(texts, viewers, authorId, allowHere)
+  const rows = Object.entries(mentioned).flatMap(([seq, ids]) =>
+    ids.map((userId) => ({ userId, channelId, seq: Number(seq) })),
+  )
   if (rows.length) await db.insert(channelMentions).values(rows).onConflictDoNothing()
+  return mentioned
 }
 
 /** The seqs of a person's unread mentions in these Portais' channels, by channel id. */

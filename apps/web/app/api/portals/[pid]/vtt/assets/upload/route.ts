@@ -2,7 +2,7 @@ import type { ErrorResponse } from '@share/shared'
 import { VTT_IMAGE_TYPES, VTT_VIDEO_MAX_BYTES, VTT_VIDEO_TYPES } from '@share/shared/vtt'
 import { handleUpload, type HandleUploadBody } from '@vercel/blob/client'
 import { requirePortal } from '@/lib/portals/access'
-import { canView } from '@/lib/portals/permissions'
+import { canUploadAssets } from '@/lib/portals/permissions'
 import { routeKit } from '@/lib/route-kit'
 
 export const runtime = 'nodejs'
@@ -21,7 +21,7 @@ type Params = { params: Promise<{ pid: string }> }
 export async function POST(request: Request, { params }: Params) {
   const limited = kit.limit(request)
   if (limited) return limited
-  const ctx = await requirePortal(request, (await params).pid, kit.CORS, canView)
+  const ctx = await requirePortal(request, (await params).pid, kit.CORS, canUploadAssets)
   if (ctx instanceof Response) return ctx
   let body: HandleUploadBody
   try {

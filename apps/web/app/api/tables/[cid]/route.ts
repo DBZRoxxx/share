@@ -2,6 +2,7 @@ import { canAdminTable, tableUpdateSchema, type TableDetail } from '@share/share
 import { eq } from 'drizzle-orm'
 import { channels, tables } from '@/db/schema'
 import { readBody } from '@/lib/portals/access'
+import { canManageChannels } from '@/lib/portals/permissions'
 import { publishPortal } from '@/lib/realtime'
 import { routeKit } from '@/lib/route-kit'
 import { forbiddenAtTable, requireTable } from '@/lib/tables/access'
@@ -53,13 +54,13 @@ export async function PATCH(request: Request, { params }: Params) {
   return kit.json<TableDetail>(await tableDetail(ctx.db, channel!, table!, ctx.user.id))
 }
 
-/** Closes the mesa for good (its chat, rolls and notes). Mesa or Portal admins. */
+/** Closes the mesa for good (its chat, rolls and notes). Mesa admins, or Gerenciar canais. */
 export async function DELETE(request: Request, { params }: Params) {
   const limited = kit.limit(request)
   if (limited) return limited
   const ctx = await requireTable(request, (await params).cid, kit.CORS)
   if (ctx instanceof Response) return ctx
-  if (!canAdminTable(ctx.seat) && ctx.membership?.role !== 'admin') {
+  if (!canAdminTable(ctx.seat) && !canManageChannels(ctx.membership)) {
     return forbiddenAtTable(kit.CORS, 'Só os admins podem apagar a mesa.')
   }
   await ctx.db.delete(channels).where(eq(channels.id, ctx.channel.id))

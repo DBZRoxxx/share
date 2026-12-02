@@ -1,3 +1,4 @@
+import { has, P } from '@share/shared/permissions'
 import { isVttVideo, type VttAsset, type VttAssetKind, type VttScene } from '@share/shared/vtt'
 import { Castle, Film, Loader2, MapPlus, Search, Trash2, Upload, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
@@ -5,6 +6,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { vttApi } from '@/lib/vtt-api'
 import { cn } from '@/lib/utils'
+import { usePortals } from '@/stores/portals'
 import { useVtt } from '@/stores/vtt'
 import { useVttAssets } from '@/stores/vtt-assets'
 import { forgetTexture, urlOf } from './textures'
@@ -37,6 +39,9 @@ export function Library({
   const input = useRef<HTMLInputElement>(null)
   const daInput = useRef<HTMLInputElement>(null)
   const [importing, setImporting] = useState<string | null>(null)
+  const canUpload = usePortals((s) =>
+    has(s.portals.find((p) => p.id === portalId)?.permissions ?? 0, P.UPLOAD_ASSETS),
+  )
 
   /** Dungeon Alchemist exports: each JSON with its map becomes a scene. */
   const importDa = async (files: File[]) => {
@@ -133,7 +138,7 @@ export function Library({
         if (e.dataTransfer.types.includes('Files')) e.preventDefault()
       }}
       onDrop={(e) => {
-        if (!e.dataTransfer.files.length) return
+        if (!e.dataTransfer.files.length || !canUpload) return
         e.preventDefault()
         void send([...e.dataTransfer.files])
       }}
@@ -170,9 +175,11 @@ export function Library({
             </button>
           ))}
         </div>
-        <Button size="sm" onClick={() => input.current?.click()}>
-          <Upload /> Enviar
-        </Button>
+        {canUpload && (
+          <Button size="sm" onClick={() => input.current?.click()}>
+            <Upload /> Enviar
+          </Button>
+        )}
         <input
           ref={input}
           type="file"
@@ -190,7 +197,7 @@ export function Library({
           }}
         />
       </div>
-      {kind === 'map' && (
+      {kind === 'map' && canUpload && (
         <div className="mx-3 mt-2">
           <Button
             size="sm"

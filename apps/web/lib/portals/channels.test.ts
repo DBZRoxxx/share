@@ -18,7 +18,7 @@ describe('channels', () => {
   })
 
   it('reorders only with the full list', () => {
-    const current = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]
+    const current = ['a', 'b', 'c'].map((id, position) => ({ id, position, name: id }))
     expect(reorder(current, ['c', 'a', 'b'])).toEqual(
       new Map([
         ['c', 0],
@@ -29,5 +29,19 @@ describe('channels', () => {
     expect(reorder(current, ['a', 'b'])).toBeNull()
     expect(reorder(current, ['a', 'a', 'b'])).toBeNull()
     expect(reorder(current, ['a', 'b', 'x'])).toBeNull()
+  })
+
+  it('keeps channels the caller cannot see in their place', () => {
+    const current = ['a', 'h', 'b', 'c'].map((id, position) => ({ id, position, name: id }))
+    const visible = (id: string) => id !== 'h'
+    expect(reorder(current, ['c', 'a', 'b'], visible)).toEqual(
+      new Map([
+        ['c', 0],
+        ['h', 1],
+        ['a', 2],
+        ['b', 3],
+      ]),
+    )
+    expect(reorder(current, ['c', 'a', 'b', 'h'], visible)).toBeNull()
   })
 })

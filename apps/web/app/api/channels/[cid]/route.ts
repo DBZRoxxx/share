@@ -20,7 +20,7 @@ type Params = { params: Promise<{ cid: string }> }
 const notPortal = () =>
   kit.json<ErrorResponse>({ error: 'Canal não encontrado.', code: 'not_found' }, 404)
 
-/** Renames a channel or changes its topic. Admins only. */
+/** Renames a channel or changes its topic. Needs Gerenciar canais. */
 export async function PATCH(request: Request, { params }: Params) {
   const limited = kit.limit(request)
   if (limited) return limited
@@ -35,7 +35,7 @@ export async function PATCH(request: Request, { params }: Params) {
     .where(eq(channels.id, ctx.channel.id))
     .returning()
   void publishPortal(ctx.portal.id, { type: 'channels' })
-  return kit.json<PortalChannel>(toChannel(row ?? ctx.channel))
+  return kit.json<PortalChannel>(toChannel(row ?? ctx.channel, ctx.perms))
 }
 
 /** Deletes a channel with its messages and files. A Portal keeps at least one text channel. */

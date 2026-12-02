@@ -3,7 +3,7 @@ import { isInviteCode, type InviteAcceptResponse, type InviteState } from '@shar
 import { sql } from 'drizzle-orm'
 import { requireUser } from '@/lib/auth/require-user'
 import { invitePreview } from '@/lib/portals/invite-preview'
-import { adminIds } from '@/lib/portals/store'
+import { approverIds } from '@/lib/portals/store'
 import { publishPortal, publishUser } from '@/lib/realtime'
 import { routeKit } from '@/lib/route-kit'
 
@@ -23,7 +23,7 @@ const REFUSED: Partial<Record<InviteState, string>> = {
 
 /**
  * Joins the Portal with an invite. In a Portal with approval the person waits
- * for an admin. Checking the invite, counting the use and adding the member
+ * for someone with Aprovar entradas. Checking the invite, counting the use and adding the member
  * happen in one statement, so two people can't take an invite's last use.
  */
 export async function POST(request: Request, { params }: Params) {
@@ -36,7 +36,7 @@ export async function POST(request: Request, { params }: Params) {
     kit.json<ErrorResponse>({ error, code: 'invite_invalid' }, 410)
   if (!isInviteCode(code)) return invalid()
 
-  const result = await me.db.execute<{ portal_id: string; pending: boolean }>(sql`
+  const result = await me.db.execute<{ portal_id: string; pending: boolean; owner_id: string }>(sql`
     with inv as (
       update portal_invites set uses = uses + 1
       where code = ${code}
@@ -49,18 +49,18 @@ export async function POST(request: Request, { params }: Params) {
         )
       returning portal_id
     ),
-    p as (select id, join_mode from portals where id = (select portal_id from inv))
-    insert into portal_members (portal_id, user_id, role, pending)
-    select p.id, ${me.user.id}::uuid, 'member', p.join_mode = 'approval' from p
+    p as (select id, join_mode, owner_id from portals where id = (select portal_id from inv))
+    insert into portal_members (portal_id, user_id, pending)
+    select p.id, ${me.user.id}::uuid, p.join_mode = 'approval' from p
     on conflict do nothing
-    returning portal_id, pending
+    returning portal_id, pending, (select owner_id from p) as owner_id
   `)
   const joined = result.rows[0]
   if (joined) {
     const portalId = joined.portal_id
     if (joined.pending) {
-      const admins = await adminIds(me.db, portalId)
-      await Promise.all(admins.map((id) => publishUser(id, { type: 'portals' })))
+      const approvers = await approverIds(me.db, portalId, joined.owner_id)
+      await Promise.all(approvers.map((id) => publishUser(id, { type: 'portals' })))
     }
     await publishPortal(portalId, { type: 'members' })
     await publishUser(me.user.id, { type: 'portals' })

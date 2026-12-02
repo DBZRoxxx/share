@@ -11,7 +11,7 @@ import { del, head } from '@vercel/blob'
 import { asc, count, eq } from 'drizzle-orm'
 import { portalSounds } from '@/db/schema'
 import { readBody, requirePortal } from '@/lib/portals/access'
-import { canView } from '@/lib/portals/permissions'
+import { canUploadSounds, canView } from '@/lib/portals/permissions'
 import { toSound } from '@/lib/portals/sounds'
 import { routeKit } from '@/lib/route-kit'
 
@@ -46,7 +46,7 @@ export async function GET(request: Request, { params }: Params) {
 export async function POST(request: Request, { params }: Params) {
   const limited = kit.limit(request)
   if (limited) return limited
-  const ctx = await requirePortal(request, (await params).pid, kit.CORS, canView)
+  const ctx = await requirePortal(request, (await params).pid, kit.CORS, canUploadSounds)
   if (ctx instanceof Response) return ctx
   const body = await readBody(request, soundCreateSchema, kit.CORS)
   if (body instanceof Response) return body

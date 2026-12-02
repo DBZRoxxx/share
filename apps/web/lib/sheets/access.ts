@@ -13,7 +13,7 @@ import {
 } from '@/db/schema'
 import { jsonResponse } from '@/lib/http'
 import { requirePortal, type PortalContext } from '@/lib/portals/access'
-import { canView } from '@/lib/portals/permissions'
+import { canManageMedia, canView } from '@/lib/portals/permissions'
 import { requireTable, type TableContext } from '@/lib/tables/access'
 
 const uuid = z.string().uuid()
@@ -45,7 +45,7 @@ export async function requireTemplate(
   if (!template) return missing(cors, 'Ficha não encontrada.')
   const ctx = await requirePortal(request, template.portalId, cors, canView)
   if (ctx instanceof Response) return ctx
-  let canEdit = template.createdBy === ctx.user.id || ctx.membership?.role === 'admin'
+  let canEdit = template.createdBy === ctx.user.id || canManageMedia(ctx.membership)
   if (!canEdit) {
     const [mestreAt] = await ctx.db
       .select({ channelId: tableSheets.channelId })

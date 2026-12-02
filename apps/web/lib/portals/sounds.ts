@@ -1,6 +1,7 @@
 import type { PortalSound } from '@share/shared/soundboard'
 import type { PortalSoundRow } from '@/db/schema'
 import type { PortalContext } from './access'
+import { canManageMedia } from './permissions'
 
 export function toSound(row: PortalSoundRow): PortalSound {
   return {
@@ -18,6 +19,6 @@ export function toSound(row: PortalSoundRow): PortalSound {
   }
 }
 
-/** Who added the sound, or a Portal admin, changes or removes it. */
+/** Who added the sound, or Gerenciar sons e recursos, changes or removes it. */
 export const canManageSound = (ctx: PortalContext, row: PortalSoundRow) =>
-  row.createdBy === ctx.user.id || ctx.membership?.role === 'admin'
+  row.createdBy === ctx.user.id || canManageMedia(ctx.membership)

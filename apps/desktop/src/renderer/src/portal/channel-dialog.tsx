@@ -10,34 +10,84 @@ import { ArrowDown, ArrowUp, Hash, Loader2, Trash2, Volume2 } from 'lucide-react
 import { useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, Field, Input } from '@/components/ui/primitives'
+import {
+  Dialog,
+  DialogContent,
+  Field,
+  Input,
+  Tabs,
+  TabsList,
+  TabsTrigger,
+} from '@/components/ui/primitives'
 import { portalApi } from '@/lib/portal-api'
 import { cn } from '@/lib/utils'
 import { useNav } from '@/stores/nav'
 import { usePortals } from '@/stores/portals'
-import { usePortalUi } from './portal-ui'
+import { ChannelPermissions } from './channel-permissions'
+import { usePortalUi, type ChannelDialogTab } from './portal-ui'
 
-/** Creates a channel, or renames / moves / deletes one. Admins only. */
+const close = () => usePortalUi.getState().set({ channelDialog: null })
+
+/**
+ * Creates a channel, or edits one: name, topic, order and its permissions
+ * (a mesa only has the permissions here). Needs Gerenciar canais.
+ */
 export function ChannelDialog({ portal }: { portal: PortalSummary }) {
   const dialog = usePortalUi((s) => s.channelDialog)
-  const close = () => usePortalUi.getState().set({ channelDialog: null })
   const editing = dialog && 'channel' in dialog ? dialog.channel : null
+  const isTable = editing?.kind === 'table'
+  const tab: ChannelDialogTab = isTable
+    ? 'permissions'
+    : dialog && 'channel' in dialog
+      ? (dialog.tab ?? 'general')
+      : 'general'
+  // The channel as it is now (permissions included), not as it was when opened.
+  const live = editing ? (portal.channels.find((c) => c.id === editing.id) ?? editing) : null
+  const title = !editing
+    ? 'Criar canal'
+    : isTable
+      ? `Permissões da mesa ${editing.name}`
+      : `Editar canal #${editing.name}`
   return (
     <Dialog open={!!dialog} onOpenChange={(o) => !o && close()}>
       {dialog && (
         <DialogContent
-          title={editing ? 'Editar canal' : 'Criar canal'}
-          className="w-[min(480px,calc(100vw-2rem))]"
+          title={title}
+          className={cn(
+            tab === 'permissions'
+              ? 'w-[min(760px,calc(100vw-2rem))]'
+              : 'w-[min(480px,calc(100vw-2rem))]',
+          )}
         >
-          <ChannelForm
-            key={editing?.id ?? 'new'}
-            portal={portal}
-            editing={editing}
-            initialKind={
-              'kind' in dialog ? dialog.kind : editing?.kind === 'voice' ? 'voice' : 'text'
-            }
-            onDone={close}
-          />
+          {live && !isTable && (
+            <Tabs
+              value={tab}
+              onValueChange={(v) =>
+                usePortalUi
+                  .getState()
+                  .set({ channelDialog: { channel: live, tab: v as ChannelDialogTab } })
+              }
+              className="px-6 pb-4"
+            >
+              <TabsList>
+                <TabsTrigger value="general">Visão geral</TabsTrigger>
+                <TabsTrigger value="permissions">Permissões</TabsTrigger>
+              </TabsList>
+            </Tabs>
+          )}
+          {live && tab === 'permissions' ? (
+            <ChannelPermissions key={live.id} portal={portal} channel={live} onDone={close} />
+          ) : (
+            <ChannelForm
+              key={editing?.id ?? 'new'}
+              portal={portal}
+              editing={live}
+              initialKind={
+                'kind' in dialog ? dialog.kind : editing?.kind === 'voice' ? 'voice' : 'text'
+              }
+              onDone={close}
+            />
+          )}
         </DialogContent>
       )}
     </Dialog>
