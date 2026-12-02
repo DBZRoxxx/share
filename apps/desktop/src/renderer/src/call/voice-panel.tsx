@@ -95,7 +95,7 @@ function CallRow({ target, status }: { target: CallTarget; status: CallStatus })
           {state === 'connected'
             ? 'Na voz'
             : state === 'connecting'
-              ? 'Conectando…'
+              ? 'Conectando ao canal…'
               : 'Fora da voz'}
         </span>
         <span className="text-muted block truncate text-xs">

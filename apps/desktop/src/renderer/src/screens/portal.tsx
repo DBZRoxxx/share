@@ -22,6 +22,7 @@ import {
 import { useEffect, useMemo } from 'react'
 import { useParticipants } from '@livekit/components-react'
 import { toast } from 'sonner'
+import { useSpeakingIds } from '@/call/speaking'
 import { VoicePanel } from '@/call/voice-panel'
 import { MentionBadge } from '@/components/mention-badge'
 import { PortalIcon } from '@/components/portal-icon'
@@ -459,22 +460,50 @@ function openChannelRow(portal: PortalSummary, channel: PortalChannel) {
 
 /**
  * Who is in a voice channel or mesa, under it. The call the user is in shows
- * LiveKit's own state (who is speaking, right now); the others show what the
- * server last told (microphone, camera and screen).
+ * LiveKit's participants, with who is speaking measured here (call/speaking.ts);
+ * the others show what the server last told (microphone, camera and screen).
  */
 function VoicePeople({ channel, people }: { channel: PortalChannel; people: VoiceParticipant[] }) {
-  const live = useCall((s) => s.target?.channelId === channel.id && s.status.state === 'connected')
+  const state = useCall((s) =>
+    s.target?.channelId === channel.id
+      ? s.status.state
+      : s.target || s.left === channel.id
+        ? 'elsewhere'
+        : 'none',
+  )
+  const profile = useAuth((s) => s.profile)
+  const joinWithMic = usePrefs((s) => s.joinWithMic)
+  const deafened = usePrefs((s) => s.deafened)
   const members = useTables((s) => s.details[channel.id]?.members)
   const tags = useMemo(
     () => (members ? new Map(members.map((m) => [m.userId, m.tag])) : NO_TAGS),
     [members],
   )
-  if (live) return <LiveVoicePeople tags={tags} />
-  return <PeopleList people={people.map((p) => ({ ...p, speaking: false }))} tags={tags} />
+  if (state === 'connected') return <LiveVoicePeople tags={tags} />
+
+  // The server's list lags behind a join, a switch or a leave: while
+  // connecting, the user is already shown here (as they will join), and no
+  // longer in the channel they are leaving or just left.
+  const others = profile ? people.filter((p) => p.identity !== profile.id) : people
+  const self: VoiceParticipant | null =
+    state === 'connecting' && profile
+      ? {
+          identity: profile.id,
+          name: profile.nickname,
+          avatarUrl: profile.avatarUrl,
+          muted: deafened || !joinWithMic,
+          deafened,
+          camera: false,
+          screen: false,
+        }
+      : null
+  const list = self ? [self, ...others] : state === 'elsewhere' ? others : people
+  return <PeopleList people={list.map((p) => ({ ...p, speaking: false }))} tags={tags} />
 }
 
 function LiveVoicePeople({ tags }: { tags: Map<string, TableTag> }) {
   const participants = useParticipants()
+  const speaking = useSpeakingIds()
   const people = participants.map((p) => ({
     identity: p.identity,
     name: p.name || p.identity.slice(0, 8),
@@ -483,7 +512,7 @@ function LiveVoicePeople({ tags }: { tags: Map<string, TableTag> }) {
     deafened: p.attributes[ATTR_DEAFENED] === '1',
     camera: p.isCameraEnabled,
     screen: p.isScreenShareEnabled,
-    speaking: p.isSpeaking,
+    speaking: speaking.has(p.identity),
   }))
   return <PeopleList people={people} tags={tags} />
 }
