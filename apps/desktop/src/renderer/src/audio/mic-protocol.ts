@@ -21,6 +21,8 @@ export type MicInMessage =
   | { type: 'params'; params: MicParams }
   | { type: 'ptt'; pressed: boolean }
   | { type: 'dfn'; module: WebAssembly.Module; model: ArrayBuffer }
+  /** The chain is done: give the DeepFilterNet state back and end the processor. */
+  | { type: 'stop' }
 
 export interface MicLevel {
   /** Level of what is sent (after suppression and gain, before the gate), dBFS. */
