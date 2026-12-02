@@ -32,10 +32,9 @@ import {
 // the same machine (own storage, no single-instance lock) to test calls locally.
 // ---------------------------------------------------------------------------
 const multiInstance = process.argv.includes('--multi-instance')
-const profile = process.argv.find((a) => a.startsWith('--profile='))?.split('=')[1] ?? null
-if (profile && /^[\w-]+$/.test(profile)) {
-  app.setPath('userData', `${app.getPath('userData')}-${profile}`)
-}
+const profileArg = process.argv.find((a) => a.startsWith('--profile='))?.split('=')[1] ?? null
+const profile = profileArg && /^[\w-]+$/.test(profileArg) ? profileArg : null
+if (profile) app.setPath('userData', `${app.getPath('userData')}-${profile}`)
 
 const BG_COLOR = '#14100c'
 let mainWindow: BrowserWindow | null = null
@@ -76,7 +75,10 @@ function deliverDeepLink(url: string) {
 // ---------------------------------------------------------------------------
 // Single instance + share:// protocol
 // ---------------------------------------------------------------------------
-if (!multiInstance && !app.requestSingleInstanceLock()) {
+// The lock is per userData folder: a --profile instance has its own, so links
+// opened with its flags reach it. Only --multi-instance without a profile
+// shares the folder and goes without.
+if ((!multiInstance || profile) && !app.requestSingleInstanceLock()) {
   app.quit()
 } else {
   app.on('second-instance', (_event, argv) => {
@@ -88,12 +90,21 @@ if (!multiInstance && !app.requestSingleInstanceLock()) {
   // The installer registers the protocol too; registering at runtime keeps it
   // pointing at the current install. Skipped in dev so it doesn't hijack links.
   if (IS_REAL_INSTALL) app.setAsDefaultProtocolClient(PROTOCOL)
-  // Dev: sign-in comes back through share-dev://, opened by this electron with this app path.
-  else if (!app.isPackaged && process.defaultApp && process.argv[1]) {
-    app.setAsDefaultProtocolClient(DEV_PROTOCOL, process.execPath, [resolve(process.argv[1])])
-  }
+  else claimDevProtocol()
 
   app.whenReady().then(onReady)
+}
+
+/**
+ * Dev: sign-in comes back through share-dev://, opened by this electron with
+ * this app path and this instance's profile. With several dev instances the
+ * last one to claim it gets the links, so starting a sign-in claims it again.
+ */
+function claimDevProtocol() {
+  if (app.isPackaged || !process.defaultApp || !process.argv[1]) return
+  const args = [resolve(process.argv[1])]
+  if (profile) args.push('--multi-instance', `--profile=${profile}`)
+  app.setAsDefaultProtocolClient(DEV_PROTOCOL, process.execPath, args)
 }
 
 /** Links the app may open in the browser: https, plus the local web server in dev (sign-in). */
@@ -273,7 +284,10 @@ function registerIpc() {
     canOpenAtLogin: canOpenAtLogin(),
   }))
   ipcMain.handle(IPC.openExternal, (_e, url: unknown) => {
-    if (typeof url === 'string' && isExternalUrl(url)) return shell.openExternal(url)
+    if (typeof url !== 'string' || !isExternalUrl(url)) return
+    // The browser's answer must come back to this instance, not another dev one.
+    if (/\/api\/auth\/[^/]+\/start[/?]/.test(url)) claimDevProtocol()
+    return shell.openExternal(url)
   })
 
   ipcMain.handle(IPC.getSources, () => listSources())
