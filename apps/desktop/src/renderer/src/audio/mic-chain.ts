@@ -208,6 +208,9 @@ export async function createMicChain(
       offPrefs()
       offPtt()
       if (reportsLevel()) useMic.setState({ level: null })
+      // Disconnecting alone left the processor running (and its DeepFilterNet
+      // state held) for as long as the app ran.
+      post({ type: 'stop' })
       node.port.onmessage = null
       source.disconnect()
       node.disconnect()

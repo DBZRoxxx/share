@@ -44,6 +44,16 @@ const REPORT_EVERY = Math.max(1, Math.round(sampleRate / 128 / 30))
  */
 const ATTEN_LIMIT_DB = 20
 
+/**
+ * DeepFilterNet states of mic chains that ended, for the next ones (~9 MB
+ * each). libDF's wasm build can't free one: `df_create` returns a raw pointer,
+ * and wasm-bindgen's `DFState.free` expects another layout, so calling it
+ * would corrupt the heap. Every chain shares this worklet scope (one
+ * AudioContext for the app), so memory stays at one state per chain open at
+ * once instead of one per chain ever opened.
+ */
+const spareStates: number[] = []
+
 class Denoiser {
   private readonly frame: Float32Array
   private filled = 0
@@ -56,7 +66,7 @@ class Denoiser {
   private lsnrFrames = 0
 
   constructor(
-    private readonly state: number,
+    readonly state: number,
     private readonly frameLength: number,
   ) {
     this.frame = new Float32Array(frameLength)
@@ -135,6 +145,8 @@ class MicProcessor extends AudioWorkletProcessor {
   private readonly limiter = new Limiter(sampleRate)
   private denoiser: Denoiser | null = null
   private dfnFailed = false
+  /** Once stopped, `process` returns false so Chromium ends the processor. */
+  private stopped = false
   private work = new Float32Array(128)
   private clean = new Float32Array(128)
   private blocks = 0
@@ -161,11 +173,18 @@ class MicProcessor extends AudioWorkletProcessor {
       case 'ptt':
         this.pttPressed = data.pressed
         break
+      case 'stop':
+        this.stopped = true
+        if (this.denoiser) spareStates.push(this.denoiser.state)
+        this.denoiser = null
+        break
       case 'dfn':
-        if (this.denoiser || this.dfnFailed) return
+        if (this.denoiser || this.dfnFailed || this.stopped) return
         try {
           initSync(data.module)
-          const state = df_create(new Uint8Array(data.model), ATTEN_LIMIT_DB)
+          // A spare state carries a few frames of the last chain's audio in its
+          // buffers; they are gone within the first frames.
+          const state = spareStates.pop() ?? df_create(new Uint8Array(data.model), ATTEN_LIMIT_DB)
           // Post-filter off (libDF's default today, pinned here): it trades
           // speech fidelity for more suppression.
           df_set_post_filter_beta(state, 0)
@@ -181,6 +200,7 @@ class MicProcessor extends AudioWorkletProcessor {
   }
 
   process(inputs: Float32Array[][], outputs: Float32Array[][]): boolean {
+    if (this.stopped) return false
     const output = outputs[0]
     const first = output?.[0]
     if (!output || !first) return true
