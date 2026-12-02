@@ -18,9 +18,42 @@ describe('nicknameSchema', () => {
     expect(nicknameSchema.parse('  Kai  ')).toBe('Kai')
   })
 
-  it('rejects empty, double spaces and symbols', () => {
-    for (const v of ['', '   ', 'Tavo  o Bardo', 'kai!', 'a/b', '<script>']) {
-      expect(nicknameSchema.safeParse(v).success, v).toBe(false)
+  it('accepts every visible character of extended ASCII', () => {
+    for (const v of [
+      'kai!',
+      'a/b',
+      '<Mestre>',
+      '[GM] Tavo',
+      '~*Ñandú*~',
+      '©Bruna®',
+      '¿Qué?',
+      'x×y÷z',
+      'ÿ',
+    ]) {
+      expect(nicknameSchema.safeParse(v).success, v).toBe(true)
+    }
+    const visible = [
+      ...Array.from({ length: 0x7e - 0x21 + 1 }, (_, i) => 0x21 + i),
+      ...Array.from({ length: 0xff - 0xa1 + 1 }, (_, i) => 0xa1 + i).filter((c) => c !== 0xad),
+    ]
+    for (const c of visible) {
+      expect(nicknameSchema.safeParse(String.fromCharCode(c)).success, c.toString(16)).toBe(true)
+    }
+  })
+
+  it('rejects empty, double spaces, control and invisible characters, emoji', () => {
+    for (const v of [
+      '',
+      '   ',
+      'Tavo  o Bardo',
+      'a\tb',
+      'a\u0007b',
+      'a\u0085b',
+      `a${String.fromCharCode(0xa0)}b`, // non-breaking space
+      `a${String.fromCharCode(0xad)}b`, // soft hyphen
+      'Kai 🎲',
+    ]) {
+      expect(nicknameSchema.safeParse(v).success, JSON.stringify(v)).toBe(false)
     }
   })
 
@@ -32,7 +65,8 @@ describe('nicknameSchema', () => {
 
 describe('suggestNickname', () => {
   it('cleans provider names into valid nicknames', () => {
-    expect(suggestNickname('  Bruna 🎲 Ladina!! ')).toBe('Bruna Ladina')
+    expect(suggestNickname('  Bruna 🎲 Ladina!! ')).toBe('Bruna Ladina!!')
+    expect(suggestNickname('Kai\u0007­')).toBe('Kai')
     expect(suggestNickname('')).toBe('Aventureiro')
     expect(suggestNickname(null)).toBe('Aventureiro')
     expect(nicknameSchema.safeParse(suggestNickname('x'.repeat(80), '4821')).success).toBe(true)

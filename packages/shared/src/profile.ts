@@ -6,10 +6,15 @@ export const BIO_MAX = 190
 export const STATUS_MESSAGE_MAX = 80
 
 /**
- * Letters (any script, accents included), digits, `_`, `.` and `-`, with single
- * spaces between words.
+ * A nickname character: letters (any script, accents included), digits, and
+ * every visible character of the 256-character extended ASCII (Latin-1) set:
+ * symbols like `! @ # [ ] ~ © ¿ ß ×`. Not its control characters, the
+ * non-breaking space (0xA0) or the invisible soft hyphen (0xAD).
  */
-const NICKNAME_PATTERN = /^[\p{L}\p{M}\p{N}_.-]+(?: [\p{L}\p{M}\p{N}_.-]+)*$/u
+const NICKNAME_CHAR = '[\\p{L}\\p{M}\\p{N}\\x21-\\x7E\\xA1-\\xAC\\xAE-\\xFF]'
+
+/** Nickname characters with single spaces between words. */
+const NICKNAME_PATTERN = new RegExp(`^${NICKNAME_CHAR}+(?: ${NICKNAME_CHAR}+)*$`, 'u')
 
 /** Unicode code points, matching Postgres `char_length`. */
 function codePoints(value: string): number {
@@ -23,7 +28,7 @@ export const nicknameSchema = z
   .refine((v) => codePoints(v) <= NICKNAME_MAX, `Máximo de ${NICKNAME_MAX} caracteres`)
   .refine(
     (v) => NICKNAME_PATTERN.test(v),
-    'Use letras, números, espaço, _ . ou -, sem espaços repetidos',
+    'Use letras, números, símbolos e espaços simples (sem emoji)',
   )
 
 export const PROFILE_STATUSES = ['online', 'ocupado', 'offline'] as const
@@ -71,7 +76,7 @@ export interface Profile {
 export function suggestNickname(raw: string | null | undefined, suffix = ''): string {
   const cleaned = (raw ?? '')
     .normalize('NFC')
-    .replace(/[^\p{L}\p{M}\p{N}_. -]/gu, '')
+    .replace(/[^\p{L}\p{M}\p{N}\x21-\x7E\xA1-\xAC\xAE-\xFF ]/gu, '')
     .replace(/\s+/g, ' ')
     .trim()
   const base = cleaned || 'Aventureiro'
