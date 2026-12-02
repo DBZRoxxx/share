@@ -1,6 +1,7 @@
 import type { ResumeState } from '@shared/ipc'
 import type { Room } from 'livekit-client'
 import { create } from 'zustand'
+import { playSelfPresence } from '@/lib/sounds'
 import type { ScreenShareController } from '@/room/screen-share'
 
 /** The voice channel or Sussurro call the user is in (or joining). */
@@ -34,8 +35,17 @@ export type CallStatus =
   | { state: 'error'; message: string }
   | { state: 'disconnected'; message: string }
 
+/** How long the channel just left hides the user while the server catches up. */
+const LEFT_HIDE_MS = 15_000
+let leftTimer: ReturnType<typeof setTimeout> | null = null
+
 interface CallState {
   target: CallTarget | null
+  /**
+   * The channel the user just left. The server's list still has them for a
+   * moment; the sidebar hides them there right away.
+   */
+  left: string | null
   /** State to restore on the first connection (coming back from an update). */
   resume: ResumeState | null
   /** Bumped by "Tentar de novo" to reconnect to the same channel. */
@@ -54,6 +64,7 @@ interface CallState {
  */
 export const useCall = create<CallState>()((set, get) => ({
   target: null,
+  left: null,
   resume: null,
   attempt: 0,
   status: { state: 'idle' },
@@ -62,12 +73,29 @@ export const useCall = create<CallState>()((set, get) => ({
     if (get().target?.channelId === target.channelId && get().status.state !== 'error') return
     set({
       target,
+      left: null,
       resume: opts?.resume ?? null,
       status: { state: 'connecting' },
       reconnecting: false,
     })
   },
-  leave: () => set({ target: null, resume: null, status: { state: 'idle' }, reconnecting: false }),
+  leave: () => {
+    const from = get().target
+    if (!from) return
+    // Like Discord: the user hears themselves leave, at once.
+    if (get().status.state === 'connected') playSelfPresence(false)
+    if (leftTimer) clearTimeout(leftTimer)
+    leftTimer = setTimeout(() => {
+      if (get().left === from.channelId) set({ left: null })
+    }, LEFT_HIDE_MS)
+    set({
+      target: null,
+      left: from.channelId,
+      resume: null,
+      status: { state: 'idle' },
+      reconnecting: false,
+    })
+  },
   retry: () => set((s) => ({ attempt: s.attempt + 1, status: { state: 'connecting' } })),
 }))
 

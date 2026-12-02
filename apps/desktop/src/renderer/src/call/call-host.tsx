@@ -37,6 +37,8 @@ import { usePrefs } from '@/stores/prefs'
 import { useSettingsUi } from '@/stores/settings-ui'
 import { setResumeProvider } from '@/stores/update'
 import { AccountError } from '@/lib/account-api'
+import { playSelfPresence } from '@/lib/sounds'
+import { useSpeakingWatcher } from './speaking'
 
 /** The room chat is cached locally and on the server; nothing to carry over. */
 const NO_CHAT_SEED: ChatEnvelope[] = []
@@ -121,7 +123,10 @@ export function CallHost({ children }: { children: ReactNode }) {
     room.on(RoomEvent.Disconnected, (reason) => {
       if (!isCurrent()) return
       const message = disconnectMessage(reason)
-      if (message) useCall.setState({ status: { state: 'disconnected', message } })
+      if (message) {
+        playSelfPresence(false)
+        useCall.setState({ status: { state: 'disconnected', message } })
+      }
     })
     room.on(RoomEvent.Reconnecting, () => useCall.setState({ reconnecting: true }))
     room.on(RoomEvent.Reconnected, () => useCall.setState({ reconnecting: false }))
@@ -148,6 +153,8 @@ export function CallHost({ children }: { children: ReactNode }) {
           status: { state: 'connected', room, controller, musicSeed },
           reconnecting: false,
         })
+        // Like Discord: the user hears themselves join, once really in.
+        playSelfPresence(true)
 
         // A mesa's Espectadores join without publishing anything.
         const mayPublish = room.localParticipant.permissions?.canPublish !== false
@@ -236,6 +243,7 @@ function CallSession({
   useSoundboardTransport(room, target.portalId)
   useResumeProvider(target, room, controller)
   useRoomAudio(room)
+  useSpeakingWatcher(room)
   useVoiceStateAnnounce(target, room)
 
   // Deafened from before (an earlier call, or the last time the app ran):

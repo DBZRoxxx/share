@@ -40,8 +40,10 @@ git checkout -q -- libDF/Cargo.toml libDF/src/wasm.rs
 mkdir -p "$OUT"
 cp libDF/pkg/df.js "$OUT/df.js"
 cp libDF/pkg/df_bg.wasm "$OUT/df_bg.wasm"
-cp models/DeepFilterNet3_onnx.tar.gz "$OUT/DeepFilterNet3_onnx.tar.gz"
+# .tgz, not .tar.gz: the Vite dev server sends .gz files as Content-Encoding: gzip, so
+# fetch() would unpack the model and libDF would panic on it.
+cp models/DeepFilterNet3_onnx.tar.gz "$OUT/DeepFilterNet3_onnx.tgz"
 cp LICENSE-MIT "$OUT/LICENSE-MIT"
 cd "$OUT"
-sha256sum df_bg.wasm DeepFilterNet3_onnx.tar.gz
+sha256sum df_bg.wasm DeepFilterNet3_onnx.tgz
 echo "DeepFilterNet3 built from Rikorose/DeepFilterNet@$COMMIT into $OUT"

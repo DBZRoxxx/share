@@ -87,7 +87,7 @@ export function TextChannelView({
           </HeaderButton>
         </div>
       </header>
-      <div className="mx-auto flex min-h-0 w-full max-w-4xl flex-1 flex-col">
+      <div className="flex min-h-0 w-full flex-1 flex-col">
         <ChatProvider value={backend}>
           <ChatPanel />
         </ChatProvider>

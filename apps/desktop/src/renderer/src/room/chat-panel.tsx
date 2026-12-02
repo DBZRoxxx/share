@@ -51,15 +51,12 @@ import { stageFiles } from './stage-files'
 import { EmojiPicker } from './emoji-picker'
 import { GifPicker } from './gif-picker'
 
-/** Consecutive messages from the same person within this window are grouped. */
-const GROUP_WINDOW_MS = 5 * 60_000
-
+/** Consecutive messages from the same person sent in the same minute (as the clock shows it) are grouped. */
 function isGrouped(prev: ChatMessage | undefined, m: ChatMessage): boolean {
   return (
     !!prev &&
     prev.from === m.from &&
-    m.payload.ts - prev.payload.ts < GROUP_WINDOW_MS &&
-    sameDay(prev.payload.ts, m.payload.ts)
+    Math.floor(prev.payload.ts / 60_000) === Math.floor(m.payload.ts / 60_000)
   )
 }
 
@@ -237,7 +234,7 @@ export function ChatPanel() {
 
   return (
     <div
-      className="relative flex min-h-0 flex-1 flex-col"
+      className="scroll-host relative flex min-h-0 flex-1 flex-col"
       onDragEnter={(e) => {
         if (e.dataTransfer.types.includes('Files')) setDragging(true)
       }}
@@ -261,7 +258,7 @@ export function ChatPanel() {
         <div
           ref={listRef}
           onScroll={onScroll}
-          className="h-full overflow-y-auto px-3 pt-3 pb-2 select-text"
+          className="scrollbar-on-hover h-full overflow-y-auto px-3 pt-3 pb-2 select-text"
           role="log"
           aria-live="polite"
           aria-label="Mensagens do chat"

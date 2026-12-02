@@ -3,6 +3,7 @@ import { Loader2, RotateCw, Volume2, WifiOff } from 'lucide-react'
 import { InCall } from '@/call/in-call'
 import { Button } from '@/components/ui/button'
 import { NameAvatar } from '@/room/media-tile'
+import { useAuth } from '@/stores/auth'
 import { useCall, type CallTarget } from '@/stores/call'
 import { usePortals } from '@/stores/portals'
 
@@ -23,14 +24,8 @@ export function VoiceChannelView({
   if (here && status.state === 'connected') {
     return <InCall label={channel.name} />
   }
-  if (here && status.state === 'connecting') {
-    return (
-      <Centered>
-        <Loader2 className="text-accent size-8 animate-spin" />
-        <p className="text-muted">Entrando em {channel.name}…</p>
-      </Centered>
-    )
-  }
+  if (here && status.state === 'connecting') return <Connecting channel={channel} />
+
   if (here && (status.state === 'error' || status.state === 'disconnected')) {
     return (
       <Centered>
@@ -64,7 +59,10 @@ function JoinVoice({
   channel: PortalChannel
   elsewhere: CallTarget | null
 }) {
-  const people = usePortals((s) => s.voice[channel.id] ?? NOBODY)
+  const all = usePortals((s) => s.voice[channel.id] ?? NOBODY)
+  const myId = useAuth((s) => s.profile?.id)
+  // Not in this channel (elsewhere, or just left): the server may still list the user.
+  const people = all.filter((p) => p.identity !== myId)
   const join = () => {
     if (!channel.roomId) return
     useCall.getState().join({
@@ -112,6 +110,53 @@ function JoinVoice({
         </p>
       )}
     </Centered>
+  )
+}
+
+/**
+ * Right after the click, before LiveKit answers: the user is already shown in
+ * the channel, beside who is there, while it connects.
+ */
+function Connecting({ channel }: { channel: PortalChannel }) {
+  const profile = useAuth((s) => s.profile)
+  const people = usePortals((s) => s.voice[channel.id] ?? NOBODY)
+  const others = people.filter((p) => p.identity !== profile?.id)
+  return (
+    <Centered>
+      <div className="flex flex-wrap justify-center gap-4">
+        {profile && (
+          <PersonTile id={profile.id} name={profile.nickname} src={profile.avatarUrl} self />
+        )}
+        {others.slice(0, 11).map((p) => (
+          <PersonTile key={p.identity} id={p.identity} name={p.name} src={p.avatarUrl} />
+        ))}
+      </div>
+      <p className="text-muted flex items-center gap-2 text-sm">
+        <Loader2 className="text-warning size-4 animate-spin" /> Conectando ao canal…
+      </p>
+    </Centered>
+  )
+}
+
+function PersonTile({
+  id,
+  name,
+  src,
+  self,
+}: {
+  id: string
+  name: string
+  src: string | null
+  self?: boolean
+}) {
+  return (
+    <div className="bg-surface-2 animate-scale-in flex w-40 flex-col items-center gap-2 rounded-xl px-3 py-5">
+      <NameAvatar seed={id} name={name} size="md" src={src} />
+      <span className="max-w-full truncate text-sm font-medium">
+        {name}
+        {self && <span className="text-muted font-normal"> (você)</span>}
+      </span>
+    </div>
   )
 }
 

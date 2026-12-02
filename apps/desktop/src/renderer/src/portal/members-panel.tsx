@@ -4,21 +4,34 @@ import { useEffect, useMemo } from 'react'
 import { StatusDot } from '@/components/account-ui'
 import { openUserCard } from '@/components/user-card'
 import { NameAvatar } from '@/room/media-tile'
+import { useAuth } from '@/stores/auth'
 import { useAvatars } from '@/stores/avatars'
+import { useCall } from '@/stores/call'
 import { usePortals } from '@/stores/portals'
 
 /** Members of the Portal, admins first, with who is in a voice channel. */
 export function MembersPanel({ portal }: { portal: PortalSummary }) {
   const members = usePortals((s) => s.members[portal.id])
   const voice = usePortals((s) => s.voice)
+  const myId = useAuth((s) => s.profile?.id)
+  // The user's own call is known here first: the server's list lags behind a join or a leave.
+  const meInVoice = useCall(
+    (s) =>
+      s.target?.portalId === portal.id &&
+      (s.status.state === 'connecting' || s.status.state === 'connected'),
+  )
 
   useFillAvatars(members)
 
   const inVoice = useMemo(() => {
     const ids = new Set<string>()
     for (const c of portal.channels) for (const p of voice[c.id] ?? []) ids.add(p.identity)
+    if (myId) {
+      if (meInVoice) ids.add(myId)
+      else ids.delete(myId)
+    }
     return ids
-  }, [portal.channels, voice])
+  }, [portal.channels, voice, myId, meInVoice])
 
   const active = members?.filter((m) => !m.pending) ?? []
   const admins = active.filter((m) => m.role === 'admin')

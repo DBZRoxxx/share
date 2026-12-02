@@ -113,6 +113,15 @@ export function playSound(kind: SoundKind) {
   void play(kind, volume).catch((error: unknown) => console.warn('[sounds]', error))
 }
 
+/**
+ * The user's own join or leave of a call, like Discord: just the sound (no
+ * notification), under the same "Entrada e saída de pessoas" switch.
+ */
+export function playSelfPresence(joined: boolean) {
+  if (!usePrefs.getState().notifications.joinLeave) return
+  playSound(joined ? 'join' : 'leave')
+}
+
 /** "Testar som": plays regardless of the on/off switch. */
 export function previewSound(kind: SoundKind = 'message') {
   void play(kind, usePrefs.getState().notifications.volume).catch(() => undefined)

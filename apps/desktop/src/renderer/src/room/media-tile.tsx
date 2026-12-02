@@ -1,8 +1,4 @@
-import {
-  isTrackReference,
-  useIsSpeaking,
-  type TrackReferenceOrPlaceholder,
-} from '@livekit/components-react'
+import { isTrackReference, type TrackReferenceOrPlaceholder } from '@livekit/components-react'
 import { ATTR_DEAFENED } from '@share/shared'
 import { ParticipantEvent, Track, type Participant, type VideoTrack } from 'livekit-client'
 import {
@@ -26,6 +22,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from 'react'
+import { useSpeaking } from '@/call/speaking'
 import { Slider, Tooltip } from '@/components/ui/primitives'
 import { cn, hueFor, initials } from '@/lib/utils'
 import { useSoundFx } from '@/soundboard/sound-store'
@@ -260,7 +257,7 @@ export function MediaTile({
   const isLocal = participant.isLocal
 
   const tileRef = useRef<HTMLDivElement>(null)
-  const speaking = useIsSpeaking(participant)
+  const speaking = useSpeaking(participant.identity)
   const micMuted = useMicMuted(participant)
   const deafened = useDeafened(participant)
   const showStats = usePrefs((s) => s.showStats)
