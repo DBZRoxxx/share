@@ -52,7 +52,10 @@ export async function GET(request: Request) {
         return s ? [{ ...s, since: (r.acceptedAt ?? r.createdAt).toISOString() }] : []
       })
       .sort((a, b) => a.nickname.localeCompare(b.nickname)),
-    incoming: pick(incoming),
+    incoming: incoming.flatMap((r) => {
+      const s = byId.get(otherOf(r))
+      return s ? [{ ...s, requestedAt: r.createdAt.toISOString() }] : []
+    }),
     outgoing: pick(outgoing),
     blocked: blocked.flatMap((b) => {
       const s = byId.get(b.id)

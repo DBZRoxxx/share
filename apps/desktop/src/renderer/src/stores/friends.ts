@@ -1,6 +1,7 @@
 import type { DmThread, FriendsResponse, UserCard } from '@share/shared/social'
 import { create } from 'zustand'
 import { socialApi } from '@/lib/social-api'
+import { useAuth } from './auth'
 import { useAvatars } from './avatars'
 
 /**
@@ -17,6 +18,8 @@ interface FriendsState {
   threads: DmThread[]
   /** Profile cards opened recently, by user id. */
   cards: Record<string, UserCard>
+  /** Friend requests received that the user has already seen (requestKey), on this computer. */
+  seenRequests: string[]
   load: () => Promise<void>
   loadThreads: () => Promise<void>
   loadCard: (userId: string) => Promise<UserCard | null>
@@ -26,6 +29,8 @@ interface FriendsState {
   markRead: (channelId: string, seq: number) => void
   /** Accepts a message request (it joins Mensagens diretas) or refuses it (it goes away). */
   respond: (channelId: string, state: 'accepted' | 'ignored') => Promise<void>
+  /** Every friend request received so far counts as seen. */
+  markRequestsSeen: () => void
   reset: () => void
 }
 
@@ -37,6 +42,7 @@ const initial = {
   blocked: [],
   threads: [],
   cards: {},
+  seenRequests: [] as string[],
 }
 
 export const useFriends = create<FriendsState>()((set, get) => ({
@@ -46,7 +52,7 @@ export const useFriends = create<FriendsState>()((set, get) => ({
     try {
       const res = await socialApi.friends()
       rememberAvatars([...res.friends, ...res.incoming, ...res.outgoing])
-      set({ ...res, status: 'ready' })
+      set({ ...res, status: 'ready', seenRequests: readSeenRequests() })
     } catch (error) {
       console.warn('[friends] load failed', error)
       set((s) => (s.status === 'ready' ? s : { status: 'error' }))
@@ -115,8 +121,48 @@ export const useFriends = create<FriendsState>()((set, get) => ({
     }
   },
 
+  markRequestsSeen: () => {
+    const { incoming, seenRequests } = get()
+    // Only the pending requests: keys of answered ones would pile up for nothing.
+    const keys = incoming.map(requestKey)
+    if (keys.length === seenRequests.length && keys.every((k) => seenRequests.includes(k))) return
+    set({ seenRequests: keys })
+    writeSeenRequests(keys)
+  },
+
   reset: () => set(initial),
 }))
+
+/**
+ * One friend request: who asked and when, so a request refused and sent again
+ * is new. Older servers don't send `requestedAt`.
+ */
+export const requestKey = (u: { id: string; requestedAt?: string }) =>
+  `${u.id}:${u.requestedAt ?? ''}`
+
+export const requestUnseen = (u: FriendsResponse['incoming'][number], seen: string[]) =>
+  !seen.includes(requestKey(u))
+
+const seenRequestsKey = () => {
+  const id = useAuth.getState().profile?.id
+  return id ? `share-seen-requests:${id}` : null
+}
+
+function readSeenRequests(): string[] {
+  const key = seenRequestsKey()
+  if (!key) return []
+  try {
+    const saved = JSON.parse(localStorage.getItem(key) ?? '[]') as unknown
+    return Array.isArray(saved) ? saved.filter((k): k is string => typeof k === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+function writeSeenRequests(keys: string[]) {
+  const key = seenRequestsKey()
+  if (key) localStorage.setItem(key, JSON.stringify(keys))
+}
 
 /** A refetch must not move a thread's seqs back (realtime got there first). */
 function keepNewer(fresh: DmThread, current: DmThread[]): DmThread {
