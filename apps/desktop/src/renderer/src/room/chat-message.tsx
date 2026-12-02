@@ -139,15 +139,18 @@ export const MessageRow = memo(function MessageRow({
       edited={!!message.editedAt && !deleted}
       own={own}
       unsynced={unsynced}
+      withTime={!grouped}
     />
   )
+  // The first message of a group shows it in the header, next to the name.
+  const inlineMeta = grouped ? meta : null
 
   let body: ReactNode
   if (deleted) {
     body = (
       <p className="text-muted flex flex-wrap items-center gap-1.5 text-sm italic">
         <Ban className="size-3.5" /> {own ? 'Você apagou esta mensagem' : 'Mensagem apagada'}
-        {meta}
+        {inlineMeta}
       </p>
     )
   } else if (payload.kind === 'text') {
@@ -160,21 +163,21 @@ export const MessageRow = memo(function MessageRow({
         )}
       >
         {richText(payload.text, chat.mentionable)}
-        {big ? <span className="block">{meta}</span> : meta}
+        {big && inlineMeta ? <span className="block">{inlineMeta}</span> : inlineMeta}
       </p>
     )
   } else if (payload.kind === 'gif') {
     body = (
       <>
         <GifMessage gif={payload.gif} />
-        <div>{meta}</div>
+        {inlineMeta && <div>{inlineMeta}</div>}
       </>
     )
   } else if (payload.kind === 'roll') {
     body = (
       <>
         <RollCard roll={payload} />
-        <div>{meta}</div>
+        {inlineMeta && <div>{inlineMeta}</div>}
       </>
     )
   } else {
@@ -189,10 +192,10 @@ export const MessageRow = memo(function MessageRow({
         {payload.text ? (
           <p className="text-fg/95 mt-1 text-sm leading-relaxed break-words whitespace-pre-wrap">
             {richText(payload.text, chat.mentionable)}
-            {meta}
+            {inlineMeta}
           </p>
         ) : (
-          <div>{meta}</div>
+          inlineMeta && <div>{inlineMeta}</div>
         )}
       </>
     )
@@ -212,7 +215,16 @@ export const MessageRow = memo(function MessageRow({
       )}
     >
       <div className="w-7 shrink-0 pt-0.5">
-        {!grouped && (
+        {grouped ? (
+          // Grouped messages show their time here, only while hovered.
+          <time
+            dateTime={new Date(payload.ts).toISOString()}
+            title={fullFormat.format(payload.ts)}
+            className="text-muted -ml-1 block pt-[5px] text-[10px] leading-none whitespace-nowrap opacity-0 group-focus-within/msg:opacity-100 group-hover/msg:opacity-100"
+          >
+            {timeFormat.format(payload.ts)}
+          </time>
+        ) : (
           <button
             type="button"
             tabIndex={-1}
@@ -236,6 +248,7 @@ export const MessageRow = memo(function MessageRow({
               {message.fromName}
             </button>
             {own && <span className="text-muted font-normal"> (você)</span>}
+            {meta}
           </p>
         )}
         {!deleted && payload.replyTo && <Quote replyTo={payload.replyTo} />}
@@ -345,20 +358,28 @@ function MessageMeta({
   edited,
   own,
   unsynced,
+  withTime,
 }: {
   ts: number
   edited: boolean
   own: boolean
   unsynced: boolean
+  /**
+   * The time and the sent check. Grouped messages leave them out (their time
+   * shows on hover, at the left) and keep only "editada" and the sending clock.
+   */
+  withTime: boolean
 }) {
+  const status = own && (withTime || unsynced)
+  if (!withTime && !edited && !status) return null
   return (
     <span
-      className="text-muted ml-2 inline-flex translate-y-px items-center gap-1 align-baseline text-[11px] leading-none whitespace-nowrap not-italic"
+      className="text-muted ml-2 inline-flex translate-y-px items-center gap-1 align-baseline text-[11px] leading-none font-normal whitespace-nowrap not-italic"
       title={fullFormat.format(ts)}
     >
-      {edited && <span>editada ·</span>}
-      <time dateTime={new Date(ts).toISOString()}>{timeFormat.format(ts)}</time>
-      {own &&
+      {edited && <span>{withTime ? 'editada ·' : 'editada'}</span>}
+      {withTime && <time dateTime={new Date(ts).toISOString()}>{timeFormat.format(ts)}</time>}
+      {status &&
         (unsynced ? (
           <Clock3 className="size-3" aria-label="Enviando" />
         ) : (

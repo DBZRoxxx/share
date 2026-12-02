@@ -104,6 +104,17 @@
   }
 }
 
+/* Scrollbar thumb hidden until the pointer is over the scroller or its .scroll-host. */
+@utility scrollbar-on-hover {
+  &::-webkit-scrollbar-thumb {
+    background-color: transparent;
+  }
+  &:hover::-webkit-scrollbar-thumb,
+  :where(.scroll-host):hover &::-webkit-scrollbar-thumb {
+    background-color: var(--color-surface-3);
+  }
+}
+
 @utility drag-region {
   -webkit-app-region: drag;
 }
