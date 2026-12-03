@@ -13,11 +13,10 @@ import {
 } from '@share/shared/permissions'
 import type { PortalSummary } from '@share/shared/portal'
 import {
-  ArrowDown,
   ArrowLeft,
-  ArrowUp,
   ChevronRight,
   Eye,
+  GripVertical,
   Loader2,
   Lock,
   MoreHorizontal,
@@ -28,7 +27,7 @@ import {
   UserRound,
   X,
 } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
@@ -105,26 +104,101 @@ async function deleteClass(portal: PortalSummary, cls: PortalClass) {
   }
 }
 
-async function moveClass(portal: PortalSummary, cls: PortalClass, delta: -1 | 1) {
-  const ids = sortClasses(portal.classes)
-    .filter((c) => !c.isDefault)
-    .map((c) => c.id)
-  const i = ids.indexOf(cls.id)
-  const j = i + delta
-  if (i < 0 || j < 0 || j >= ids.length) return
-  ;[ids[i], ids[j]] = [ids[j]!, ids[i]!]
-  await memberAction(portal.id, () => portalApi.orderClasses(portal.id, ids))
-}
+/** Pixels the pointer must move before a drag starts, so a plain click still opens the Class. */
+const DRAG_THRESHOLD = 4
 
 function ClassList({ portal }: { portal: PortalSummary }) {
   const perms = usePortalPerms(portal)
   const counts = useClassCounts(portal.id)
   const [query, setQuery] = useState('')
+  // The order shown while dragging and until the server answers.
+  const [order, setOrder] = useState<string[] | null>(null)
+  const [dragId, setDragId] = useState<string | null>(null)
+  const listRef = useRef<HTMLDivElement>(null)
+  const swallowClick = useRef(false)
   const sorted = sortClasses(portal.classes)
   const everyone = sorted.find((c) => c.isDefault)!
-  const others = sorted.filter((c) => !c.isDefault)
+  const serverOthers = sorted.filter((c) => !c.isDefault)
+  const others = order
+    ? [
+        ...order.flatMap((id) => serverOthers.find((c) => c.id === id) ?? []),
+        ...serverOthers.filter((c) => !order.includes(c.id)),
+      ]
+    : serverOthers
+  // Classes at or above the actor's top Class sit at the top and never move.
+  const fixed = others.filter((c) => !perms.canManageClass(c)).length
   const q = query.trim().toLocaleLowerCase()
   const shown = others.filter((c) => !q || c.name.toLocaleLowerCase().includes(q))
+  const sortable = !q && others.length > 1
+
+  const commit = (ids: string[]) => {
+    if (ids.join() === serverOthers.map((c) => c.id).join()) return setOrder(null)
+    setOrder(ids)
+    void memberAction(portal.id, () => portalApi.orderClasses(portal.id, ids)).finally(() =>
+      setOrder(null),
+    )
+  }
+
+  const moveTo = (ids: string[], id: string, index: number) => {
+    const rest = ids.filter((x) => x !== id)
+    const at = Math.min(Math.max(index, fixed), rest.length)
+    return [...rest.slice(0, at), id, ...rest.slice(at)]
+  }
+
+  const onPointerDown = (e: React.PointerEvent, id: string) => {
+    if (e.button !== 0 || !sortable || (e.target as Element).closest('[data-no-drag]')) return
+    const startY = e.clientY
+    const start = others.map((c) => c.id)
+    let current = start
+    let dragging = false
+
+    const onMove = (ev: PointerEvent) => {
+      if (!dragging) {
+        if (Math.abs(ev.clientY - startY) < DRAG_THRESHOLD) return
+        dragging = true
+        setDragId(id)
+        setOrder(start)
+        document.body.style.cursor = 'grabbing'
+        document.body.style.userSelect = 'none'
+      }
+      // Where it lands: past the middle of every other row above the pointer.
+      const rows = listRef.current?.querySelectorAll<HTMLElement>('[data-class-row]') ?? []
+      let index = 0
+      for (const row of rows) {
+        if (row.dataset.classRow === id) continue
+        const r = row.getBoundingClientRect()
+        if (ev.clientY > r.top + r.height / 2) index++
+      }
+      const next = moveTo(current, id, index)
+      if (next.join() !== current.join()) {
+        current = next
+        setOrder(next)
+      }
+    }
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onUp)
+      if (!dragging) return
+      document.body.style.cursor = ''
+      document.body.style.userSelect = ''
+      setDragId(null)
+      swallowClick.current = true
+      setTimeout(() => (swallowClick.current = false), 0)
+      commit(current)
+    }
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onUp)
+  }
+
+  const onGripKey = (e: React.KeyboardEvent, id: string) => {
+    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
+    e.preventDefault()
+    const ids = others.map((c) => c.id)
+    const i = ids.indexOf(id)
+    commit(moveTo(ids, id, e.key === 'ArrowUp' ? i - 1 : i + 1))
+  }
 
   return (
     <div className="flex flex-col gap-5">
@@ -161,85 +235,105 @@ function ClassList({ portal }: { portal: PortalSummary }) {
         </Button>
       </div>
       <p className="text-muted -mt-2 text-xs">
-        Os membros usam a cor da classe mais alta que têm nesta lista. Use as setas para reordenar;
-        você só mexe nas classes abaixo da sua classe mais alta.
+        Os membros usam a cor da classe mais alta que têm nesta lista. Arraste as classes para
+        reordenar; você só mexe nas classes abaixo da sua classe mais alta.
       </p>
 
       <div>
         <div className="border-border text-muted flex items-center border-b px-2 pb-2 text-xs font-semibold">
+          <span className="w-6" />
           <span className="flex-1">Classes — {others.length}</span>
           <span className="w-24 text-center">Membros</span>
-          <span className="w-36" />
+          <span className="w-20" />
         </div>
-        {shown.map((c) => {
-          const editable = perms.canManageClass(c)
-          const index = others.indexOf(c)
-          return (
-            <div
-              key={c.id}
-              className="border-border hover:bg-surface-2/50 flex items-center border-b px-2 py-2"
-            >
-              <button
-                type="button"
-                onClick={() => openClass(c.id)}
-                className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+        <div
+          ref={listRef}
+          onClickCapture={(e) => {
+            if (!swallowClick.current) return
+            e.stopPropagation()
+            e.preventDefault()
+          }}
+        >
+          {shown.map((c) => {
+            const editable = perms.canManageClass(c)
+            const movable = editable && sortable
+            const dragged = dragId === c.id
+            return (
+              <div
+                key={c.id}
+                data-class-row={c.id}
+                onPointerDown={movable ? (e) => onPointerDown(e, c.id) : undefined}
+                className={cn(
+                  'border-border group flex items-center border-b px-2 py-2',
+                  movable && 'touch-none',
+                  dragged
+                    ? 'bg-surface-2 ring-accent/60 relative z-10 rounded-lg shadow-lg ring-1 shadow-black/40'
+                    : !dragId && 'hover:bg-surface-2/50',
+                )}
               >
-                <ClassIcon cls={c} className="size-5" />
-                <span className="truncate text-sm font-medium">{c.name}</span>
-                {!editable && (
-                  <Lock className="text-muted size-3.5 shrink-0" aria-label="Acima da sua" />
-                )}
-              </button>
-              <span className="text-muted flex w-24 items-center justify-center gap-1 text-sm">
-                {counts.get(c.id) ?? 0} <UserRound className="size-3.5" />
-              </span>
-              <span className="flex w-36 items-center justify-end gap-1">
-                {editable && !q && (
-                  <>
-                    <IconButton
-                      label="Subir"
-                      disabled={index === 0 || !perms.canManageClass(others[index - 1]!)}
-                      onClick={() => void moveClass(portal, c, -1)}
+                <span className="flex w-6 shrink-0 items-center">
+                  {movable && (
+                    <button
+                      type="button"
+                      aria-label={`Mover ${c.name} (setas para cima e para baixo)`}
+                      title="Arraste para reordenar"
+                      onKeyDown={(e) => onGripKey(e, c.id)}
+                      className={cn(
+                        'text-muted hover:text-fg -ml-1 rounded p-0.5',
+                        dragged ? 'cursor-grabbing' : 'cursor-grab',
+                      )}
                     >
-                      <ArrowUp />
-                    </IconButton>
-                    <IconButton
-                      label="Descer"
-                      disabled={index === others.length - 1}
-                      onClick={() => void moveClass(portal, c, 1)}
-                    >
-                      <ArrowDown />
-                    </IconButton>
-                  </>
-                )}
-                <IconButton label={editable ? 'Editar' : 'Ver'} onClick={() => openClass(c.id)}>
-                  {editable ? <Pencil /> : <Eye />}
-                </IconButton>
-                {editable && (
-                  <Menu>
-                    <MenuTrigger asChild>
-                      <button
-                        type="button"
-                        aria-label="Mais"
-                        className="bg-surface-2 hover:bg-surface-3 flex size-8 items-center justify-center rounded-lg"
-                      >
-                        <MoreHorizontal className="size-4" />
-                      </button>
-                    </MenuTrigger>
-                    <MenuContent align="end">
-                      <MenuItem
-                        className="text-danger"
-                        onSelect={() => void deleteClass(portal, c)}
-                      >
-                        <Trash2 /> Apagar classe
-                      </MenuItem>
-                    </MenuContent>
-                  </Menu>
-                )}
-              </span>
-            </div>
-          )
-        })}
+                      <GripVertical className="size-4" />
+                    </button>
+                  )}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => openClass(c.id)}
+                  className={cn(
+                    'flex min-w-0 flex-1 items-center gap-2.5 text-left',
+                    movable && (dragged ? 'cursor-grabbing' : 'cursor-pointer'),
+                  )}
+                >
+                  <ClassIcon cls={c} className="size-5" />
+                  <span className="truncate text-sm font-medium">{c.name}</span>
+                  {!editable && (
+                    <Lock className="text-muted size-3.5 shrink-0" aria-label="Acima da sua" />
+                  )}
+                </button>
+                <span className="text-muted flex w-24 items-center justify-center gap-1 text-sm">
+                  {counts.get(c.id) ?? 0} <UserRound className="size-3.5" />
+                </span>
+                <span data-no-drag className="flex w-20 items-center justify-end gap-1">
+                  <IconButton label={editable ? 'Editar' : 'Ver'} onClick={() => openClass(c.id)}>
+                    {editable ? <Pencil /> : <Eye />}
+                  </IconButton>
+                  {editable && (
+                    <Menu>
+                      <MenuTrigger asChild>
+                        <button
+                          type="button"
+                          aria-label="Mais"
+                          className="bg-surface-2 hover:bg-surface-3 flex size-8 items-center justify-center rounded-lg"
+                        >
+                          <MoreHorizontal className="size-4" />
+                        </button>
+                      </MenuTrigger>
+                      <MenuContent align="end">
+                        <MenuItem
+                          className="text-danger"
+                          onSelect={() => void deleteClass(portal, c)}
+                        >
+                          <Trash2 /> Apagar classe
+                        </MenuItem>
+                      </MenuContent>
+                    </Menu>
+                  )}
+                </span>
+              </div>
+            )
+          })}
+        </div>
         {!others.length && (
           <p className="text-muted px-2 py-6 text-center text-sm">
             Nenhuma classe ainda. Crie uma para dar permissões a um grupo de membros, como Mestres
