@@ -3,8 +3,10 @@ import {
   isChatAction,
   parseChatEvent,
   type ChatEnvelope,
+  type ChatEvent,
   type ChatHistory,
 } from '@share/shared/chat'
+import { mentionsMe } from '@share/shared/mentions'
 import { RoomEvent, type Participant, type Room } from 'livekit-client'
 import { useEffect, useMemo } from 'react'
 import { chatApi } from '@/lib/chat-api'
@@ -17,6 +19,9 @@ import { displayName } from './media-tile'
 import { deliverChatNotice } from './notify'
 import { chatNotice } from './notify-rules'
 import { useRoomUi } from './room-ui'
+import { useAuth } from '@/stores/auth'
+import { useCall } from '@/stores/call'
+import { usePortals } from '@/stores/portals'
 import { usePrefs } from '@/stores/prefs'
 
 /** v0.2 peers ask the oldest participant for the history over RPC. */
@@ -30,6 +35,21 @@ let sync: ChatSync | null = null
 /** True when the user can't see the chat right now (other tab, hidden, unfocused). */
 function chatHidden(): boolean {
   return useRoomUi.getState().panel !== 'chat' || document.hidden || !document.hasFocus()
+}
+
+/**
+ * Whether a message in the call's chat calls the user: `@here` or their
+ * nickname, in a Portal voice channel (a Sussurro call has no mentions).
+ */
+function callsMe(event: ChatEvent): boolean {
+  const text = event.kind === 'text' || event.kind === 'file' ? event.text : undefined
+  if (!text?.includes('@')) return false
+  const target = useCall.getState().target
+  if (target?.kind !== 'portal' || !target.portalId || target.channelKind === 'table') return false
+  const myName = useAuth.getState().profile?.nickname
+  if (!myName) return false
+  const others = usePortals.getState().members[target.portalId]?.map((m) => m.nickname) ?? []
+  return mentionsMe(text, myName, others)
 }
 
 /** Wires the chat to the room (live) and the server (history) while mounted. */
@@ -56,10 +76,9 @@ export function useChatTransport(room: Room, roomId: string, seed: ChatEnvelope[
         if (Math.abs(event.ts - now) > MAX_CLOCK_SKEW_MS) event.ts = now
         const fromName = nameOf(identity)
         const isMessage = !isChatAction(event)
-        const changed = s.receiveLive(
-          { from: identity, fromName, event },
-          isMessage && chatHidden(),
-        )
+        const hidden = isMessage && chatHidden()
+        const changed = s.receiveLive({ from: identity, fromName, event }, hidden)
+        if (changed && hidden && callsMe(event)) useChat.getState().addMention()
         if (changed) {
           const envelope = { from: identity, fromName, event }
           const chat = useChat.getState()
@@ -152,10 +171,22 @@ export const chatActions = {
   roomId: () => sync?.roomId ?? null,
 }
 
+/** What the call's chat knows about mentions (a Portal voice channel's). */
+export type CallMentions = Pick<
+  ChatBackend,
+  'mentionable' | 'mentionPeople' | 'myName' | 'canMentionHere' | 'nameColor'
+>
+
 /** The chat context for the room's chat panel. */
-export function useRoomChatBackend(room: Room, roomId: string, label: string): ChatBackend {
+export function useRoomChatBackend(
+  room: Room,
+  roomId: string,
+  label: string,
+  mentions?: CallMentions | null,
+): ChatBackend {
   return useMemo(
     () => ({
+      ...mentions,
       id: roomId,
       store: useChat,
       actions: chatActions,
@@ -167,6 +198,6 @@ export function useRoomChatBackend(room: Room, roomId: string, label: string): C
       placeholder: `Mensagem em ${label}`,
       audience: 'na voz',
     }),
-    [room, roomId, label],
+    [room, roomId, label, mentions],
   )
 }

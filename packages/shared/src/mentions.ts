@@ -66,8 +66,19 @@ export function findMentions(
   return { here, names }
 }
 
-/** Whether `text` calls this person: `@here` or `@<their nickname>`. */
-export function mentionsMe(text: string, myNickname: string): boolean {
-  const { here, names } = findMentions(text, myNickname ? [myNickname] : [])
-  return here || names.size > 0
+/**
+ * Whether `text` calls this person: `@here` or `@<their nickname>`. `others`
+ * are the other names that can be mentioned there, so "@Ana Maria" does not
+ * count as "@Ana".
+ */
+export function mentionsMe(
+  text: string,
+  myNickname: string,
+  others: readonly string[] = [],
+): boolean {
+  if (!text.includes('@')) return false
+  const { here, names } = findMentions(text, myNickname ? [myNickname, ...others] : others)
+  if (here) return true
+  const me = myNickname.toLocaleLowerCase()
+  return !!me && [...names].some((n) => n.toLocaleLowerCase() === me)
 }

@@ -46,4 +46,10 @@ describe('mentionsMe', () => {
     expect(mentionsMe('oi @Ezequiel', 'Ezequiel Lara')).toBe(false)
     expect(mentionsMe('oi Lia', 'Lia')).toBe(false)
   })
+
+  it('does not take a longer name that starts with mine for me', () => {
+    expect(mentionsMe('oi @Ana Maria', 'Ana', ['Ana Maria', 'Lia'])).toBe(false)
+    expect(mentionsMe('oi @ana e @Ana Maria', 'Ana', ['Ana Maria'])).toBe(true)
+    expect(mentionsMe('@here pessoal', 'Ana', ['Ana Maria'])).toBe(true)
+  })
 })
