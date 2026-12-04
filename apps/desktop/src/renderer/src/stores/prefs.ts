@@ -137,6 +137,8 @@ interface PrefsState {
   videoCodec: PreferredCodec
   showStats: boolean
   showOwnScreen: boolean
+  /** The call's stage leaves out people whose camera is off. */
+  hideNoCamera: boolean
   /** Width of the call's chat panel, in px (dragged by its left edge). */
   chatWidth: number
   notifications: NotificationPrefs
@@ -201,6 +203,7 @@ export const usePrefs = create<PrefsState>()(
       videoCodec: 'h264',
       showStats: false,
       showOwnScreen: true,
+      hideNoCamera: false,
       chatWidth: 420,
       notifications: DEFAULT_NOTIFICATIONS,
       musicVolume: 0.7,

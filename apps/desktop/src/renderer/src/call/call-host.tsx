@@ -33,6 +33,7 @@ import { useProfileSync } from '@/room/use-profile-sync'
 import { useSoundboardTransport } from '@/soundboard/use-soundboard'
 import { useAvatarSync } from '@/stores/avatars'
 import { useCall, type CallTarget } from '@/stores/call'
+import { isLive } from '@/stores/live-layout'
 import { usePrefs } from '@/stores/prefs'
 import { useSettingsUi } from '@/stores/settings-ui'
 import { setResumeProvider } from '@/stores/update'
@@ -390,6 +391,8 @@ function useShortcuts(controller: ScreenShareController) {
           void toggleDeafen()
           break
         case 'l':
+          // Modo Live keeps everyone where the user pinned them.
+          if (isLive(useCall.getState().target?.channelId)) return
           ui.setLayout(ui.layout === 'grid' ? 'spotlight' : 'grid')
           break
         default:

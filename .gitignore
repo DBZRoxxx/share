@@ -12,3 +12,4 @@ release-hot/
 .DS_Store
 Thumbs.db
 coverage/
+.claude/settings.local.json

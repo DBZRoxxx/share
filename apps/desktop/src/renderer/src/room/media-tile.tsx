@@ -238,11 +238,14 @@ export function MediaTile({
   variant,
   hasScreenAudio = false,
   clickToSpotlight = true,
+  fit,
   style,
 }: {
   trackRef: TrackReferenceOrPlaceholder
   variant: 'main' | 'strip'
   hasScreenAudio?: boolean
+  /** How the video fills the tile; by default screens and main tiles show whole, strips crop. */
+  fit?: 'contain' | 'cover'
   /**
    * Whether a click puts the tile in the stage's spotlight (or takes it out).
    * Off at a mesa, whose seats have their own spotlight. Double-click is
@@ -341,7 +344,7 @@ export function MediaTile({
       ) : hasVideo && track ? (
         <VideoView
           track={track}
-          fit={isScreen || variant === 'main' ? 'contain' : 'cover'}
+          fit={fit ?? (isScreen || variant === 'main' ? 'contain' : 'cover')}
           mirror={mirror}
         />
       ) : (
@@ -405,12 +408,14 @@ export function MediaTile({
             />
           </div>
         )}
-        <TileButton
-          label={isSpotlit ? 'Sair do destaque' : 'Destacar'}
-          onClick={() => toggleSpotlight(key)}
-        >
-          {isSpotlit ? <PinOff /> : <Pin />}
-        </TileButton>
+        {clickToSpotlight && (
+          <TileButton
+            label={isSpotlit ? 'Sair do destaque' : 'Destacar'}
+            onClick={() => toggleSpotlight(key)}
+          >
+            {isSpotlit ? <PinOff /> : <Pin />}
+          </TileButton>
+        )}
         {hasVideo && !poppedOut && (
           <TileButton label="Abrir em outra janela" onClick={() => setPoppedOut(key, true)}>
             <PictureInPicture2 />

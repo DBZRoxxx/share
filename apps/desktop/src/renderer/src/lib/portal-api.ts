@@ -5,6 +5,7 @@ import type {
   ChatPostResponse,
 } from '@share/shared/chat'
 import type { ErrorResponse } from '@share/shared'
+import type { LiveLayout } from '@share/shared/live-layout'
 import type {
   ChannelCreate,
   ChannelUpdate,
@@ -143,6 +144,10 @@ export const portalApi = {
   /** The user's microphone, camera or screen changed: the Portal's lists show it. */
   voiceState: (channelId: string) =>
     apiCall<void>(`/api/channels/${channelId}/voice-state`, send('POST')),
+  /** The user's own Modo Live in a voice channel. */
+  liveLayout: (channelId: string) => apiCall<LiveLayout>(`/api/channels/${channelId}/layout`),
+  saveLiveLayout: (channelId: string, layout: LiveLayout) =>
+    apiCall<void>(`/api/channels/${channelId}/layout`, send('PUT', layout)),
 }
 
 /** Wraps account errors as chat errors, which the chat sync knows how to retry. */

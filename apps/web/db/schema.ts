@@ -1,3 +1,4 @@
+import type { LiveTile } from '@share/shared/live-layout'
 import { sql } from 'drizzle-orm'
 import {
   bigint,
@@ -218,6 +219,27 @@ export const channelReads = pgTable(
       .notNull()
       .references(() => channels.id, { onDelete: 'cascade' }),
     lastSeq: bigint('last_seq', { mode: 'number' }).notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.channelId] })],
+)
+
+/**
+ * Someone's Modo Live in a voice channel: whether it is on and where they
+ * pinned each tile of the call (see packages/shared/src/live-layout.ts). Only
+ * that person sees it.
+ */
+export const voiceLayouts = pgTable(
+  'voice_layouts',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    channelId: uuid('channel_id')
+      .notNull()
+      .references(() => channels.id, { onDelete: 'cascade' }),
+    live: boolean('live').notNull().default(false),
+    tiles: jsonb('tiles').$type<LiveTile[]>().notNull().default([]),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.channelId] })],
 )

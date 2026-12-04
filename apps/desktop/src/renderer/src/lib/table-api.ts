@@ -18,11 +18,11 @@ export const tableApi = {
     apiCall<TableDetail>(`/api/tables/${id}`, send('PATCH', input)),
   remove: (id: string) => apiCall<void>(`/api/tables/${id}`, send('DELETE')),
   join: (id: string) => apiCall<TableDetail>(`/api/tables/${id}/join`, send('POST')),
-  setMember: (
-    id: string,
-    userId: string,
-    change: { tag?: TableTag; admin?: boolean; seat?: number },
-  ) => apiCall<TableDetail>(`/api/tables/${id}/members/${userId}`, send('PATCH', change)),
+  setMember: (id: string, userId: string, change: { tag?: TableTag; admin?: boolean }) =>
+    apiCall<TableDetail>(`/api/tables/${id}/members/${userId}`, send('PATCH', change)),
+  /** The Jogadores top to bottom in the column of cameras (every one of them). */
+  orderSeats: (id: string, order: string[]) =>
+    apiCall<TableDetail>(`/api/tables/${id}/seats`, send('PUT', { order })),
   removeMember: (id: string, userId: string) =>
     apiCall<void>(`/api/tables/${id}/members/${userId}`, send('DELETE')),
   roll: (id: string, input: { expr: string; label?: string; secret?: boolean }) =>

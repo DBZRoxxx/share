@@ -123,18 +123,21 @@ export const tableMemberUpdateSchema = z
   .object({
     tag: tableTagSchema,
     admin: z.boolean(),
-    /** Moves a Jogador to another place at the mesa (swapping with whoever sits there). */
-    seat: z
-      .number()
-      .int()
-      .min(0)
-      .max(TABLE_SEATS_MAX - 1),
   })
   .partial()
-  .refine(
-    (v) => v.tag !== undefined || v.admin !== undefined || v.seat !== undefined,
-    'Nada para mudar',
-  )
+  .refine((v) => v.tag !== undefined || v.admin !== undefined, 'Nada para mudar')
+
+/**
+ * The Jogadores top to bottom in the column of cameras, as the Mestre dragged
+ * them: every Jogador of the mesa, once.
+ */
+export const tableSeatOrderSchema = z.object({
+  order: z
+    .array(z.string().uuid())
+    .min(1)
+    .max(100)
+    .refine((ids) => new Set(ids).size === ids.length, 'Jogador repetido'),
+})
 
 export const rollRequestSchema = z.object({
   expr: z
@@ -175,6 +178,8 @@ export interface TableSeat {
 export const canAdminTable = (me: TableSeat | null) => !!me?.admin
 /** Schedules sessions and runs the mesa (the map, characters). */
 export const canRunTable = (me: TableSeat | null) => !!me && (me.tag === 'mestre' || me.admin)
+/** Drags the Jogadores' portraits to change their order in the column. */
+export const canSeatPlayers = canRunTable
 /** Rolls hidden from the players. */
 export const canRollSecret = (me: TableSeat | null) => me?.tag === 'mestre'
 /** Rolls at all (spectators watch). */
