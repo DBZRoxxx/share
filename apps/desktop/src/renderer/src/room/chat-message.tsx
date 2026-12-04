@@ -6,6 +6,7 @@ import {
   type Gif,
   type ReplyTo,
 } from '@share/shared/chat'
+import { firstPreviewUrl, URL_RE } from '@share/shared/link-preview'
 import { findMentions, splitMentions } from '@share/shared/mentions'
 import {
   Ban,
@@ -41,12 +42,12 @@ import { FileAttachment, ImageAttachment } from './chat-attachment'
 import { replyQuote, useChatBackend, useChatState } from './chat-context'
 import { openUserCard } from '@/components/user-card'
 import { EmojiPicker } from './emoji-picker'
+import { LinkPreviewCard } from './link-preview-card'
 import { RollCard } from './roll-card'
 import { NameAvatar } from './media-tile'
 
 export const QUICK_REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏']
 
-const URL_RE = /(https?:\/\/[^\s<>"']+[^\s<>"'.,;:!?)\]])/gi
 const timeFormat = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' })
 const fullFormat = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'full', timeStyle: 'short' })
 
@@ -132,6 +133,7 @@ export const MessageRow = memo(function MessageRow({
   const toolbarVisible = menuOpen || reactOpen
   const deleted = !!message.deleted
   const mentionsMe = callsMe(message, own, chat.myName, chat.mentionable)
+  const previewUrl = deleted ? null : firstPreviewUrl(textOf(message))
 
   const meta = (
     <MessageMeta
@@ -253,6 +255,7 @@ export const MessageRow = memo(function MessageRow({
         )}
         {!deleted && payload.replyTo && <Quote replyTo={payload.replyTo} />}
         {body}
+        {previewUrl && <LinkPreviewCard url={previewUrl} />}
         {!deleted && <Reactions message={message} localIdentity={localIdentity} nameOf={nameOf} />}
       </div>
 
