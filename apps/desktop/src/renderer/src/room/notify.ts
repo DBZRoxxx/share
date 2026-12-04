@@ -1,5 +1,5 @@
 import { toast } from 'sonner'
-import { avatarImage } from '@/lib/avatar-image'
+import { avatarImage, avatarPhotoImage } from '@/lib/avatar-image'
 import { playSound, type SoundKind } from '@/lib/sounds'
 import { useCall } from '@/stores/call'
 import { goToCall, useNav } from '@/stores/nav'
@@ -137,21 +137,24 @@ export function deliverChatNotice(notice: ChatNotice) {
  * user turned these off (the caller skips its toast too).
  */
 export function notifyPresence(
-  person: { identity: string; name: string },
+  person: { identity: string; name: string; avatarUrl?: string | null },
   joined: boolean,
 ): boolean {
-  const { name } = person
+  const { name, avatarUrl } = person
   const { joinLeave, desktop } = usePrefs.getState().notifications
   if (!joinLeave) return false
   playSound(joined ? 'join' : 'leave')
   if (inBackground() && desktop) {
-    notifyNative(
-      joined ? `${name} entrou na sala` : `${name} saiu da sala`,
-      joined ? 'Clique para abrir o Share.' : '',
-      () => void window.share.app.show(),
-      // The person's initial on their color, as in the room.
-      avatarImage(person.identity, name),
-    )
+    void (async () => {
+      // Their photo, or their initial on their color, as in the room.
+      const photo = avatarUrl ? await avatarPhotoImage(avatarUrl) : null
+      notifyNative(
+        joined ? `${name} entrou na sala` : `${name} saiu da sala`,
+        joined ? 'Clique para abrir o Share.' : '',
+        () => void window.share.app.show(),
+        photo ?? avatarImage(person.identity, name),
+      )
+    })()
   }
   return true
 }
