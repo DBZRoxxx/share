@@ -23,6 +23,8 @@ export interface ChatState {
   unsynced: Set<string>
   /** Messages from others received while the chat tab was closed. */
   unread: number
+  /** Of those, the ones that call the user (`@nickname`, `@here`): the call's chat counts them. */
+  mentions: number
   draft: string
   replyTo: ReplyTo | null
   editing: { id: string; text: string } | null
@@ -36,6 +38,7 @@ export interface ChatState {
   apply: (envelopes: ChatEnvelope[], opts?: { unread?: boolean }) => ChatEnvelope[]
   setUnsynced: (ids: string[], unsynced: boolean) => void
   markRead: () => void
+  addMention: () => void
   setDraft: (draft: string) => void
   setReplyTo: (replyTo: ReplyTo | null) => void
   setEditing: (editing: { id: string; text: string } | null) => void
@@ -55,6 +58,7 @@ export function createChatStore() {
     messages: [],
     unsynced: new Set(),
     unread: 0,
+    mentions: 0,
     draft: '',
     replyTo: null,
     editing: null,
@@ -110,7 +114,8 @@ export function createChatStore() {
         }
         return { unsynced: next }
       }),
-    markRead: () => set((s) => (s.unread ? { unread: 0 } : s)),
+    markRead: () => set((s) => (s.unread || s.mentions ? { unread: 0, mentions: 0 } : s)),
+    addMention: () => set((s) => ({ mentions: s.mentions + 1 })),
     setDraft: (draft) => set({ draft }),
     setReplyTo: (replyTo) => set({ replyTo, editing: null }),
     setEditing: (editing) => set({ editing, replyTo: null }),
@@ -129,6 +134,7 @@ export function createChatStore() {
         messages: [],
         unsynced: new Set(),
         unread: 0,
+        mentions: 0,
         draft: '',
         replyTo: null,
         editing: null,

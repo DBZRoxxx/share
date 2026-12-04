@@ -444,12 +444,14 @@ function ChannelRow({
  * The voice channel's chat, beside its settings like Discord: opens the call's
  * chat in the side panel (or closes it). Only for the call the user is in,
  * since that chat lives in the call; it stays visible while there are unread
- * messages or the chat is open.
+ * messages or the chat is open. Mentions of the user show in red, like a
+ * text channel's.
  */
 function CallChatButton({ portal, channel }: { portal: PortalSummary; channel: PortalChannel }) {
   const viewing = useNav((s) => s.view.name === 'portal' && s.view.channelId === channel.id)
   const open = useRoomUi((s) => viewing && s.panel === 'chat')
   const unread = useChat((s) => s.unread)
+  const mentions = useChat((s) => s.mentions)
   const label = open ? 'Fechar o chat' : 'Abrir o chat'
   return (
     <Tooltip content={label}>
@@ -469,10 +471,18 @@ function CallChatButton({ portal, channel }: { portal: PortalSummary; channel: P
         )}
       >
         <MessageCircle className="size-3.5" />
-        {unread > 0 && !open && (
-          <span className="bg-accent text-accent-fg absolute -top-1 -right-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full px-0.5 text-[9px] leading-none font-semibold">
-            {unread > 9 ? '9+' : unread}
-          </span>
+        {mentions > 0 && !open ? (
+          <MentionBadge
+            count={mentions}
+            className="absolute -top-1.5 -right-1.5 h-3.5 min-w-3.5 px-0.5 text-[9px] ring-0"
+          />
+        ) : (
+          unread > 0 &&
+          !open && (
+            <span className="bg-accent text-accent-fg absolute -top-1 -right-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full px-0.5 text-[9px] leading-none font-semibold">
+              {unread > 9 ? '9+' : unread}
+            </span>
+          )
         )}
       </button>
     </Tooltip>
