@@ -8,8 +8,10 @@ export function cn(...inputs: ClassValue[]) {
 export function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean)
   if (parts.length === 0) return '?'
-  const first = parts[0]?.[0] ?? ''
-  const last = parts.length > 1 ? (parts[parts.length - 1]?.[0] ?? '') : ''
+  // By code point: `[0]` would split an emoji in half.
+  const lead = (part: string | undefined) => (part ? (Array.from(part)[0] ?? '') : '')
+  const first = lead(parts[0])
+  const last = parts.length > 1 ? lead(parts[parts.length - 1]) : ''
   return (first + last).toUpperCase()
 }
 

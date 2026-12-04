@@ -1,5 +1,5 @@
 import { RoomContext } from '@livekit/components-react'
-import { ATTR_DEAFENED } from '@share/shared'
+import { ATTR_DEAFENED, parseParticipantMeta } from '@share/shared'
 import type { ChatEnvelope } from '@share/shared/chat'
 import type { ResumeState } from '@shared/ipc'
 import {
@@ -31,7 +31,7 @@ import { ScreenShareController } from '@/room/screen-share'
 import { useChatTransport } from '@/room/use-chat'
 import { useProfileSync } from '@/room/use-profile-sync'
 import { useSoundboardTransport } from '@/soundboard/use-soundboard'
-import { useAvatarSync } from '@/stores/avatars'
+import { useAvatars, useAvatarSync } from '@/stores/avatars'
 import { useCall, type CallTarget } from '@/stores/call'
 import { isLive } from '@/stores/live-layout'
 import { usePrefs } from '@/stores/prefs'
@@ -314,6 +314,17 @@ function useResumeProvider(target: CallTarget, room: Room, controller: ScreenSha
   )
 }
 
+/** Who joined or left, with their photo for the Windows notification. */
+function presenceOf(p: Participant) {
+  return {
+    identity: p.identity,
+    name: displayName(p),
+    // The metadata first: the avatar store may not have caught this join yet.
+    avatarUrl:
+      parseParticipantMeta(p.metadata)?.avatarUrl ?? useAvatars.getState().urls[p.identity] ?? null,
+  }
+}
+
 function useRoomToasts(room: Room) {
   const toggleSpotlight = useRoomUi((s) => s.toggleSpotlight)
 
@@ -329,7 +340,7 @@ function useRoomToasts(room: Room) {
       if (since && Date.now() - since < UPDATE_REJOIN_WINDOW_MS) {
         returned.set(p.identity, Date.now())
         toast(`${displayName(p)} voltou (app atualizado)`, { id: `updating-${p.identity}` })
-      } else if (notifyPresence({ identity: p.identity, name: displayName(p) }, true)) {
+      } else if (notifyPresence(presenceOf(p), true)) {
         toast(`${displayName(p)} entrou na voz`)
       }
     }
@@ -339,8 +350,7 @@ function useRoomToasts(room: Room) {
         toast(`${displayName(p)} está atualizando o app…`, { id: `updating-${p.identity}` })
         return
       }
-      if (notifyPresence({ identity: p.identity, name: displayName(p) }, false))
-        toast(`${displayName(p)} saiu da voz`)
+      if (notifyPresence(presenceOf(p), false)) toast(`${displayName(p)} saiu da voz`)
     }
     const published = (pub: RemoteTrackPublication, p: RemoteParticipant) => {
       if (pub.source !== Track.Source.ScreenShare) return
