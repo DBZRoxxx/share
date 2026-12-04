@@ -4,7 +4,6 @@ import {
   canRunTable,
   DEFAULT_MESTRE_LABEL,
   MESTRE_LABEL_MAX,
-  TABLE_SEATS_MAX,
   TABLE_SYSTEM_IDS,
   TABLE_SYSTEMS,
   TAG_LABEL,
@@ -123,9 +122,9 @@ function Members({ table }: { table: TableDetail }) {
     <div className="flex flex-col gap-3">
       <p className="text-muted text-xs">
         Tags e Admin valem só nesta mesa. Em outra mesa do mesmo Portal, a mesma pessoa pode ter
-        outro papel. Espectadores assistem e escrevem, sem microfone nem câmera. Cada Jogador tem
-        uma posição fixa na coluna de câmeras, de cima para baixo (bom para transmitir: ninguém muda
-        de lugar).
+        outro papel. Espectadores assistem e escrevem, sem microfone nem câmera. Cada Jogador tem um
+        lugar fixo na coluna de câmeras (bom para transmitir: ninguém muda de lugar). O Mestre muda
+        a ordem arrastando os retratos na mesa.
       </p>
       {canRunTable(table.me) && <MestrePlate table={table} />}
       <ul className="flex flex-col gap-2">
@@ -154,29 +153,6 @@ function Members({ table }: { table: TableDetail }) {
                     }))}
                   />
                 </div>
-                {m.tag === 'jogador' && (
-                  <div className="w-28">
-                    <Select
-                      aria-label={`Posição de ${m.nickname} na coluna`}
-                      value={m.seat === null ? undefined : String(m.seat)}
-                      placeholder="Sem posição"
-                      onValueChange={(v) =>
-                        void save(
-                          tableApi.setMember(table.channelId, m.userId, { seat: Number(v) }),
-                        )
-                      }
-                      options={Array.from({ length: TABLE_SEATS_MAX }, (_, seat) => {
-                        const who = table.members.find(
-                          (o) => o.seat === seat && o.userId !== m.userId,
-                        )
-                        return {
-                          value: String(seat),
-                          label: `${seat + 1}º${who ? ` · troca com ${who.nickname}` : ''}`,
-                        }
-                      })}
-                    />
-                  </div>
-                )}
                 <label className="text-muted flex items-center gap-1.5 text-xs">
                   Admin
                   <Switch

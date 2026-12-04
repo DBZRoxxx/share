@@ -5,10 +5,13 @@ import {
   canRoll,
   canRollSecret,
   canRunTable,
+  canSeatPlayers,
   canSendNote,
   rollRequestSchema,
   tableCreateSchema,
+  tableMemberUpdateSchema,
   tableNameSchema,
+  tableSeatOrderSchema,
   type TableSeat,
   normalizeSystems,
 } from './table'
@@ -78,5 +81,17 @@ describe('mesa schemas', () => {
   it('only accepts real dice expressions', () => {
     expect(rollRequestSchema.parse({ expr: '1d20+5' })).toEqual({ expr: '1d20+5', secret: false })
     expect(rollRequestSchema.safeParse({ expr: 'drop table' }).success).toBe(false)
+  })
+
+  it('orders Jogadores by dragging, no longer by a seat number', () => {
+    const a = '5b0c7f0e-1d2a-4c3b-9e8f-0a1b2c3d4e5f'
+    const b = '6c1d8a1f-2e3b-4d4c-8f9a-1b2c3d4e5f60'
+    expect(tableSeatOrderSchema.safeParse({ order: [b, a] }).success).toBe(true)
+    expect(tableSeatOrderSchema.safeParse({ order: [a, a] }).success).toBe(false)
+    expect(tableSeatOrderSchema.safeParse({ order: [] }).success).toBe(false)
+    expect(tableMemberUpdateSchema.safeParse({ seat: 2 }).success).toBe(false)
+    expect(canSeatPlayers(mestre)).toBe(true)
+    expect(canSeatPlayers(coMestre)).toBe(true)
+    expect(canSeatPlayers(jogador)).toBe(false)
   })
 })

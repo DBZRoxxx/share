@@ -38,9 +38,12 @@ function TileButton({
 /** The watch party on the stage: the room's video, like one more shared screen. */
 export function WatchTile({
   variant,
+  clickToSpotlight = true,
   style,
 }: {
   variant: 'main' | 'strip'
+  /** Whether a click puts it in the stage's spotlight (off in Modo Live). */
+  clickToSpotlight?: boolean
   style?: CSSProperties
 }) {
   const item = useCurrentItem()
@@ -57,7 +60,9 @@ export function WatchTile({
     if (document.fullscreenElement) void document.exitFullscreen()
     else void el.requestFullscreen()
   }
-  const clicks = useTileClick(() => toggleSpotlight(WATCH_KEY), fullscreen)
+  const clicks = useTileClick(() => {
+    if (clickToSpotlight) toggleSpotlight(WATCH_KEY)
+  }, fullscreen)
 
   if (!item) return null
 
@@ -67,12 +72,15 @@ export function WatchTile({
       style={style}
       {...clicks}
       title={
-        isSpotlit
-          ? 'Clique para voltar à grade'
-          : 'Clique para destacar · clique duas vezes para tela cheia'
+        !clickToSpotlight
+          ? undefined
+          : isSpotlit
+            ? 'Clique para voltar à grade'
+            : 'Clique para destacar · clique duas vezes para tela cheia'
       }
       className={cn(
-        'group relative isolate cursor-pointer overflow-hidden rounded-xl bg-black select-none',
+        'group relative isolate overflow-hidden rounded-xl bg-black select-none',
+        clickToSpotlight && 'cursor-pointer',
         variant === 'strip' && 'aspect-video h-full shrink-0',
         isSpotlit && variant === 'strip' && 'ring-accent ring-2',
       )}

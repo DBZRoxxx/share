@@ -1,45 +1,33 @@
-import { useTracks, type TrackReferenceOrPlaceholder } from '@livekit/components-react'
+import { isTrackReference, useTracks } from '@livekit/components-react'
+import { placeTiles } from '@share/shared/live-layout'
 import { Track } from 'livekit-client'
-import { ChevronLeft, ChevronRight, LayoutGrid, ListMusic, RectangleHorizontal } from 'lucide-react'
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  ChevronLeft,
+  ChevronRight,
+  LayoutGrid,
+  ListMusic,
+  Radio,
+  Video,
+  VideoOff,
+  RectangleHorizontal,
+  RotateCcw,
+} from 'lucide-react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Tooltip } from '@/components/ui/primitives'
 import { bestGrid } from '@/lib/layout'
+import { useElementSize } from '@/lib/use-element-size'
 import { cn } from '@/lib/utils'
 import { useCurrentItem, useMusic } from '@/music/music-store'
 import { WatchTile } from '@/music/watch-tile'
 import { WatchPartyPanel } from '@/music/watch-party-panel'
+import { useLiveLayout } from '@/stores/live-layout'
 import { usePrefs } from '@/stores/prefs'
+import { LiveCanvas } from './live-canvas'
 import { MediaTile } from './media-tile'
-import { WATCH_KEY, tileKey, useRoomUi } from './room-ui'
+import { WATCH_KEY, useRoomUi } from './room-ui'
+import { asTiles, keyOf, WATCH_TILE, type StageTile } from './stage-tiles'
 
 const GAP = 8
-
-/** What the stage shows: people's cameras and screens, and the watch party. */
-type StageTile = { kind: 'track'; ref: TrackReferenceOrPlaceholder } | { kind: 'watch' }
-
-const WATCH_TILE: StageTile = { kind: 'watch' }
-
-function keyOf(tile: StageTile): string {
-  return tile.kind === 'watch' ? WATCH_KEY : tileKey(tile.ref.participant, tile.ref.source)
-}
-
-const asTiles = (refs: TrackReferenceOrPlaceholder[]): StageTile[] =>
-  refs.map((ref) => ({ kind: 'track', ref }))
-
-function useElementSize<T extends HTMLElement>() {
-  const ref = useRef<T>(null)
-  const [size, setSize] = useState({ width: 0, height: 0 })
-  useLayoutEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const update = () => setSize({ width: el.clientWidth, height: el.clientHeight })
-    update()
-    const ro = new ResizeObserver(update)
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
-  return [ref, size] as const
-}
 
 /** Tiles laid out as large as possible (16:9) inside the available space. */
 function TileGrid({ tiles, screenAudio }: { tiles: StageTile[]; screenAudio: Set<string> }) {
@@ -160,8 +148,15 @@ function CarouselArrow({
   )
 }
 
-export function Stage() {
+/**
+ * The call's tiles: a grid, or one in the spotlight with the others in a row.
+ * In a voice channel (`liveChannelId`), Modo Live instead shows each tile
+ * where the user pinned it.
+ */
+export function Stage({ liveChannelId }: { liveChannelId?: string } = {}) {
+  const live = useLiveLayout((s) => !!liveChannelId && !!s.byChannel[liveChannelId]?.live)
   const showOwnScreen = usePrefs((s) => s.showOwnScreen)
+  const hideNoCamera = usePrefs((s) => s.hideNoCamera)
   const layout = useRoomUi((s) => s.layout)
   const spotlightKey = useRoomUi((s) => s.spotlightKey)
   const musicOpen = useRoomUi((s) => s.musicOpen)
@@ -170,9 +165,14 @@ export function Stage() {
   const screens = useTracks([Track.Source.ScreenShare], { onlySubscribed: false }).filter(
     (ref) => showOwnScreen || !ref.participant.isLocal,
   )
-  const cameras = useTracks([{ source: Track.Source.Camera, withPlaceholder: true }], {
+  const everyone = useTracks([{ source: Track.Source.Camera, withPlaceholder: true }], {
     onlySubscribed: false,
   })
+  // With the camera off a tile is just an avatar: the user may leave those out.
+  const cameras = hideNoCamera
+    ? everyone.filter((ref) => isTrackReference(ref) && !ref.publication.isMuted)
+    : everyone
+  const hidden = everyone.length - cameras.length
   const screenAudioRefs = useTracks([Track.Source.ScreenShareAudio], { onlySubscribed: false })
   const screenAudio = useMemo(
     () => new Set(screenAudioRefs.map((r) => r.participant.identity)),
@@ -195,15 +195,41 @@ export function Stage() {
   const main: StageTile[] = spotlit ? [spotlit] : all
   const strip: StageTile[] = spotlit ? all.filter((t) => keyOf(t) !== keyOf(spotlit)) : []
 
+  useEffect(() => {
+    if (liveChannelId) void useLiveLayout.getState().load(liveChannelId)
+  }, [liveChannelId])
+  // Back to the first free places for everyone in the call, forgetting those who left.
+  const resetLive = () =>
+    liveChannelId &&
+    useLiveLayout.getState().setTiles(liveChannelId, placeTiles([], all.map(keyOf)))
+
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <StageToolbar />
+      <StageToolbar liveChannelId={liveChannelId} onResetLive={resetLive} hidden={hidden} />
       <div className="relative flex min-h-0 min-w-0 flex-1 gap-2 p-2 pt-0">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
-          <div className="relative min-h-0 min-w-0 flex-1">
-            <TileGrid tiles={main} screenAudio={screenAudio} />
-          </div>
-          {strip.length > 0 && <Carousel tiles={strip} screenAudio={screenAudio} />}
+          {all.length === 0 ? (
+            <div className="text-muted flex flex-1 flex-col items-center justify-center gap-3 text-sm">
+              <VideoOff className="size-8" />
+              <p>Ninguém está com a câmera ligada.</p>
+              <button
+                type="button"
+                onClick={() => usePrefs.getState().set({ hideNoCamera: false })}
+                className="bg-surface-2 text-fg hover:bg-surface-3 rounded-lg px-3 py-1.5 text-xs"
+              >
+                Mostrar todos
+              </button>
+            </div>
+          ) : live && liveChannelId ? (
+            <LiveCanvas channelId={liveChannelId} tiles={all} screenAudio={screenAudio} />
+          ) : (
+            <>
+              <div className="relative min-h-0 min-w-0 flex-1">
+                <TileGrid tiles={main} screenAudio={screenAudio} />
+              </div>
+              {strip.length > 0 && <Carousel tiles={strip} screenAudio={screenAudio} />}
+            </>
+          )}
         </div>
         {musicOpen && <WatchPartyPanel />}
       </div>
@@ -211,22 +237,77 @@ export function Stage() {
   )
 }
 
-/** Top right of the stage: grid or spotlight, and the music and watch party panel. */
-function StageToolbar() {
+/**
+ * Top right of the stage, left to right: grid or spotlight, hide those without
+ * a camera, Modo Live (voice channels) and its reset, and the music and watch
+ * party panel.
+ */
+function StageToolbar({
+  liveChannelId,
+  onResetLive,
+  hidden,
+}: {
+  liveChannelId?: string
+  onResetLive: () => void
+  /** How many people are left out for having their camera off. */
+  hidden: number
+}) {
+  const hideNoCamera = usePrefs((s) => s.hideNoCamera)
   const layout = useRoomUi((s) => s.layout)
   const setLayout = useRoomUi((s) => s.setLayout)
   const musicOpen = useRoomUi((s) => s.musicOpen)
   const toggleMusic = useRoomUi((s) => s.toggleMusic)
   const playing = useMusic((s) => !!s.room?.playing)
+  const live = useLiveLayout((s) => !!liveChannelId && !!s.byChannel[liveChannelId]?.live)
+  const loaded = useLiveLayout((s) => !!liveChannelId && !!s.loaded[liveChannelId])
   return (
     <div className="flex h-10 shrink-0 items-center justify-end gap-1 px-2">
+      {!live && (
+        <StageButton
+          label={layout === 'grid' ? 'Modo destaque' : 'Modo grade'}
+          shortcut="Ctrl+Shift+L"
+          onClick={() => setLayout(layout === 'grid' ? 'spotlight' : 'grid')}
+        >
+          {layout === 'grid' ? <RectangleHorizontal /> : <LayoutGrid />}
+        </StageButton>
+      )}
       <StageButton
-        label={layout === 'grid' ? 'Modo destaque' : 'Modo grade'}
-        shortcut="Ctrl+Shift+L"
-        onClick={() => setLayout(layout === 'grid' ? 'spotlight' : 'grid')}
+        label={
+          hideNoCamera
+            ? `Mostrar quem está sem câmera${hidden > 0 ? ` (${hidden} escondido${hidden > 1 ? 's' : ''})` : ''}`
+            : 'Esconder quem está sem câmera'
+        }
+        active={hideNoCamera}
+        onClick={() => usePrefs.getState().set({ hideNoCamera: !hideNoCamera })}
       >
-        {layout === 'grid' ? <RectangleHorizontal /> : <LayoutGrid />}
+        {hideNoCamera ? <VideoOff /> : <Video />}
+        {hideNoCamera && hidden > 0 && (
+          <span className="bg-accent text-bg absolute -top-0.5 -right-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full px-0.5 text-[9px] leading-none font-bold">
+            {hidden}
+          </span>
+        )}
       </StageButton>
+      {liveChannelId && (
+        <StageButton
+          label={
+            !loaded
+              ? 'Modo Live: carregando suas posições…'
+              : live
+                ? 'Sair do Modo Live'
+                : 'Modo Live: fixe cada câmera onde quiser (só na sua tela)'
+          }
+          active={live}
+          disabled={!loaded}
+          onClick={() => useLiveLayout.getState().setLive(liveChannelId, !live)}
+        >
+          <Radio />
+        </StageButton>
+      )}
+      {live && (
+        <StageButton label="Voltar todos para o primeiro lugar livre" onClick={onResetLive}>
+          <RotateCcw />
+        </StageButton>
+      )}
       <StageButton
         label={musicOpen ? 'Fechar música e watch party' : 'Música e watch party'}
         active={musicOpen}
@@ -248,12 +329,14 @@ function StageButton({
   label,
   shortcut,
   active,
+  disabled,
   onClick,
   children,
 }: {
   label: string
   shortcut?: string
   active?: boolean
+  disabled?: boolean
   onClick: () => void
   children: React.ReactNode
 }) {
@@ -263,9 +346,10 @@ function StageButton({
         type="button"
         aria-label={label}
         aria-pressed={active}
+        disabled={disabled}
         onClick={onClick}
         className={cn(
-          'relative flex size-8 items-center justify-center rounded-lg transition-colors [&_svg]:size-4',
+          'relative flex size-8 items-center justify-center rounded-lg transition-colors disabled:opacity-50 [&_svg]:size-4',
           active ? 'bg-surface-3 text-fg' : 'text-muted hover:bg-surface-2 hover:text-fg',
         )}
       >

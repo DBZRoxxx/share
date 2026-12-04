@@ -11,9 +11,12 @@ import { useCall } from '@/stores/call'
  */
 export function InCall({
   label,
+  liveChannelId,
 }: {
   /** What the call is called in the chat placeholder ("Saguão", "Kai"). */
   label: string
+  /** A voice channel's id: its stage offers Modo Live. */
+  liveChannelId?: string
 }) {
   const room = useRoomContext()
   const roomId = useCall((s) => s.target?.roomId ?? '')
@@ -30,7 +33,7 @@ export function InCall({
         </div>
       )}
       <div className="flex min-h-0 flex-1">
-        <Stage />
+        <Stage liveChannelId={liveChannelId} />
         <SidePanel chat={chat} />
       </div>
     </div>

@@ -1,16 +1,18 @@
 import type { TrackReferenceOrPlaceholder } from '@livekit/components-react'
 import {
   canRunTable,
+  canSeatPlayers,
   DEFAULT_PLAYER_LABEL,
   MESTRE_LABEL_MAX,
   type TableDetail,
   type TableMember,
 } from '@share/shared/table'
 import type { Participant } from 'livekit-client'
-import { Pencil, WifiOff } from 'lucide-react'
+import { GripVertical, Pencil, WifiOff } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { tableApi } from '@/lib/table-api'
+import { useSortable } from '@/lib/use-sortable'
 import { cn } from '@/lib/utils'
 import { displayName, MediaTile, NameAvatar } from '@/room/media-tile'
 import { SeatBar } from '@/screens/characters'
@@ -32,7 +34,8 @@ export interface Spot {
  * using the whole height, and the Mestre in the top right corner, over the
  * side panel. Seats come from the mesa, not from who is connected, so nobody
  * moves when someone drops or between sessions; a seat whose person is away
- * shows their avatar until they are back.
+ * shows their avatar until they are back. The Mestre (or an Admin) drags the
+ * portraits up and down to change the order, for everyone.
  */
 export function AroundTable({
   table,
@@ -64,6 +67,15 @@ export function AroundTable({
   const online = new Map(participants.map((p) => [p.identity, p]))
   const mestre = table.members.find((m) => m.tag === 'mestre') ?? null
   const seated = seatedJogadores(table.members)
+  const mayReorder = canSeatPlayers(table.me) && seated.length > 1
+  const { order, dragId, listRef, onPointerDown, onKeyDown, onClickCapture } =
+    useSortable<HTMLDivElement>({
+      ids: seated.map((m) => m.userId),
+      rowAttr: 'data-seat-row',
+      enabled: mayReorder,
+      onCommit: (ids) => orderSeats(table.channelId, ids),
+    })
+  const column = order.flatMap((id) => seated.find((m) => m.userId === id) ?? [])
   const known = new Set(table.members.filter((m) => m.tag !== 'espectador').map((m) => m.userId))
   const watching = participants.filter((p) => !known.has(p.identity))
 
@@ -83,14 +95,44 @@ export function AroundTable({
   return (
     <div className="bg-wood/40 flex min-w-0 flex-1 gap-2 p-2">
       <aside aria-label="Jogadores" className="flex w-44 shrink-0 flex-col gap-2 xl:w-52">
-        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-1 pt-1 pb-1">
-          {seated.map((m) => (
-            <Seat key={m.userId} props={seatProps(m)}>
-              {(p) => (
-                <Portrait {...p} label={m.characterName ?? DEFAULT_PLAYER_LABEL} variant="player" />
-              )}
-            </Seat>
-          ))}
+        <div
+          ref={listRef}
+          onClickCapture={onClickCapture}
+          className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-1 pt-1 pb-1"
+        >
+          {column.map((m) => {
+            const label = m.characterName ?? DEFAULT_PLAYER_LABEL
+            return (
+              <div
+                key={m.userId}
+                data-seat-row={m.userId}
+                onPointerDown={mayReorder ? (e) => onPointerDown(e, m.userId) : undefined}
+                className={cn(
+                  'group/seat relative transition-transform',
+                  mayReorder && 'touch-none',
+                  dragId === m.userId && 'z-10 scale-[1.03] opacity-90 drop-shadow-2xl',
+                )}
+              >
+                <Seat props={seatProps(m)}>
+                  {(p) => <Portrait {...p} label={label} variant="player" />}
+                </Seat>
+                {mayReorder && (
+                  <button
+                    type="button"
+                    aria-label={`Mover ${m.nickname} na coluna (setas para cima e para baixo)`}
+                    title="Arraste para mudar a ordem"
+                    onKeyDown={(e) => onKeyDown(e, m.userId)}
+                    className={cn(
+                      'absolute top-2 left-2 z-10 rounded-md bg-black/60 p-0.5 text-white opacity-0 backdrop-blur transition-opacity group-hover/seat:opacity-100 focus-visible:opacity-100',
+                      dragId === m.userId ? 'cursor-grabbing' : 'cursor-grab',
+                    )}
+                  >
+                    <GripVertical className="size-4" />
+                  </button>
+                )}
+              </div>
+            )
+          })}
           {(watching.length > 0 || seated.length === 0) && (
             <p className="text-muted text-center text-xs">
               {seated.length === 0 && 'Nenhum jogador na mesa ainda.'}
@@ -148,6 +190,16 @@ function seatedJogadores(members: TableMember[]): (TableMember & { seat: number 
     .sort((a, b) => a.nickname.localeCompare(b.nickname))
     .map((m) => ({ ...m, seat: next++ }))
   return [...withSeat, ...overflow]
+}
+
+/** Saves the Jogadores' new order; on failure the mesa reloads as it is. */
+async function orderSeats(channelId: string, ids: string[]) {
+  try {
+    useTables.getState().set(await tableApi.orderSeats(channelId, ids))
+  } catch (e) {
+    toast.error(e instanceof Error ? e.message : 'Não deu para mudar a ordem.')
+    await useTables.getState().load(channelId)
+  }
 }
 
 async function renameMestre(channelId: string, mestreLabel: string) {

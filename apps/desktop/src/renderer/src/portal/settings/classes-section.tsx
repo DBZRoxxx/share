@@ -27,7 +27,7 @@ import {
   UserRound,
   X,
 } from 'lucide-react'
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
@@ -48,6 +48,7 @@ import {
   Tooltip,
 } from '@/components/ui/primitives'
 import { portalApi } from '@/lib/portal-api'
+import { useSortable } from '@/lib/use-sortable'
 import { cn } from '@/lib/utils'
 import { NameAvatar } from '@/room/media-tile'
 import { usePortals } from '@/stores/portals'
@@ -104,101 +105,33 @@ async function deleteClass(portal: PortalSummary, cls: PortalClass) {
   }
 }
 
-/** Pixels the pointer must move before a drag starts, so a plain click still opens the Class. */
-const DRAG_THRESHOLD = 4
-
 function ClassList({ portal }: { portal: PortalSummary }) {
   const perms = usePortalPerms(portal)
   const counts = useClassCounts(portal.id)
   const [query, setQuery] = useState('')
-  // The order shown while dragging and until the server answers.
-  const [order, setOrder] = useState<string[] | null>(null)
-  const [dragId, setDragId] = useState<string | null>(null)
-  const listRef = useRef<HTMLDivElement>(null)
-  const swallowClick = useRef(false)
   const sorted = sortClasses(portal.classes)
   const everyone = sorted.find((c) => c.isDefault)!
   const serverOthers = sorted.filter((c) => !c.isDefault)
-  const others = order
-    ? [
-        ...order.flatMap((id) => serverOthers.find((c) => c.id === id) ?? []),
-        ...serverOthers.filter((c) => !order.includes(c.id)),
-      ]
-    : serverOthers
   // Classes at or above the actor's top Class sit at the top and never move.
-  const fixed = others.filter((c) => !perms.canManageClass(c)).length
+  const fixed = serverOthers.filter((c) => !perms.canManageClass(c)).length
   const q = query.trim().toLocaleLowerCase()
+  const sortable = !q && serverOthers.length > 1
+  const {
+    order,
+    dragId,
+    listRef,
+    onPointerDown,
+    onKeyDown: onGripKey,
+    onClickCapture,
+  } = useSortable<HTMLDivElement>({
+    ids: serverOthers.map((c) => c.id),
+    rowAttr: 'data-class-row',
+    enabled: sortable,
+    minIndex: fixed,
+    onCommit: (ids) => memberAction(portal.id, () => portalApi.orderClasses(portal.id, ids)),
+  })
+  const others = order.flatMap((id) => serverOthers.find((c) => c.id === id) ?? [])
   const shown = others.filter((c) => !q || c.name.toLocaleLowerCase().includes(q))
-  const sortable = !q && others.length > 1
-
-  const commit = (ids: string[]) => {
-    if (ids.join() === serverOthers.map((c) => c.id).join()) return setOrder(null)
-    setOrder(ids)
-    void memberAction(portal.id, () => portalApi.orderClasses(portal.id, ids)).finally(() =>
-      setOrder(null),
-    )
-  }
-
-  const moveTo = (ids: string[], id: string, index: number) => {
-    const rest = ids.filter((x) => x !== id)
-    const at = Math.min(Math.max(index, fixed), rest.length)
-    return [...rest.slice(0, at), id, ...rest.slice(at)]
-  }
-
-  const onPointerDown = (e: React.PointerEvent, id: string) => {
-    if (e.button !== 0 || !sortable || (e.target as Element).closest('[data-no-drag]')) return
-    const startY = e.clientY
-    const start = others.map((c) => c.id)
-    let current = start
-    let dragging = false
-
-    const onMove = (ev: PointerEvent) => {
-      if (!dragging) {
-        if (Math.abs(ev.clientY - startY) < DRAG_THRESHOLD) return
-        dragging = true
-        setDragId(id)
-        setOrder(start)
-        document.body.style.cursor = 'grabbing'
-        document.body.style.userSelect = 'none'
-      }
-      // Where it lands: past the middle of every other row above the pointer.
-      const rows = listRef.current?.querySelectorAll<HTMLElement>('[data-class-row]') ?? []
-      let index = 0
-      for (const row of rows) {
-        if (row.dataset.classRow === id) continue
-        const r = row.getBoundingClientRect()
-        if (ev.clientY > r.top + r.height / 2) index++
-      }
-      const next = moveTo(current, id, index)
-      if (next.join() !== current.join()) {
-        current = next
-        setOrder(next)
-      }
-    }
-    const onUp = () => {
-      window.removeEventListener('pointermove', onMove)
-      window.removeEventListener('pointerup', onUp)
-      window.removeEventListener('pointercancel', onUp)
-      if (!dragging) return
-      document.body.style.cursor = ''
-      document.body.style.userSelect = ''
-      setDragId(null)
-      swallowClick.current = true
-      setTimeout(() => (swallowClick.current = false), 0)
-      commit(current)
-    }
-    window.addEventListener('pointermove', onMove)
-    window.addEventListener('pointerup', onUp)
-    window.addEventListener('pointercancel', onUp)
-  }
-
-  const onGripKey = (e: React.KeyboardEvent, id: string) => {
-    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
-    e.preventDefault()
-    const ids = others.map((c) => c.id)
-    const i = ids.indexOf(id)
-    commit(moveTo(ids, id, e.key === 'ArrowUp' ? i - 1 : i + 1))
-  }
 
   return (
     <div className="flex flex-col gap-5">
@@ -246,14 +179,7 @@ function ClassList({ portal }: { portal: PortalSummary }) {
           <span className="w-24 text-center">Membros</span>
           <span className="w-20" />
         </div>
-        <div
-          ref={listRef}
-          onClickCapture={(e) => {
-            if (!swallowClick.current) return
-            e.stopPropagation()
-            e.preventDefault()
-          }}
-        >
+        <div ref={listRef} onClickCapture={onClickCapture}>
           {shown.map((c) => {
             const editable = perms.canManageClass(c)
             const movable = editable && sortable
