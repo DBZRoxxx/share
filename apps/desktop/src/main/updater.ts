@@ -29,7 +29,6 @@ const STALE_AFTER_MS = 10 * 60 * 1000
 let status: UpdateStatus = { state: 'idle' }
 let staged: StagedHotUpdate | null = null
 let fullVersion: string | null = null
-let silentFull = false
 let running: Promise<void> | null = null
 let lastCheckAt = 0
 let enabled = false
@@ -69,15 +68,17 @@ async function checkFull() {
   if (!result?.isUpdateAvailable) return
   const version = result.updateInfo.version
   if (fullVersion === version) return
-  // An interface update already brings the user to this version; download the
-  // installer quietly so the app itself catches up the next time it quits.
-  silentFull = !!staged && compareVersions(staged.version, version) >= 0
-  if (!silentFull) setStatus({ state: 'downloading', kind: 'full', version, percent: null })
+  // An interface update (applied, or staged for "Atualizar") already brings the
+  // user to this version: the installer is not needed. The installed app stays
+  // older after a hot update, so electron-updater keeps reporting the version as
+  // available; the installer is only fetched once a release needs a new shell.
+  const applied = currentVersion()
+  const iface = staged && compareVersions(staged.version, applied) > 0 ? staged.version : applied
+  if (compareVersions(iface, version) >= 0) return
+  setStatus({ state: 'downloading', kind: 'full', version, percent: null })
   await autoUpdater.downloadUpdate()
-  if (!silentFull) {
-    fullVersion = version
-    setStatus(readyStatus())
-  }
+  fullVersion = version
+  setStatus(readyStatus())
 }
 
 let lastError: string | null = null
@@ -134,7 +135,7 @@ export function setupAutoUpdates(opts: {
   autoUpdater.autoDownload = false
   autoUpdater.autoInstallOnAppQuit = true
   autoUpdater.on('download-progress', (p) => {
-    if (silentFull || status.state !== 'downloading' || status.kind !== 'full') return
+    if (status.state !== 'downloading' || status.kind !== 'full') return
     setStatus({ ...status, percent: Math.round(p.percent) })
   })
   autoUpdater.on('error', (error) => log.error(error))
