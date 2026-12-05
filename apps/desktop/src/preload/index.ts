@@ -1,5 +1,11 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import { AUDIO_PORT_MESSAGE, IPC, type ShareApi, type UpdateStatus } from '../shared/ipc'
+import {
+  AUDIO_PORT_MESSAGE,
+  IPC,
+  type ElevatedInputStatus,
+  type ShareApi,
+  type UpdateStatus,
+} from '../shared/ipc'
 
 function subscribe<T>(channel: string, callback: (payload: T) => void): () => void {
   const listener = (_event: IpcRendererEvent, payload: T) => callback(payload)
@@ -45,6 +51,11 @@ const api: ShareApi = {
     onState: (callback) => subscribe<boolean>(IPC.pttState, callback),
     record: () => ipcRenderer.invoke(IPC.pttRecord),
     cancelRecord: () => ipcRenderer.invoke(IPC.pttCancelRecord),
+  },
+  input: {
+    elevatedStatus: () => ipcRenderer.invoke(IPC.inputElevatedStatus),
+    onElevatedStatus: (callback) =>
+      subscribe<ElevatedInputStatus>(IPC.inputElevatedStatusChanged, callback),
   },
   soundHotkeys: {
     configure: (config) => ipcRenderer.invoke(IPC.soundHotkeysConfigure, config),

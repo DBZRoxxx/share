@@ -7,6 +7,8 @@ import { IPC, type AppInfo, type MainSettings } from '../shared/ipc'
 import { getAudioSupport, startAppAudio, stopAppAudio } from './app-audio'
 import { installDisplayMediaHandler, listSources, selectSource } from './capture'
 import { activeRendererEntry, cleanupHotBundles, currentVersion, markActiveBad } from './hot-update'
+import { elevatedInputStatus, stopElevatedInput } from './elevated-input'
+import { applyElevatedInput, onElevatedInputStatus } from './input-hook'
 import { cancelPttRecording, configurePtt, recordPttBinding, stopPtt } from './push-to-talk'
 import {
   cancelSoundHotkeyRecording,
@@ -355,7 +357,13 @@ function registerIpc() {
     const changes: Partial<MainSettings> = typeof partial === 'object' && partial ? partial : {}
     const next = updateSettings(changes)
     if (typeof changes.openAtLogin === 'boolean') applyLoginItem(next.openAtLogin)
+    if (typeof changes.elevatedInput === 'boolean') applyElevatedInput(next.elevatedInput)
     return next
+  })
+  ipcMain.handle(IPC.inputElevatedStatus, () => elevatedInputStatus())
+  onElevatedInputStatus((status) => {
+    if (mainWindow && !mainWindow.isDestroyed())
+      mainWindow.webContents.send(IPC.inputElevatedStatusChanged, status)
   })
 
   ipcMain.handle(IPC.pttConfigure, (event, config: unknown) => configurePtt(event.sender, config))
@@ -406,5 +414,6 @@ app.on('before-quit', () => {
 
 app.on('will-quit', () => {
   stopInput()
+  stopElevatedInput()
   tray.destroy()
 })

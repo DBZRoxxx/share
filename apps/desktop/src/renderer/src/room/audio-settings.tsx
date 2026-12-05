@@ -1,6 +1,7 @@
 import type { Room } from 'livekit-client'
 import { AlertTriangle, AudioLines, Keyboard, Mic, Square, Volume2, X } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
+import type { ElevatedInputStatus } from '@shared/ipc'
 import { toast } from 'sonner'
 import { MIN_DB } from '@/audio/gate-logic'
 import { useMic } from '@/audio/mic-state'
@@ -152,7 +153,53 @@ export function AudioSection({ room }: { room: Room | null }) {
         onChange={(v) => setAudio({ autoGainControl: v })}
       />
       <SoundHotkeysList />
+      <ElevatedInputRow />
     </section>
+  )
+}
+
+const ELEVATED_HINT: Record<ElevatedInputStatus, string | null> = {
+  off: null,
+  starting: 'Confirme no aviso do Windows para ativar…',
+  running: 'Ativo: push-to-talk e atalhos funcionam também nesses jogos.',
+  denied: 'O Windows não autorizou. Desligue e ligue de novo para tentar outra vez.',
+  failed: 'O ajudante parou. Desligue e ligue de novo para reabrir.',
+}
+
+/**
+ * Games run as administrator (many with anti-cheat) hide the keyboard from
+ * Share while in focus; this has the main process watch it through a helper
+ * running as administrator instead.
+ */
+function ElevatedInputRow() {
+  const [on, setOn] = useState<boolean | null>(null)
+  const [status, setStatus] = useState<ElevatedInputStatus>('off')
+
+  useEffect(() => {
+    let alive = true
+    void window.share.settings.get().then((s) => alive && setOn(s.elevatedInput))
+    void window.share.input.elevatedStatus().then((s) => alive && setStatus(s))
+    const off = window.share.input.onElevatedStatus(setStatus)
+    return () => {
+      alive = false
+      off()
+    }
+  }, [])
+
+  const hint =
+    (on && ELEVATED_HINT[status]) ||
+    'Para jogos abertos como administrador (comum com anti-cheat), em que o Windows esconde o teclado do Share. Ligado, um ajudante de teclado roda como administrador: o Windows pede confirmação ao ligar e na primeira chamada de cada vez que o Share abre.'
+
+  return (
+    <ToggleRow
+      label="Funcionar em jogos abertos como administrador"
+      hint={hint}
+      checked={on ?? false}
+      disabled={on === null}
+      onChange={(v) =>
+        void window.share.settings.set({ elevatedInput: v }).then((s) => setOn(s.elevatedInput))
+      }
+    />
   )
 }
 
