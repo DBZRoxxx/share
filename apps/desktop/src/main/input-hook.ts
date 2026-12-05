@@ -1,4 +1,4 @@
-import type { Hotkey, HotkeyRecordResult } from '../shared/ipc'
+import type { ElevatedInputStatus, Hotkey, HotkeyRecordResult } from '../shared/ipc'
 import {
   MOUSE_BUTTONS,
   NO_MODIFIERS,
@@ -8,6 +8,14 @@ import {
   isStandaloneAllowed,
   type Modifiers,
 } from '../shared/hotkey-logic'
+import {
+  elevatedInputStatus,
+  setElevatedHook,
+  setElevatedInputHandlers,
+  startElevatedInput,
+  stopElevatedInput,
+} from './elevated-input'
+import { getSettings } from './settings'
 
 /**
  * The global input hook (uiohook-napi), shared by push-to-talk and the painel
@@ -21,6 +29,11 @@ import {
  * and consumers only report their own bindings to the renderer. Other keys
  * never leave the main process, except the single key pressed while the user
  * is recording a binding.
+ *
+ * Games running as administrator: Windows hides input from this hook while
+ * they have focus. With the "jogos como administrador" setting on, the same
+ * events come from an elevated helper instead (elevated-input.ts), and this
+ * process's own hook stays off while the helper runs.
  */
 
 interface RawEvent {
@@ -145,6 +158,11 @@ function modifiers(e: RawEvent): Modifiers {
   }
 }
 
+/** Modifiers as the administrator helper sends them (1 Ctrl, 2 Alt, 4 Shift, 8 Windows). */
+function modifierBits(bits: number): Modifiers {
+  return { ctrl: !!(bits & 1), alt: !!(bits & 2), shift: !!(bits & 4), meta: !!(bits & 8) }
+}
+
 function finishRecording(result: HotkeyRecordResult) {
   if (!recording) return
   clearTimeout(recording.timer)
@@ -177,48 +195,59 @@ function recordKey(
   return { status: 'ok', hotkey: hotkey('key', code, mods, keyLabel(code)) }
 }
 
-function onKeyDown(e: RawKeyEvent) {
-  const event: InputEvent = { kind: 'key', code: e.keycode, mods: modifiers(e) }
+/** A key or button went down, seen by the local hook or the administrator helper. */
+function down(event: InputEvent) {
   if (recording) {
-    const result = recordKey(recording.mode, event.code, event.mods)
-    if (result) finishRecording(result)
-    return
-  }
-  for (const consumer of consumers) consumer.onDown(event)
-}
-
-function onKeyUp(e: RawKeyEvent) {
-  const event: InputEvent = { kind: 'key', code: e.keycode, mods: modifiers(e) }
-  for (const consumer of consumers) consumer.onUp(event)
-}
-
-function onMouseDown(e: RawMouseEvent) {
-  const button = Number(e.button)
-  const event: InputEvent = { kind: 'mouse', code: button, mods: modifiers(e) }
-  if (recording) {
-    // Left/right clicks stay usable (e.g. to click "Cancelar").
-    if (MOUSE_BUTTONS.has(button)) {
+    if (event.kind === 'key') {
+      const result = recordKey(recording.mode, event.code, event.mods)
+      if (result) finishRecording(result)
+    } else if (MOUSE_BUTTONS.has(event.code)) {
+      // Left/right clicks stay usable (e.g. to click "Cancelar").
       const mods = recording.mode === 'combo' ? event.mods : NO_MODIFIERS
-      finishRecording({ status: 'ok', hotkey: hotkey('mouse', button, mods, mouseLabel(button)) })
+      const label = mouseLabel(event.code)
+      finishRecording({ status: 'ok', hotkey: hotkey('mouse', event.code, mods, label) })
     }
     return
   }
   for (const consumer of consumers) consumer.onDown(event)
 }
 
-function onMouseUp(e: RawMouseEvent) {
-  const event: InputEvent = { kind: 'mouse', code: Number(e.button), mods: modifiers(e) }
+function up(event: InputEvent) {
   for (const consumer of consumers) consumer.onUp(event)
 }
 
-/** Runs the hook only while something needs it. Call after a consumer's state changes. */
-export function syncInputHook() {
+const onKeyDown = (e: RawKeyEvent) => down({ kind: 'key', code: e.keycode, mods: modifiers(e) })
+const onKeyUp = (e: RawKeyEvent) => up({ kind: 'key', code: e.keycode, mods: modifiers(e) })
+const onMouseDown = (e: RawMouseEvent) =>
+  down({ kind: 'mouse', code: Number(e.button), mods: modifiers(e) })
+const onMouseUp = (e: RawMouseEvent) =>
+  up({ kind: 'mouse', code: Number(e.button), mods: modifiers(e) })
+
+let statusListener: ((status: ElevatedInputStatus) => void) | null = null
+
+setElevatedInputHandlers({
+  onEvent(type, code, bits) {
+    const event: InputEvent = {
+      kind: type === 'kd' || type === 'ku' ? 'key' : 'mouse',
+      code,
+      mods: modifierBits(bits),
+    }
+    if (type === 'kd' || type === 'md') down(event)
+    else up(event)
+  },
+  onStatus(status) {
+    // The helper came or went: switch hooks.
+    syncInputHook()
+    statusListener?.(status)
+  },
+})
+
+/** Starts or stops this process's own hook. */
+function setLocalHook(on: boolean) {
   const hook = loadHook()
-  if (!hook) return
-  const needed = !!recording || consumers.some((c) => c.needed())
-  if (needed === running) return
+  if (!hook || on === running) return
   try {
-    if (needed) {
+    if (on) {
       if (!listening) {
         hook.uIOhook
           .on('keydown', onKeyDown)
@@ -231,10 +260,35 @@ export function syncInputHook() {
     } else {
       hook.uIOhook.stop()
     }
-    running = needed
+    running = on
   } catch (error) {
     console.error('[input] could not start/stop the input hook', error)
   }
+}
+
+/**
+ * Runs a hook only while something needs it: the administrator helper's when
+ * it is running, this process's otherwise (also while the helper starts, or
+ * when Windows refused it). Call after a consumer's state changes.
+ */
+export function syncInputHook() {
+  const needed = !!recording || consumers.some((c) => c.needed())
+  // First need this run with the setting on: start the helper (Windows asks).
+  if (needed && getSettings().elevatedInput && elevatedInputStatus() === 'off') startElevatedInput()
+  const viaHelper = elevatedInputStatus() === 'running'
+  setElevatedHook(needed && viaHelper)
+  setLocalHook(needed && !viaHelper)
+}
+
+/** The "jogos como administrador" setting changed: start (Windows asks now) or end the helper. */
+export function applyElevatedInput(on: boolean) {
+  if (on) startElevatedInput()
+  else stopElevatedInput()
+  syncInputHook()
+}
+
+export function onElevatedInputStatus(listener: (status: ElevatedInputStatus) => void) {
+  statusListener = listener
 }
 
 /** Resolves with the next binding pressed. One recording at a time: a new one cancels the last. */

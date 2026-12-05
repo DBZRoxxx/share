@@ -96,7 +96,23 @@ export interface MainSettings {
   openAtLogin: boolean
   /** The one-time "still running" balloon was shown. */
   trayHintShown: boolean
+  /**
+   * Watch the keyboard through a helper running as administrator, so
+   * push-to-talk and the sound shortcuts also work in games that run as
+   * administrator (Windows hides input from normal apps while they have focus).
+   */
+  elevatedInput: boolean
 }
+
+/**
+ * The administrator input helper:
+ * - `off`: not used (the setting is off, or not needed yet this session).
+ * - `starting`: waiting for the Windows confirmation (UAC) and the helper.
+ * - `running`: the keyboard goes through the helper.
+ * - `denied`: Windows' confirmation was refused.
+ * - `failed`: the helper didn't start or stopped.
+ */
+export type ElevatedInputStatus = 'off' | 'starting' | 'running' | 'denied' | 'failed'
 
 /** Push-to-talk key or mouse button, as seen by the global input hook. */
 export interface PttBinding {
@@ -219,6 +235,10 @@ export interface ShareApi {
     record(): Promise<PttBinding | null>
     cancelRecord(): Promise<void>
   }
+  input: {
+    elevatedStatus(): Promise<ElevatedInputStatus>
+    onElevatedStatus(callback: (status: ElevatedInputStatus) => void): () => void
+  }
   soundHotkeys: {
     /** Starts or stops listening for the painel de sons shortcuts, globally. */
     configure(config: SoundHotkeysConfig): Promise<void>
@@ -269,6 +289,8 @@ export const IPC = {
   pttState: 'ptt:state',
   pttRecord: 'ptt:record',
   pttCancelRecord: 'ptt:cancel-record',
+  inputElevatedStatus: 'input:elevated-status',
+  inputElevatedStatusChanged: 'input:elevated-status-changed',
   soundHotkeysConfigure: 'sound-hotkeys:configure',
   soundHotkeyFired: 'sound-hotkeys:fire',
   soundHotkeysRecord: 'sound-hotkeys:record',
