@@ -3,20 +3,21 @@ import { Track, type RemoteAudioTrack } from 'livekit-client'
 import { useEffect, useRef } from 'react'
 import { peerGain } from '@/stores/peer-audio'
 import { usePrefs } from '@/stores/prefs'
-import { tileKey, useRoomUi } from './room-ui'
+import { tileKey } from './room-ui'
 
 /**
  * Plays every remote microphone and screen-share audio track. A microphone
  * plays at that person's volume (their right-click menu, up to 200%), a
- * shared screen's audio at its tile's volume; both times the output volume.
+ * shared screen's audio at the volume last set on that person's screen tile;
+ * both times the output volume.
  * Deafened, nothing plays.
  */
 export function AudioRenderer() {
   const refs = useTracks([Track.Source.Microphone, Track.Source.ScreenShareAudio], {
     onlySubscribed: true,
   }).filter((ref) => !ref.participant.isLocal)
-  const screenVolumes = useRoomUi((s) => s.volumes)
   const peerAudio = usePrefs((s) => s.peerAudio)
+  const screenAudio = usePrefs((s) => s.screenAudio)
   const output = usePrefs((s) => s.audio.outputVolume)
   const deafened = usePrefs((s) => s.deafened)
 
@@ -25,10 +26,11 @@ export function AudioRenderer() {
       {refs.map((ref) => {
         const key = tileKey(ref.participant, ref.source)
         const track = ref.publication.track as RemoteAudioTrack | undefined
-        const gain =
-          ref.source === Track.Source.Microphone
-            ? peerGain(peerAudio[ref.participant.identity])
-            : (screenVolumes[key] ?? 1)
+        const gain = peerGain(
+          (ref.source === Track.Source.Microphone ? peerAudio : screenAudio)[
+            ref.participant.identity
+          ],
+        )
         return track ? (
           <RemoteAudio key={key} track={track} volume={deafened ? 0 : gain * output} />
         ) : null

@@ -400,7 +400,8 @@ export type UserEvent =
       type: 'join-request'
       portalId: string
       portalName: string
-      user: { id: string; nickname: string }
+      /** `avatarUrl` is missing from older servers. */
+      user: { id: string; nickname: string; avatarUrl?: string | null }
     }
   /** A Sussurro was opened with the person. */
   | { type: 'dms' }

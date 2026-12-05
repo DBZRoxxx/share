@@ -9,6 +9,8 @@ import {
 import { useEffect } from 'react'
 import { create } from 'zustand'
 import { useMic } from '@/audio/mic-state'
+import { peerGain } from '@/stores/peer-audio'
+import { usePrefs } from '@/stores/prefs'
 
 /**
  * Who is speaking right now, measured here from the audio itself. LiveKit's
@@ -46,7 +48,8 @@ function sameSet(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
 
 /**
  * While connected: meters every remote microphone, and takes the local user's
- * from the mic chain's gate (what is actually being sent).
+ * from the mic chain's gate (what is actually being sent). Only voices the
+ * user hears light up: none while deafened, nor people silenced for them.
  */
 export function useSpeakingWatcher(room: Room) {
   useEffect(() => {
@@ -86,7 +89,13 @@ export function useSpeakingWatcher(room: Room) {
     const tick = () => {
       const now = performance.now()
       const next = new Set<string>()
+      const { deafened, peerAudio } = usePrefs.getState()
       for (const [identity, meter] of meters) {
+        if (deafened || peerGain(peerAudio[identity]) === 0) {
+          // Not heard: no ring, and none left over when it's undone.
+          meter.lastLoud = 0
+          continue
+        }
         meter.analyser.getFloatTimeDomainData(samples)
         let sum = 0
         for (const v of samples) sum += v * v

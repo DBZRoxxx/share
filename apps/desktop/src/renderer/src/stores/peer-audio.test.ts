@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { peerAudioOf, peerGain, updatePeerAudio } from './peer-audio'
+import { peerAudioOf, peerGain, toggleMutePatch, updatePeerAudio } from './peer-audio'
 
 describe('peerGain', () => {
   it('plays unknown people at 100%', () => {
@@ -12,6 +12,22 @@ describe('peerGain', () => {
 
   it('is silent when muted, whatever the volume', () => {
     expect(peerGain({ volume: 2, muted: true })).toBe(0)
+  })
+})
+
+describe('toggleMutePatch', () => {
+  it('silences what is audible', () => {
+    expect(toggleMutePatch(undefined)).toEqual({ muted: true })
+    expect(toggleMutePatch({ volume: 0.3, muted: false })).toEqual({ muted: true })
+  })
+
+  it('unmutes back to the kept volume', () => {
+    expect(toggleMutePatch({ volume: 0.3, muted: true })).toEqual({ muted: false })
+  })
+
+  it('brings a volume dragged to 0 back to 100%', () => {
+    expect(toggleMutePatch({ volume: 0, muted: false })).toEqual({ volume: 1, muted: false })
+    expect(toggleMutePatch({ volume: 0, muted: true })).toEqual({ volume: 1, muted: false })
   })
 })
 

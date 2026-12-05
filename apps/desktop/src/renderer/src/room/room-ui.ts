@@ -1,4 +1,4 @@
-import { Track, type Participant } from 'livekit-client'
+import type { Participant, Track } from 'livekit-client'
 import { create } from 'zustand'
 
 export type LayoutMode = 'grid' | 'spotlight'
@@ -12,10 +12,6 @@ export function tileKey(participant: Participant, source: Track.Source): string 
   return `${participant.identity}:${source}`
 }
 
-export function screenAudioKey(identity: string): string {
-  return `${identity}:${Track.Source.ScreenShareAudio}`
-}
-
 interface RoomUiState {
   layout: LayoutMode
   /** Tile shown big in spotlight mode (null = first screen share). */
@@ -26,13 +22,6 @@ interface RoomUiState {
   musicOpen: boolean
   pickerOpen: boolean
   poppedOut: Record<string, true>
-  /**
-   * Shared screen audio volume per track, 0..1 (missing = 1), for this room
-   * only. People's voices are in prefs.peerAudio instead.
-   */
-  volumes: Record<string, number>
-  /** Last non-zero volume before muting, to restore on unmute. */
-  lastVolumes: Record<string, number>
 
   reset: () => void
   setLayout: (layout: LayoutMode) => void
@@ -44,8 +33,6 @@ interface RoomUiState {
   toggleMusic: () => void
   setPickerOpen: (open: boolean) => void
   setPoppedOut: (key: string, popped: boolean) => void
-  setVolume: (key: string, volume: number) => void
-  toggleMute: (key: string) => void
 }
 
 const initial = {
@@ -55,8 +42,6 @@ const initial = {
   musicOpen: false,
   pickerOpen: false,
   poppedOut: {},
-  volumes: {},
-  lastVolumes: {},
 }
 
 export const useRoomUi = create<RoomUiState>()((set) => ({
@@ -80,19 +65,5 @@ export const useRoomUi = create<RoomUiState>()((set) => ({
       if (popped) poppedOut[key] = true
       else delete poppedOut[key]
       return { poppedOut }
-    }),
-  setVolume: (key, volume) =>
-    set((s) => ({
-      volumes: { ...s.volumes, [key]: volume },
-      lastVolumes: volume > 0 ? { ...s.lastVolumes, [key]: volume } : s.lastVolumes,
-    })),
-  toggleMute: (key) =>
-    set((s) => {
-      const current = s.volumes[key] ?? 1
-      const next = current > 0 ? 0 : (s.lastVolumes[key] ?? 1)
-      return {
-        volumes: { ...s.volumes, [key]: next },
-        lastVolumes: current > 0 ? { ...s.lastVolumes, [key]: current } : s.lastVolumes,
-      }
     }),
 }))

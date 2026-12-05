@@ -110,6 +110,7 @@ function onUserEvent(event: UserEvent) {
             description: '',
             sound: 'message',
             toastId: `friend-${u.id}`,
+            from: { id: u.id, name: u.nickname, avatarUrl: u.avatarUrl },
             actionLabel: 'Ver',
             onClick: () => {
               void window.share.app.show()
@@ -189,6 +190,7 @@ function onTableNote(note: TableNote) {
     body: note.text,
     sound: 'reply',
     toastId: `note-${note.id}`,
+    from: { id: note.from.id, name: note.from.nickname, avatarUrl: note.from.avatarUrl },
     actionLabel: 'Abrir a mesa',
     onClick: () => {
       void window.share.app.show()
@@ -311,6 +313,7 @@ function notifyChannelMessage(channelId: string, envelope: ChatEnvelope) {
     description: `${notice.body.length > 100 ? `${notice.body.slice(0, 100)}…` : notice.body} — ${where}`,
     sound: notice.kind,
     toastId: `channel-${channelId}`,
+    from: { id: envelope.from, name: envelope.fromName },
     onClick: open,
   })
 }
@@ -341,6 +344,7 @@ function notifyWhisper(channelId: string, envelope: ChatEnvelope) {
     body: notice.body,
     sound: notice.kind,
     toastId: `whisper-${channelId}`,
+    from: { id: envelope.from, name: envelope.fromName, avatarUrl: thread?.other.avatarUrl },
     onClick: () => {
       void window.share.app.show()
       if (request) useNav.getState().openRequests()
@@ -360,6 +364,7 @@ function notifyJoinRequest(event: Extract<UserEvent, { type: 'join-request' }>) 
     body: `Pedido de entrada em ${event.portalName}.`,
     sound: 'message',
     toastId: `join-request-${event.portalId}-${event.user.id}`,
+    from: { id: event.user.id, name: event.user.nickname, avatarUrl: event.user.avatarUrl },
     actionLabel: 'Ver',
     onClick: () => {
       void window.share.app.show()

@@ -21,6 +21,9 @@ export interface ChatNotice {
   body: string
   /** Message to show when the notification is clicked. */
   messageId: string
+  /** Who it is from (their avatar is the notification's icon). */
+  from: string
+  fromName: string
 }
 
 /** One-line description of a message (notifications, toasts). */
@@ -53,10 +56,19 @@ export function chatNotice(
         title: `${fromName} respondeu você`,
         body: preview(event),
         messageId: event.id,
+        from,
+        fromName,
       }
     }
     if (!prefs.messages) return null
-    return { kind: 'message', title: fromName, body: preview(event), messageId: event.id }
+    return {
+      kind: 'message',
+      title: fromName,
+      body: preview(event),
+      messageId: event.id,
+      from,
+      fromName,
+    }
   }
 
   // Reactions only concern the author of the message: a reaction between two
@@ -69,5 +81,7 @@ export function chatNotice(
     title: `${fromName} reagiu ${event.emoji}`,
     body: `à sua mensagem: ${quote(preview(target.payload))}`,
     messageId: target.payload.id,
+    from,
+    fromName,
   }
 }
