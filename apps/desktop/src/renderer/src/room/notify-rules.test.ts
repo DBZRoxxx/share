@@ -48,6 +48,8 @@ describe('chatNotice', () => {
       kind: 'message',
       title: 'Ana',
       body: 'oi gente',
+      from: 'ana',
+      fromName: 'Ana',
     })
     expect(chatNotice(text('me'), ctx())).toBeNull()
     expect(chatNotice(text('ana'), ctx({ messages: false }))).toBeNull()
@@ -57,7 +59,11 @@ describe('chatNotice', () => {
     const reply = text('ana', {
       replyTo: { id: 'm1', from: 'me', fromName: 'Eu', kind: 'text', snippet: 'minha' },
     })
-    expect(chatNotice(reply, ctx())).toMatchObject({ kind: 'reply', title: 'Ana respondeu você' })
+    expect(chatNotice(reply, ctx())).toMatchObject({
+      kind: 'reply',
+      title: 'Ana respondeu você',
+      from: 'ana',
+    })
     expect(chatNotice(reply, ctx({ replies: false }))).toMatchObject({ kind: 'message' })
     const toBruno = text('ana', {
       replyTo: { id: 'm2', from: 'bruno', fromName: 'Bruno', kind: 'text', snippet: 'do' },
@@ -71,6 +77,9 @@ describe('chatNotice', () => {
       title: 'Ana reagiu 👍',
       body: 'à sua mensagem: “minha mensagem”',
       messageId: 'm1',
+      // The one who reacted, not the message's author.
+      from: 'ana',
+      fromName: 'Ana',
     })
     // Ana reacting to Bruno's message is between them.
     expect(chatNotice(react('m2', '❤️'), ctx())).toBeNull()

@@ -116,10 +116,15 @@ export function onRing(
   })
   // A call gets through even with Windows notifications off in the app's settings.
   if (inBackground()) {
-    notifyNative(`${from.nickname} está te chamando`, 'Clique para atender no Share.', () => {
-      void window.share.app.show()
-      void answer()
-    })
+    notifyNative(
+      `${from.nickname} está te chamando`,
+      'Clique para atender no Share.',
+      () => {
+        void window.share.app.show()
+        void answer()
+      },
+      { id: from.id, name: from.nickname, avatarUrl: from.avatarUrl },
+    )
   }
 }
 

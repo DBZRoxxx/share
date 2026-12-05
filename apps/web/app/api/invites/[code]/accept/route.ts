@@ -70,7 +70,7 @@ export async function POST(request: Request, { params }: Params) {
         type: 'join-request' as const,
         portalId,
         portalName: joined.portal_name,
-        user: { id: me.user.id, nickname: me.user.nickname },
+        user: { id: me.user.id, nickname: me.user.nickname, avatarUrl: me.user.avatarUrl },
       }
       // 'portals' refreshes their list; 'join-request' tells them someone is waiting.
       await Promise.all(
