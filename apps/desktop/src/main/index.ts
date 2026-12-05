@@ -8,6 +8,12 @@ import { getAudioSupport, startAppAudio, stopAppAudio } from './app-audio'
 import { installDisplayMediaHandler, listSources, selectSource } from './capture'
 import { activeRendererEntry, cleanupHotBundles, currentVersion, markActiveBad } from './hot-update'
 import { cancelPttRecording, configurePtt, recordPttBinding, stopPtt } from './push-to-talk'
+import {
+  cancelSoundHotkeyRecording,
+  configureSoundHotkeys,
+  recordSoundHotkey,
+  stopSoundHotkeys,
+} from './sound-hotkeys'
 import { applyLoginItem, canOpenAtLogin, launchedHidden } from './login-item'
 import {
   diagnoseNotifications,
@@ -125,6 +131,12 @@ function isAppUrl(url: string): boolean {
   return url.startsWith('file://')
 }
 
+/** Stops everything listening to the global input hook (push-to-talk, sound shortcuts). */
+function stopInput() {
+  stopPtt()
+  stopSoundHotkeys()
+}
+
 function createWindow() {
   nativeTheme.themeSource = 'dark'
   const win = new BrowserWindow({
@@ -178,15 +190,15 @@ function createWindow() {
   win.on('closed', () => {
     if (mainWindow === win) mainWindow = null
     stopAppAudio()
-    stopPtt()
+    stopInput()
     // Pop-out windows belong to the main window's session; close them too.
     for (const other of BrowserWindow.getAllWindows()) other.close()
   })
 
   // A reload (interface update) or crash drops the room: stop the input hook
-  // until the new page turns push-to-talk back on.
-  win.webContents.on('did-navigate', () => stopPtt())
-  win.webContents.on('render-process-gone', () => stopPtt())
+  // until the new page turns push-to-talk (and the sound shortcuts) back on.
+  win.webContents.on('did-navigate', () => stopInput())
+  win.webContents.on('render-process-gone', () => stopInput())
 
   win.webContents.on('did-finish-load', () => {
     if (profile) win.setTitle(`Share (perfil ${profile})`)
@@ -349,6 +361,11 @@ function registerIpc() {
   ipcMain.handle(IPC.pttConfigure, (event, config: unknown) => configurePtt(event.sender, config))
   ipcMain.handle(IPC.pttRecord, (event) => recordPttBinding(event.sender))
   ipcMain.handle(IPC.pttCancelRecord, () => cancelPttRecording())
+  ipcMain.handle(IPC.soundHotkeysConfigure, (event, config: unknown) =>
+    configureSoundHotkeys(event.sender, config),
+  )
+  ipcMain.handle(IPC.soundHotkeysRecord, (event) => recordSoundHotkey(event.sender))
+  ipcMain.handle(IPC.soundHotkeysCancelRecord, () => cancelSoundHotkeyRecording())
 
   ipcMain.handle(IPC.updateGetStatus, () => getUpdateStatus())
   ipcMain.handle(IPC.updateApply, (_e, resume: unknown) => applyUpdate(resume))
@@ -388,6 +405,6 @@ app.on('before-quit', () => {
 })
 
 app.on('will-quit', () => {
-  stopPtt()
+  stopInput()
   tray.destroy()
 })

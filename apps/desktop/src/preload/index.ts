@@ -46,6 +46,12 @@ const api: ShareApi = {
     record: () => ipcRenderer.invoke(IPC.pttRecord),
     cancelRecord: () => ipcRenderer.invoke(IPC.pttCancelRecord),
   },
+  soundHotkeys: {
+    configure: (config) => ipcRenderer.invoke(IPC.soundHotkeysConfigure, config),
+    onFire: (callback) => subscribe<string>(IPC.soundHotkeyFired, callback),
+    record: () => ipcRenderer.invoke(IPC.soundHotkeysRecord),
+    cancelRecord: () => ipcRenderer.invoke(IPC.soundHotkeysCancelRecord),
+  },
   deepLink: {
     consumePending: () => ipcRenderer.invoke(IPC.consumeDeepLink),
     onOpen: (callback) => subscribe<string>(IPC.deepLinkOpen, callback),

@@ -113,6 +113,33 @@ export interface PttConfig {
   binding: PttBinding | null
 }
 
+/** A key or mouse button with the modifiers held, as seen by the global input hook. */
+export interface Hotkey {
+  kind: 'key' | 'mouse'
+  /** uiohook keycode, or mouse button number (3 = middle, 4/5 = side buttons). */
+  code: number
+  ctrl: boolean
+  alt: boolean
+  shift: boolean
+  meta: boolean
+  /** What to show the user, e.g. "Ctrl+Alt+1", "F9", "Mouse 4". */
+  label: string
+}
+
+export interface SoundHotkeysConfig {
+  /** Listen for the bindings (the user is in a Portal voice call). */
+  active: boolean
+  /** `id` is the sound's id; it comes back through `onFire`. */
+  bindings: { id: string; hotkey: Hotkey }[]
+}
+
+export type HotkeyRecordResult =
+  | { status: 'ok'; hotkey: Hotkey }
+  /** Esc, the timeout, or another recording started. */
+  | { status: 'cancelled' }
+  /** A key that needs a modifier (a letter, a digit…) was pressed alone. */
+  | { status: 'rejected'; label: string }
+
 export interface AppInfo {
   /** Version the user is running (includes an applied interface update). */
   version: string
@@ -192,6 +219,15 @@ export interface ShareApi {
     record(): Promise<PttBinding | null>
     cancelRecord(): Promise<void>
   }
+  soundHotkeys: {
+    /** Starts or stops listening for the painel de sons shortcuts, globally. */
+    configure(config: SoundHotkeysConfig): Promise<void>
+    /** The shortcut of this sound id was pressed. */
+    onFire(callback: (id: string) => void): () => void
+    /** Resolves with the next shortcut pressed (a combination, or a key allowed alone). */
+    record(): Promise<HotkeyRecordResult>
+    cancelRecord(): Promise<void>
+  }
   deepLink: {
     /** Returns (and clears) a room link the app was launched with. */
     consumePending(): Promise<string | null>
@@ -233,6 +269,10 @@ export const IPC = {
   pttState: 'ptt:state',
   pttRecord: 'ptt:record',
   pttCancelRecord: 'ptt:cancel-record',
+  soundHotkeysConfigure: 'sound-hotkeys:configure',
+  soundHotkeyFired: 'sound-hotkeys:fire',
+  soundHotkeysRecord: 'sound-hotkeys:record',
+  soundHotkeysCancelRecord: 'sound-hotkeys:cancel-record',
   notificationShow: 'notifications:show',
   notificationClick: 'notifications:click',
   notificationDiagnose: 'notifications:diagnose',
