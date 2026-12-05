@@ -1,4 +1,4 @@
-import type { PttBinding } from '@shared/ipc'
+import type { Hotkey, PttBinding } from '@shared/ipc'
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import { updatePeerAudio, type PeerAudio, type PeerAudioMap } from './peer-audio'
@@ -110,9 +110,20 @@ export interface SoundboardPrefs {
   enabled: boolean
   /** 0 to 1. */
   volume: number
+  /** Global shortcut of each sound, by sound id (a Portal's or a default `share:` one). */
+  hotkeys: Record<string, SoundHotkey>
 }
 
-export const DEFAULT_SOUNDBOARD: SoundboardPrefs = { enabled: true, volume: 0.6 }
+/** A sound's shortcut, with what the settings list needs to show it without loading its Portal. */
+export interface SoundHotkey {
+  hotkey: Hotkey
+  /** Null for a default sound, which plays in any Portal. */
+  portalId: string | null
+  name: string
+  emoji: string | null
+}
+
+export const DEFAULT_SOUNDBOARD: SoundboardPrefs = { enabled: true, volume: 0.6, hotkeys: {} }
 
 interface PrefsState {
   /** Random per-install id used as the LiveKit identity. */

@@ -1,5 +1,5 @@
 import type { Room } from 'livekit-client'
-import { AlertTriangle, Keyboard, Mic, Square, Volume2 } from 'lucide-react'
+import { AlertTriangle, AudioLines, Keyboard, Mic, Square, Volume2, X } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { MIN_DB } from '@/audio/gate-logic'
@@ -9,6 +9,8 @@ import { Button } from '@/components/ui/button'
 import { Field, Kbd, Select, Slider, Switch } from '@/components/ui/primitives'
 import { useDevices } from '@/lib/devices'
 import { cn } from '@/lib/utils'
+import { unbindSoundHotkey } from '@/soundboard/sound-hotkeys'
+import { usePortals } from '@/stores/portals'
 import {
   CLEAN_SPEECH_MAX_DB,
   CLEAN_SPEECH_MIN_DB,
@@ -149,7 +151,55 @@ export function AudioSection({ room }: { room: Room | null }) {
         disabled={agcLocked}
         onChange={(v) => setAudio({ autoGainControl: v })}
       />
+      <SoundHotkeysList />
     </section>
+  )
+}
+
+/** The painel de sons shortcuts set on this computer (they are set on each sound, in the painel). */
+function SoundHotkeysList() {
+  const hotkeys = usePrefs((s) => s.soundboard.hotkeys)
+  const portals = usePortals((s) => s.portals)
+  const entries = Object.entries(hotkeys).sort(([, a], [, b]) => a.name.localeCompare(b.name))
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-sm font-medium">Atalhos do painel de sons</span>
+      {entries.length ? (
+        <ul className="bg-surface-2/60 flex flex-col rounded-xl p-1">
+          {entries.map(([id, entry]) => (
+            <li key={id} className="flex items-center gap-2 rounded-lg px-2 py-1.5">
+              <span className="w-5 shrink-0 text-center leading-none" aria-hidden="true">
+                {entry.emoji ?? <AudioLines className="text-muted inline size-4" />}
+              </span>
+              <span className="min-w-0 flex-1 truncate text-sm">
+                {entry.name}
+                <span className="text-muted text-xs">
+                  {' · '}
+                  {entry.portalId
+                    ? (portals.find((p) => p.id === entry.portalId)?.name ?? 'Outro Portal')
+                    : 'Padrão'}
+                </span>
+              </span>
+              <Kbd>{entry.hotkey.label}</Kbd>
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label={`Remover o atalho de ${entry.name}`}
+                onClick={() => unbindSoundHotkey(id)}
+              >
+                <X />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <span className="text-muted text-xs">
+        Escolha no painel de sons, pelo botão <Keyboard className="inline size-3 align-[-2px]" /> de
+        cada som. Funcionam durante uma voz de Portal, mesmo com outro app em foco ou o Share na
+        bandeja.
+      </span>
+    </div>
   )
 }
 

@@ -32,6 +32,7 @@ import {
   soundGain,
   stopPreview,
 } from './sound-player'
+import { unbindSoundHotkey } from './sound-hotkeys'
 import { useSoundFx, useSounds } from './sound-store'
 import { encodeWav } from './wav'
 
@@ -201,6 +202,7 @@ export function SoundDialog({
       await soundApi.remove(portalId, editing.id)
       useSounds.getState().remove(portalId, editing.id)
       forgetSound(editing.id)
+      unbindSoundHotkey(editing.id)
       onClose()
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Não deu para apagar o som.')
