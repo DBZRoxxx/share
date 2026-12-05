@@ -27,10 +27,11 @@ import { Slider, Tooltip } from '@/components/ui/primitives'
 import { cn, hueFor, initials } from '@/lib/utils'
 import { useSoundFx } from '@/soundboard/sound-store'
 import { useAvatarUrl } from '@/stores/avatars'
+import { peerGain, toggleMutePatch } from '@/stores/peer-audio'
 import { usePrefs } from '@/stores/prefs'
 import { ParticipantMenu } from './participant-menu'
 import { PopoutWindow } from './popout'
-import { screenAudioKey, tileKey, useRoomUi } from './room-ui'
+import { tileKey, useRoomUi } from './room-ui'
 import { stopTileClick, useTileClick } from './tile-click'
 import { formatStats, useVideoStats } from './use-video-stats'
 import { ForeignVideoView, VideoView } from './video-view'
@@ -270,10 +271,10 @@ export function MediaTile({
   const toggleSpotlight = useRoomUi((s) => s.toggleSpotlight)
   const poppedOut = useRoomUi((s) => !!s.poppedOut[key])
   const setPoppedOut = useRoomUi((s) => s.setPoppedOut)
-  const audioKey = screenAudioKey(participant.identity)
-  const volume = useRoomUi((s) => s.volumes[audioKey] ?? 1)
-  const setVolume = useRoomUi((s) => s.setVolume)
-  const toggleMute = useRoomUi((s) => s.toggleMute)
+  // Kept per person: their next screen share starts at this volume.
+  const screenAudio = usePrefs((s) => s.screenAudio[participant.identity])
+  const volume = peerGain(screenAudio)
+  const setScreenAudio = usePrefs((s) => s.setScreenAudio)
   const [hovered, setHovered] = useState(false)
 
   const pub = isTrackReference(trackRef) ? trackRef.publication : undefined
@@ -394,7 +395,7 @@ export function MediaTile({
           >
             <TileButton
               label={volume > 0 ? 'Silenciar' : 'Ativar som'}
-              onClick={() => toggleMute(audioKey)}
+              onClick={() => setScreenAudio(participant.identity, toggleMutePatch(screenAudio))}
             >
               {volume > 0 ? <Volume2 /> : <VolumeX />}
             </TileButton>
@@ -404,7 +405,9 @@ export function MediaTile({
               max={1}
               step={0.01}
               value={[volume]}
-              onValueChange={([v]) => setVolume(audioKey, v ?? 0)}
+              onValueChange={([v]) =>
+                setScreenAudio(participant.identity, { volume: v ?? 0, muted: false })
+              }
             />
           </div>
         )}

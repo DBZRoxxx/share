@@ -151,6 +151,11 @@ interface PrefsState {
   audio: AudioPrefs
   /** Each person's volume and mute, for this computer only. */
   peerAudio: PeerAudioMap
+  /**
+   * The volume and mute of each person's shared screen audio (0–1), for this
+   * computer only: their next screen share starts where it was left.
+   */
+  screenAudio: PeerAudioMap
   set: (
     partial: Partial<
       Omit<
@@ -163,6 +168,7 @@ interface PrefsState {
         | 'setNotifications'
         | 'setAudio'
         | 'setPeerAudio'
+        | 'setScreenAudio'
         | 'setSoundboard'
       >
     >,
@@ -178,6 +184,7 @@ interface PrefsState {
   setDice: (partial: Partial<DicePrefs>) => void
   setSoundboard: (partial: Partial<SoundboardPrefs>) => void
   setPeerAudio: (identity: string, patch: Partial<PeerAudio>) => void
+  setScreenAudio: (identity: string, patch: Partial<PeerAudio>) => void
 }
 
 const MAX_RECENT = 40
@@ -212,12 +219,15 @@ export const usePrefs = create<PrefsState>()(
       soundboard: DEFAULT_SOUNDBOARD,
       audio: DEFAULT_AUDIO,
       peerAudio: {},
+      screenAudio: {},
       set: (partial) => set(partial),
       setAudio: (partial) => set((s) => ({ audio: { ...s.audio, ...partial } })),
       setDice: (partial) => set((s) => ({ dice: { ...s.dice, ...partial } })),
       setSoundboard: (partial) => set((s) => ({ soundboard: { ...s.soundboard, ...partial } })),
       setPeerAudio: (identity, patch) =>
         set((s) => ({ peerAudio: updatePeerAudio(s.peerAudio, identity, patch) })),
+      setScreenAudio: (identity, patch) =>
+        set((s) => ({ screenAudio: updatePeerAudio(s.screenAudio, identity, patch) })),
       setNotifications: (partial) =>
         set((s) => ({ notifications: { ...s.notifications, ...partial } })),
       addRecentRoom: (id, info = {}) =>

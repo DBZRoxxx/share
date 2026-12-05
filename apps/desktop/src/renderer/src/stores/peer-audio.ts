@@ -24,6 +24,16 @@ export function peerGain(peer: PeerAudio | undefined): number {
   return peer?.muted ? 0 : (peer?.volume ?? 1)
 }
 
+/**
+ * What the mute button does: silences what is audible, and makes heard again
+ * what isn't (back to the volume it had, or 100% when it was dragged to 0).
+ */
+export function toggleMutePatch(peer: PeerAudio | undefined): Partial<PeerAudio> {
+  if (peerGain(peer) > 0) return { muted: true }
+  if (peer?.muted && peer.volume > 0) return { muted: false }
+  return { volume: 1, muted: false }
+}
+
 /** Applies `patch`; people back at 100% and not silenced are dropped from the map. */
 export function updatePeerAudio(
   map: PeerAudioMap,
