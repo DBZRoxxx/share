@@ -153,31 +153,30 @@ export function AudioSection({ room }: { room: Room | null }) {
         onChange={(v) => setAudio({ autoGainControl: v })}
       />
       <SoundHotkeysList />
-      <ElevatedInputRow />
+      <AdminGamesRow />
     </section>
   )
 }
 
-const ELEVATED_HINT: Record<ElevatedInputStatus, string | null> = {
-  off: null,
-  starting: 'Confirme no aviso do Windows para ativar…',
-  running: 'Ativo: push-to-talk e atalhos funcionam também nesses jogos.',
-  denied: 'O Windows não autorizou. Desligue e ligue de novo para tentar outra vez.',
-  failed: 'O ajudante parou. Desligue e ligue de novo para reabrir.',
+const ADMIN_GAMES_STATUS: Partial<Record<ElevatedInputStatus, string>> = {
+  running: 'Ativo agora: funciona também nesses jogos.',
+  failed: 'O ajudante de teclado não respondeu. O Share tenta de novo na próxima chamada.',
+  outdated: 'Esta versão do Share precisa atualizar o ajudante: desligue e ligue de novo.',
 }
 
 /**
  * Games run as administrator (many with anti-cheat) hide the keyboard from
- * Share while in focus; this has the main process watch it through a helper
- * running as administrator instead.
+ * Share while in focus; with this on, a keyboard helper set up once (the only
+ * time Windows asks) watches it instead, during calls.
  */
-function ElevatedInputRow() {
+function AdminGamesRow() {
   const [on, setOn] = useState<boolean | null>(null)
   const [status, setStatus] = useState<ElevatedInputStatus>('off')
+  const [busy, setBusy] = useState(false)
 
   useEffect(() => {
     let alive = true
-    void window.share.settings.get().then((s) => alive && setOn(s.elevatedInput))
+    void window.share.settings.get().then((s) => alive && setOn(s.adminGames))
     void window.share.input.elevatedStatus().then((s) => alive && setStatus(s))
     const off = window.share.input.onElevatedStatus(setStatus)
     return () => {
@@ -186,19 +185,37 @@ function ElevatedInputRow() {
     }
   }, [])
 
+  const change = async (next: boolean) => {
+    if (!next) {
+      const saved = await window.share.settings.set({ adminGames: false })
+      setOn(saved.adminGames)
+      setStatus('off')
+      return
+    }
+    // Turning it on runs the one-time setup (Windows asks); if it was done, it's just on again.
+    setBusy(true)
+    try {
+      const result = await window.share.input.setup()
+      setOn(result === 'ok')
+      if (result === 'declined') toast('O Windows não autorizou, então a opção ficou desligada.')
+      else if (result === 'failed') toast.error('Não deu para configurar o ajudante de teclado.')
+      setStatus(await window.share.input.elevatedStatus())
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const hint =
-    (on && ELEVATED_HINT[status]) ||
-    'Para jogos abertos como administrador (comum com anti-cheat), em que o Windows esconde o teclado do Share. Ligado, um ajudante de teclado roda como administrador: o Windows pede confirmação ao ligar e na primeira chamada de cada vez que o Share abre.'
+    (on && ADMIN_GAMES_STATUS[status]) ||
+    'Para jogos abertos como administrador (comum com anti-cheat), em que o Windows esconde o teclado do Share. Ao ligar, o Windows pede uma confirmação, só uma vez.'
 
   return (
     <ToggleRow
       label="Funcionar em jogos abertos como administrador"
-      hint={hint}
+      hint={busy ? 'Confirme no aviso do Windows…' : hint}
       checked={on ?? false}
-      disabled={on === null}
-      onChange={(v) =>
-        void window.share.settings.set({ elevatedInput: v }).then((s) => setOn(s.elevatedInput))
-      }
+      disabled={on === null || busy}
+      onChange={(v) => void change(v)}
     />
   )
 }

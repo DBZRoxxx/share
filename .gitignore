@@ -3,6 +3,8 @@ dist/
 out/
 release/
 release-hot/
+# Compiled by apps/desktop/scripts/build-input-helper.mjs
+apps/desktop/resources/input-helper/
 .next/
 .vercel/
 *.tsbuildinfo

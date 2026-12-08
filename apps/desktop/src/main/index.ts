@@ -7,7 +7,12 @@ import { IPC, type AppInfo, type MainSettings } from '../shared/ipc'
 import { getAudioSupport, startAppAudio, stopAppAudio } from './app-audio'
 import { installDisplayMediaHandler, listSources, selectSource } from './capture'
 import { activeRendererEntry, cleanupHotBundles, currentVersion, markActiveBad } from './hot-update'
-import { elevatedInputStatus, stopElevatedInput } from './elevated-input'
+import {
+  elevatedInputStatus,
+  helperInstalled,
+  setupHelper,
+  stopElevatedInput,
+} from './elevated-input'
 import { applyElevatedInput, onElevatedInputStatus } from './input-hook'
 import { cancelPttRecording, configurePtt, recordPttBinding, stopPtt } from './push-to-talk'
 import {
@@ -133,6 +138,23 @@ function isAppUrl(url: string): boolean {
   return url.startsWith('file://')
 }
 
+let rendererIsReady = false
+let adminGamesOffered = false
+
+/**
+ * The first time the window is visible (not while started hidden with
+ * Windows), offers the one-time setup of the keyboard helper for games run as
+ * administrator, unless it's done or turned off. The interface explains it
+ * before Windows asks; once per run of the app.
+ */
+async function offerAdminGamesSetup() {
+  if (adminGamesOffered || !rendererIsReady || !mainWindow?.isVisible()) return
+  if (process.platform !== 'win32' || !getSettings().adminGames) return
+  adminGamesOffered = true
+  if (await helperInstalled()) return
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.inputSetupPrompt)
+}
+
 /** Stops everything listening to the global input hook (push-to-talk, sound shortcuts). */
 function stopInput() {
   stopPtt()
@@ -177,6 +199,7 @@ function createWindow() {
   })
   // The app lives in the tray for days: look for updates when the user comes back to it.
   win.on('show', checkIfStale)
+  win.on('show', () => void offerAdminGamesSetup())
   win.on('focus', checkIfStale)
 
   // Closing hides to the notification area so a call keeps going.
@@ -349,7 +372,10 @@ function registerIpc() {
     )
   })
   ipcMain.handle(IPC.rendererReady, (event) => {
-    if (event.sender === mainWindow?.webContents) clearWatchdog()
+    if (event.sender !== mainWindow?.webContents) return
+    clearWatchdog()
+    rendererIsReady = true
+    void offerAdminGamesSetup()
   })
   ipcMain.handle(IPC.consumeResume, () => consumeResume())
   ipcMain.handle(IPC.getSettings, () => getSettings())
@@ -357,10 +383,25 @@ function registerIpc() {
     const changes: Partial<MainSettings> = typeof partial === 'object' && partial ? partial : {}
     const next = updateSettings(changes)
     if (typeof changes.openAtLogin === 'boolean') applyLoginItem(next.openAtLogin)
-    if (typeof changes.elevatedInput === 'boolean') applyElevatedInput(next.elevatedInput)
+    if (typeof changes.adminGames === 'boolean') applyElevatedInput()
     return next
   })
-  ipcMain.handle(IPC.inputElevatedStatus, () => elevatedInputStatus())
+  ipcMain.handle(IPC.inputElevatedStatus, async () => {
+    const status = elevatedInputStatus()
+    // Not started yet this run: say whether the one-time setup is still to do.
+    if (status === 'off' && getSettings().adminGames && !(await helperInstalled()))
+      return 'not-installed'
+    return status
+  })
+  ipcMain.handle(IPC.inputSetup, async () => {
+    // Done before (turned off and on again): no need for Windows to ask again.
+    const done = elevatedInputStatus() !== 'outdated' && (await helperInstalled())
+    const result = done ? 'ok' : await setupHelper()
+    if (result === 'ok') updateSettings({ adminGames: true })
+    else if (result === 'declined') updateSettings({ adminGames: false })
+    applyElevatedInput()
+    return result
+  })
   onElevatedInputStatus((status) => {
     if (mainWindow && !mainWindow.isDestroyed())
       mainWindow.webContents.send(IPC.inputElevatedStatusChanged, status)

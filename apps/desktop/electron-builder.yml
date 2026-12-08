@@ -12,6 +12,8 @@ files:
   - '!**/*.map'
 asarUnpack:
   - '**/*.node'
+  # The keyboard helper for games run as administrator: an exe can't run from inside the asar.
+  - 'resources/input-helper/**'
 protocols:
   - name: Share
     schemes:

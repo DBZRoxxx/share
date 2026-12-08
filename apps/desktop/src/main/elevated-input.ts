@@ -1,32 +1,69 @@
 import { execFile } from 'node:child_process'
-import { randomBytes } from 'node:crypto'
+import { createHash } from 'node:crypto'
+import { existsSync } from 'node:fs'
 import { createServer, type Server, type Socket } from 'node:net'
+import { userInfo } from 'node:os'
 import { join } from 'node:path'
-import type { ElevatedInputStatus } from '../shared/ipc'
+import { app } from 'electron'
+import type { AdminGamesSetupResult, ElevatedInputStatus } from '../shared/ipc'
+import { uiohookCodeFromVk } from '../shared/uiohook-keys'
 
 /**
- * Starts the administrator input helper (input-helper.ts) and talks to it
- * over a named pipe. Windows' UIPI hides keyboard and mouse input from a
- * normal app's hook while a program running as administrator has focus, so
- * push-to-talk and the sound shortcuts go deaf in such games; a hook in an
- * elevated process sees everything.
+ * The keyboard helper for games run as administrator. Windows' UIPI hides
+ * keyboard and mouse input from a normal app's hook while a program running
+ * as administrator has focus (many games with anti-cheat), so push-to-talk
+ * and the sound shortcuts would go deaf there; a hook in an elevated process
+ * sees everything.
  *
- * Windows asks for confirmation (UAC) each time the helper starts, so it
- * starts at most once per run of the app (when the setting is turned on, or
- * the first time the hook is needed) and then idles until "start".
+ * The helper (native/input-helper/InputHelper.cs) is set up once, the only
+ * time Windows asks: it copies itself to Program Files and registers an
+ * on-demand task that runs it with the highest privileges. From then on Share
+ * starts it through the Task Scheduler, with no prompt, only while the
+ * keyboard is needed (in a call), and it exits when Share closes the pipe.
+ * The helper only talks to the Share.exe it was set up for.
  */
+
+/** What this Share speaks; a helper saying otherwise must be set up again. */
+const HELPER_PROTOCOL = 1
+const ERROR_CANCELLED = 1223
+/** Time for the Task Scheduler to start the helper and for it to connect. */
+const CONNECT_TIMEOUT_MS = 15_000
+
+/** One task and pipe per Windows user and Share install (development included). */
+const id = createHash('sha256')
+  .update(
+    `${process.env.USERDOMAIN ?? ''}\\${userInfo().username}|${process.execPath}`.toLowerCase(),
+  )
+  .digest('hex')
+  .slice(0, 16)
+const taskName = `Share Input Helper ${id}`
+const pipePath = `\\\\.\\pipe\\share-input-${id}`
+
+const installedExe = () =>
+  join(
+    process.env.ProgramFiles ?? 'C:\\Program Files',
+    'Share',
+    'InputHelper',
+    'ShareInputHelper.exe',
+  )
+
+/** The helper that ships with this version (outside the asar: an exe can't run from inside it). */
+const bundledExe = () =>
+  join(
+    app.getAppPath().replace(/app\.asar$/, 'app.asar.unpacked'),
+    'resources',
+    'input-helper',
+    'ShareInputHelper.exe',
+  )
 
 export type HelperEventType = 'kd' | 'ku' | 'md' | 'mu'
 
 interface Handlers {
-  /** A key/mouse event the helper saw (`mods`: 1 Ctrl, 2 Alt, 4 Shift, 8 Windows). */
+  /** A key/mouse event the helper saw, as uiohook codes (`mods`: 1 Ctrl, 2 Alt, 4 Shift, 8 Windows). */
   onEvent(type: HelperEventType, code: number, mods: number): void
   /** The status changed (the input hook re-decides which hook to run). */
   onStatus(status: ElevatedInputStatus): void
 }
-
-/** Time for the user to answer Windows' confirmation and for the helper to connect. */
-const CONNECT_TIMEOUT_MS = 90_000
 
 let handlers: Handlers | null = null
 let status: ElevatedInputStatus = 'off'
@@ -34,6 +71,9 @@ let server: Server | null = null
 let socket: Socket | null = null
 let timer: ReturnType<typeof setTimeout> | null = null
 let hookOn = false
+/** When it last failed: a failed helper is tried again a while later, not on every key binding change. */
+let failedAt = 0
+const RETRY_AFTER_MS = 60_000
 
 export function setElevatedInputHandlers(next: Handlers) {
   handlers = next
@@ -46,6 +86,7 @@ export function elevatedInputStatus(): ElevatedInputStatus {
 function setStatus(next: ElevatedInputStatus) {
   if (status === next) return
   status = next
+  if (next === 'failed') failedAt = Date.now()
   handlers?.onStatus(next)
 }
 
@@ -59,35 +100,37 @@ function cleanup() {
   hookOn = false
 }
 
-/** Single-quoted PowerShell string. */
-const ps = (value: string) => `'${value.replace(/'/g, "''")}'`
-
-/**
- * Runs `exe script args…` as administrator, as plain Node, hidden. Resolves
- * false when the user refuses Windows' confirmation (or it can't be shown).
- */
-function launchElevated(script: string, args: string[]): Promise<boolean> {
-  // The elevated PowerShell sets the variable that makes Share.exe (or
-  // electron.exe in development) a plain Node, then starts it with the helper.
-  const inner = [
-    `$env:ELECTRON_RUN_AS_NODE = '1'`,
-    `& ${[process.execPath, script, ...args].map(ps).join(' ')}`,
-  ].join('; ')
-  const encoded = Buffer.from(inner, 'utf16le').toString('base64')
-  const outer =
-    `Start-Process -FilePath powershell.exe -Verb RunAs -WindowStyle Hidden ` +
-    `-ArgumentList '-NoProfile','-NonInteractive','-WindowStyle','Hidden','-EncodedCommand','${encoded}'`
+/** Runs a program without a window; resolves with its exit code (-1 when it couldn't run). */
+function run(file: string, args: string[]): Promise<number> {
   return new Promise((resolve) => {
-    execFile(
-      'powershell.exe',
-      ['-NoProfile', '-NonInteractive', '-Command', outer],
-      { windowsHide: true },
-      (error) => {
-        if (error) console.warn('[input] the administrator helper was not started', error.message)
-        resolve(!error)
-      },
-    )
+    execFile(file, args, { windowsHide: true }, (error) => {
+      if (!error) return resolve(0)
+      resolve(typeof error.code === 'number' ? error.code : -1)
+    })
   })
+}
+
+/** The one-time setup was done: the helper is in Program Files and its task exists. */
+export async function helperInstalled(): Promise<boolean> {
+  if (process.platform !== 'win32' || !existsSync(installedExe())) return false
+  return (await run('schtasks.exe', ['/query', '/tn', taskName])) === 0
+}
+
+/** The one-time setup: Windows asks the user (the prompt shows "Share" and its icon). */
+export async function setupHelper(): Promise<AdminGamesSetupResult> {
+  if (process.platform !== 'win32') return 'failed'
+  const exe = bundledExe()
+  if (!existsSync(exe)) {
+    console.error('[input] keyboard helper missing', exe)
+    return 'failed'
+  }
+  // A running older helper gets replaced.
+  stopElevatedInput()
+  const code = await run(exe, ['--setup', '--id', id, '--share', process.execPath])
+  if (code === 0) return 'ok'
+  if (code === ERROR_CANCELLED) return 'declined'
+  console.error('[input] keyboard helper setup failed with code', code)
+  return 'failed'
 }
 
 function readLines(sock: Socket, onLine: (line: string) => void) {
@@ -104,69 +147,85 @@ function readLines(sock: Socket, onLine: (line: string) => void) {
   })
 }
 
+/** `kd|ku <virtual key> <extended> <mods>` or `md|mu <button> <mods>`. */
 function onHelperLine(line: string) {
-  const [type, code, mods] = line.split(' ')
-  if (type !== 'kd' && type !== 'ku' && type !== 'md' && type !== 'mu') return
-  const c = Number(code)
-  const m = Number(mods)
-  if (!Number.isInteger(c) || c < 0 || !Number.isInteger(m)) return
-  handlers?.onEvent(type, c, m)
+  const [type, ...rest] = line.split(' ')
+  const values = rest.map(Number)
+  if (values.some((v) => !Number.isInteger(v) || v < 0)) return
+  if ((type === 'kd' || type === 'ku') && values.length === 3) {
+    const [vk = 0, extended = 0, mods = 0] = values
+    const code = uiohookCodeFromVk(vk, extended === 1)
+    if (code) handlers?.onEvent(type, code, mods)
+  } else if ((type === 'md' || type === 'mu') && values.length === 2) {
+    const [button = 0, mods = 0] = values
+    handlers?.onEvent(type, button, mods)
+  }
 }
 
-/** Starts the helper (Windows asks the user). No-op while it is starting or running. */
+/** Whether the input hook should (re)start the helper now. */
+export function elevatedInputStartable(): boolean {
+  return status === 'off' || (status === 'failed' && Date.now() - failedAt > RETRY_AFTER_MS)
+}
+
+/** Starts the helper through its task (no prompt). No-op while it starts or runs. */
 export function startElevatedInput() {
   if (process.platform !== 'win32' || status === 'starting' || status === 'running') return
   cleanup()
   setStatus('starting')
-  const token = randomBytes(24).toString('hex')
-  const pipe = `\\\\.\\pipe\\share-input-${randomBytes(12).toString('hex')}`
+  void helperInstalled().then((installed) => {
+    if (status !== 'starting') return
+    if (!installed) return setStatus('not-installed')
 
-  const srv = createServer((sock) => {
-    // One helper, and only the one holding the token.
-    if (socket) return void sock.destroy()
-    let trusted = false
-    readLines(sock, (line) => {
-      if (trusted) return onHelperLine(line)
-      if (line !== `hello ${token}`) return void sock.destroy()
-      trusted = true
-      socket = sock
-      if (timer) clearTimeout(timer)
-      timer = null
-      // Nobody else may connect now.
-      srv.close()
-      if (server === srv) server = null
-      setStatus('running')
+    const srv = createServer((sock) => {
+      // One helper at a time.
+      if (socket) return void sock.destroy()
+      let greeted = false
+      readLines(sock, (line) => {
+        if (greeted) return onHelperLine(line)
+        const [word, version] = line.split(' ')
+        if (word !== 'hello') return void sock.destroy()
+        greeted = true
+        if (timer) clearTimeout(timer)
+        timer = null
+        srv.close()
+        if (server === srv) server = null
+        if (Number(version) !== HELPER_PROTOCOL) {
+          sock.end('quit\n')
+          return setStatus('outdated')
+        }
+        socket = sock
+        setStatus('running')
+      })
+      sock.on('error', () => sock.destroy())
+      sock.on('close', () => {
+        if (socket !== sock) return
+        socket = null
+        hookOn = false
+        // The helper went away (ended in Task Manager, crashed): back to the normal hook.
+        setStatus('failed')
+      })
     })
-    sock.on('error', () => sock.destroy())
-    sock.on('close', () => {
-      if (socket !== sock) return
-      socket = null
-      hookOn = false
-      // The helper went away (killed, crashed): back to the normal hook.
-      // Not restarted on its own, which would mean another confirmation.
+    server = srv
+    srv.on('error', (error) => {
+      // Another Share of the same install (a second development instance) holds the pipe.
+      console.warn('[input] keyboard helper pipe unavailable', error.message)
+      cleanup()
       setStatus('failed')
     })
-  })
-  server = srv
-  srv.on('error', (error) => {
-    console.error('[input] helper pipe failed', error)
-    cleanup()
-    setStatus('failed')
-  })
-  srv.listen(pipe, () => {
-    const script = join(__dirname, 'input-helper.js')
-    void launchElevated(script, [pipe, token, String(process.pid)]).then((ok) => {
-      if (server !== srv || status !== 'starting') return
-      if (!ok) {
-        cleanup()
-        setStatus('denied')
-        return
-      }
-      timer = setTimeout(() => {
-        if (status !== 'starting') return
-        cleanup()
-        setStatus('failed')
-      }, CONNECT_TIMEOUT_MS)
+    srv.listen(pipePath, () => {
+      void run('schtasks.exe', ['/run', '/tn', taskName]).then((code) => {
+        if (server !== srv || status !== 'starting') return
+        if (code !== 0) {
+          console.warn('[input] could not start the keyboard helper task', code)
+          cleanup()
+          return setStatus('failed')
+        }
+        timer = setTimeout(() => {
+          if (status !== 'starting') return
+          cleanup()
+          setStatus('failed')
+        }, CONNECT_TIMEOUT_MS)
+      })
     })
   })
 }
@@ -178,7 +237,7 @@ export function setElevatedHook(on: boolean) {
   socket.write(on ? 'start\n' : 'stop\n')
 }
 
-/** Ends the helper (setting off, app quitting). */
+/** Ends the helper (setting off, setup, app quitting). */
 export function stopElevatedInput() {
   // Ending the pipe is enough (the helper quits when it closes); "quit" says it outright.
   socket?.end('quit\n')

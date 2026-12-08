@@ -50,11 +50,22 @@ function versionOf(name) {
 const hash = createHash('sha256')
 // Everything in app.asar except the renderer: the compiled main process and
 // preload, plus the runtime resources (tray/window icons) they load.
+//
+// The keyboard helper's exe differs on every compile (the .NET Framework C#
+// compiler isn't deterministic): its source and build script stand for it,
+// so an unchanged helper doesn't force a full update.
+const helperExe = join(root, 'resources', 'input-helper', 'ShareInputHelper.exe')
 const shellFiles = [
   ...['main', 'preload']
     .flatMap((dir) => listFiles(join(out, dir)))
     .map((f) => [relative(out, f), f]),
-  ...listFiles(join(root, 'resources')).map((f) => [relative(root, f), f]),
+  ...listFiles(join(root, 'resources'))
+    .filter((f) => f !== helperExe)
+    .map((f) => [relative(root, f), f]),
+  ...['native/input-helper/InputHelper.cs', 'scripts/build-input-helper.mjs'].map((f) => [
+    f,
+    join(root, f),
+  ]),
 ]
 for (const [name, file] of shellFiles) {
   hash.update(name.split(sep).join('/'))

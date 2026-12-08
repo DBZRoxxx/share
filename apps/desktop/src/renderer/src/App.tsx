@@ -23,6 +23,7 @@ import { HomeScreen } from '@/screens/home'
 import { SheetEditorScreen } from '@/sheets/sheet-editor'
 import { SheetImportScreen } from '@/sheets/import-pdf'
 import { SheetReviewScreen } from '@/sheets/import-review'
+import { AdminGamesDialog } from '@/room/admin-games-dialog'
 import { SettingsDialog } from '@/room/settings-dialog'
 import { useAuth } from '@/stores/auth'
 import { useCall } from '@/stores/call'
@@ -221,6 +222,7 @@ export function App() {
         <UserCardDialog />
       </CallHost>
       <SettingsDialog />
+      <AdminGamesDialog />
       <Toaster
         theme="dark"
         position="top-center"
