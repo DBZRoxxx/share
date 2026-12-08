@@ -7,9 +7,9 @@
   "author": "Ezequiel",
   "main": "./out/main/index.js",
   "scripts": {
-    "dev": "electron-vite dev",
-    "dev:2": "electron-vite dev -- --multi-instance --profile=2",
-    "build": "node -e \"require('fs').rmSync('out',{recursive:true,force:true})\" && electron-vite build && node scripts/hot-bundle.mjs",
+    "dev": "node scripts/build-input-helper.mjs && electron-vite dev",
+    "dev:2": "node scripts/build-input-helper.mjs && electron-vite dev -- --multi-instance --profile=2",
+    "build": "node -e \"require('fs').rmSync('out',{recursive:true,force:true})\" && node scripts/build-input-helper.mjs && electron-vite build && node scripts/hot-bundle.mjs",
     "preview": "electron-vite preview",
     "typecheck": "tsc -p tsconfig.node.json && tsc -p tsconfig.web.json",
     "icons": "node scripts/generate-icons.mjs",

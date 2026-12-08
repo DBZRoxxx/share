@@ -97,22 +97,28 @@ export interface MainSettings {
   /** The one-time "still running" balloon was shown. */
   trayHintShown: boolean
   /**
-   * Watch the keyboard through a helper running as administrator, so
-   * push-to-talk and the sound shortcuts also work in games that run as
-   * administrator (Windows hides input from normal apps while they have focus).
+   * Push-to-talk and the sound shortcuts also work in games run as
+   * administrator (Windows hides input from normal apps while they have
+   * focus), through a keyboard helper set up once, as administrator. On by
+   * default: the first time the window opens, Share offers the setup.
    */
-  elevatedInput: boolean
+  adminGames: boolean
 }
 
 /**
- * The administrator input helper:
- * - `off`: not used (the setting is off, or not needed yet this session).
- * - `starting`: waiting for the Windows confirmation (UAC) and the helper.
+ * The keyboard helper for games run as administrator:
+ * - `off`: not in use (the setting is off, or nothing needs the keyboard now).
+ * - `not-installed`: the one-time setup wasn't done (or was undone).
+ * - `starting`: Share asked Windows to start it.
  * - `running`: the keyboard goes through the helper.
- * - `denied`: Windows' confirmation was refused.
- * - `failed`: the helper didn't start or stopped.
+ * - `failed`: it didn't start or stopped; Share's own hook is used.
+ * - `outdated`: this Share needs a newer helper (the setup runs again).
  */
-export type ElevatedInputStatus = 'off' | 'starting' | 'running' | 'denied' | 'failed'
+export type ElevatedInputStatus =
+  'off' | 'not-installed' | 'starting' | 'running' | 'failed' | 'outdated'
+
+/** Outcome of the one-time setup: `declined` when Windows' confirmation was refused. */
+export type AdminGamesSetupResult = 'ok' | 'declined' | 'failed'
 
 /** Push-to-talk key or mouse button, as seen by the global input hook. */
 export interface PttBinding {
@@ -238,6 +244,13 @@ export interface ShareApi {
   input: {
     elevatedStatus(): Promise<ElevatedInputStatus>
     onElevatedStatus(callback: (status: ElevatedInputStatus) => void): () => void
+    /**
+     * Sets up the keyboard helper for games run as administrator (Windows
+     * asks once). Turns `adminGames` on when done, off when refused.
+     */
+    setup(): Promise<AdminGamesSetupResult>
+    /** The window opened and the setup is due: explain it before Windows asks. */
+    onSetupPrompt(callback: () => void): () => void
   }
   soundHotkeys: {
     /** Starts or stops listening for the painel de sons shortcuts, globally. */
@@ -291,6 +304,8 @@ export const IPC = {
   pttCancelRecord: 'ptt:cancel-record',
   inputElevatedStatus: 'input:elevated-status',
   inputElevatedStatusChanged: 'input:elevated-status-changed',
+  inputSetup: 'input:setup',
+  inputSetupPrompt: 'input:setup-prompt',
   soundHotkeysConfigure: 'sound-hotkeys:configure',
   soundHotkeyFired: 'sound-hotkeys:fire',
   soundHotkeysRecord: 'sound-hotkeys:record',

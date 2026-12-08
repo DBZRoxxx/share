@@ -49,5 +49,11 @@
   ${ifNot} ${isUpdated}
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Share"
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "Share"
+    # The keyboard helper for games run as administrator (src/main/elevated-input.ts)
+    # lives in Program Files with a scheduled task: removing them needs Windows'
+    # confirmation, asked only when the helper was set up.
+    ${If} ${FileExists} "$PROGRAMFILES64\Share\InputHelper\ShareInputHelper.exe"
+      ExecShellWait "runas" "$PROGRAMFILES64\Share\InputHelper\ShareInputHelper.exe" "--uninstall" SW_HIDE
+    ${EndIf}
   ${endIf}
 !macroend

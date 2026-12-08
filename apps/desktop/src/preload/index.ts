@@ -56,6 +56,8 @@ const api: ShareApi = {
     elevatedStatus: () => ipcRenderer.invoke(IPC.inputElevatedStatus),
     onElevatedStatus: (callback) =>
       subscribe<ElevatedInputStatus>(IPC.inputElevatedStatusChanged, callback),
+    setup: () => ipcRenderer.invoke(IPC.inputSetup),
+    onSetupPrompt: (callback) => subscribe<void>(IPC.inputSetupPrompt, callback),
   },
   soundHotkeys: {
     configure: (config) => ipcRenderer.invoke(IPC.soundHotkeysConfigure, config),

@@ -22,17 +22,8 @@ function devCsp(): PluginOption {
 // node_modules; everything else — including @share/shared — is bundled.
 export default defineConfig({
   main: {
-    build: {
-      rolldownOptions: {
-        input: {
-          index: resolve(__dirname, 'src/main/index.ts'),
-          // Started apart, as administrator, for games that run elevated (elevated-input.ts).
-          'input-helper': resolve(__dirname, 'src/main/input-helper.ts'),
-        },
-        // Electron's unpatched fs (for reading/writing .asar files as plain files).
-        external: ['original-fs'],
-      },
-    },
+    // Electron's unpatched fs (for reading/writing .asar files as plain files).
+    build: { rolldownOptions: { external: ['original-fs'] } },
   },
   preload: {},
   renderer: {

@@ -8,7 +8,7 @@ const DEFAULTS: MainSettings = {
   closeToTray: true,
   openAtLogin: true,
   trayHintShown: false,
-  elevatedInput: false,
+  adminGames: true,
 }
 
 let cache: MainSettings | null = null
@@ -22,7 +22,7 @@ export function getSettings(): MainSettings {
       closeToTray: typeof raw.closeToTray === 'boolean' ? raw.closeToTray : DEFAULTS.closeToTray,
       openAtLogin: typeof raw.openAtLogin === 'boolean' ? raw.openAtLogin : DEFAULTS.openAtLogin,
       trayHintShown: raw.trayHintShown === true,
-      elevatedInput: raw.elevatedInput === true,
+      adminGames: typeof raw.adminGames === 'boolean' ? raw.adminGames : DEFAULTS.adminGames,
     }
   } catch {
     cache = { ...DEFAULTS }
@@ -35,7 +35,7 @@ export function updateSettings(partial: Partial<MainSettings>): MainSettings {
   if (typeof partial.closeToTray === 'boolean') next.closeToTray = partial.closeToTray
   if (typeof partial.openAtLogin === 'boolean') next.openAtLogin = partial.openAtLogin
   if (typeof partial.trayHintShown === 'boolean') next.trayHintShown = partial.trayHintShown
-  if (typeof partial.elevatedInput === 'boolean') next.elevatedInput = partial.elevatedInput
+  if (typeof partial.adminGames === 'boolean') next.adminGames = partial.adminGames
   cache = next
   try {
     writeFileSync(file(), JSON.stringify(next, null, 2))

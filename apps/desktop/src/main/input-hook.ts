@@ -9,6 +9,7 @@ import {
   type Modifiers,
 } from '../shared/hotkey-logic'
 import {
+  elevatedInputStartable,
   elevatedInputStatus,
   setElevatedHook,
   setElevatedInputHandlers,
@@ -31,9 +32,10 @@ import { getSettings } from './settings'
  * is recording a binding.
  *
  * Games running as administrator: Windows hides input from this hook while
- * they have focus. With the "jogos como administrador" setting on, the same
- * events come from an elevated helper instead (elevated-input.ts), and this
- * process's own hook stays off while the helper runs.
+ * they have focus. With the "jogos como administrador" setting on (and its
+ * one-time setup done), the same events come from an elevated helper
+ * instead (elevated-input.ts), and this process's own hook stays off while
+ * the helper runs.
  */
 
 interface RawEvent {
@@ -273,17 +275,17 @@ function setLocalHook(on: boolean) {
  */
 export function syncInputHook() {
   const needed = !!recording || consumers.some((c) => c.needed())
-  // First need this run with the setting on: start the helper (Windows asks).
-  if (needed && getSettings().elevatedInput && elevatedInputStatus() === 'off') startElevatedInput()
+  // The keyboard is needed with the setting on: start the helper (set up once, no prompt now).
+  if (needed && getSettings().adminGames && elevatedInputStartable()) startElevatedInput()
   const viaHelper = elevatedInputStatus() === 'running'
   setElevatedHook(needed && viaHelper)
   setLocalHook(needed && !viaHelper)
 }
 
-/** The "jogos como administrador" setting changed: start (Windows asks now) or end the helper. */
-export function applyElevatedInput(on: boolean) {
-  if (on) startElevatedInput()
-  else stopElevatedInput()
+/** The "jogos como administrador" setting changed, or the setup ran: (re)decide the hooks. */
+export function applyElevatedInput() {
+  // Back to "off": syncInputHook starts the helper again if the keyboard is needed and it's on.
+  stopElevatedInput()
   syncInputHook()
 }
 
