@@ -25,6 +25,7 @@ const api: ShareApi = {
     openExternal: (url) => ipcRenderer.invoke(IPC.openExternal, url),
     show: () => ipcRenderer.invoke(IPC.showWindow),
     setRoom: (roomId, name) => ipcRenderer.invoke(IPC.setRoom, roomId, name ?? null),
+    setBadge: (count, image) => ipcRenderer.invoke(IPC.setBadge, count, image),
     rendererReady: () => ipcRenderer.invoke(IPC.rendererReady),
     consumeResume: () => ipcRenderer.invoke(IPC.consumeResume),
     onLeaveRoomRequest: (callback) => subscribe<void>(IPC.trayLeaveRoom, callback),

@@ -203,6 +203,11 @@ export interface ShareApi {
     show(): Promise<void>
     /** Tells the main process which room the user is in (tray menu/tooltip). */
     setRoom(roomId: string | null, name?: string | null): Promise<void>
+    /**
+     * The red count on the taskbar icon (mentions and Sussurro messages not
+     * seen yet): `image` is the badge as a PNG data URL, null with 0 (no badge).
+     */
+    setBadge(count: number, image: string | null): Promise<void>
     /** Called once the interface has mounted; guards against a broken update. */
     rendererReady(): Promise<void>
     /** Returns (and clears) the state saved before an update reloaded the app. */
@@ -289,6 +294,7 @@ export const IPC = {
   deepLinkOpen: 'deeplink:open',
   showWindow: 'app:show',
   setRoom: 'app:set-room',
+  setBadge: 'app:set-badge',
   rendererReady: 'app:renderer-ready',
   consumeResume: 'app:consume-resume',
   trayLeaveRoom: 'tray:leave-room',

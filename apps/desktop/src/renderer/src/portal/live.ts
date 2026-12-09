@@ -138,6 +138,12 @@ function onUserEvent(event: UserEvent) {
         thread?.request && event.envelopes.some((e) => e.from === useAuth.getState().profile?.id)
       if (!thread || answered) void friends.loadThreads()
       friends.bumpThread(event.channelId, seq)
+      // Their messages count on the taskbar until read (a thread not listed yet gets them from the refetch).
+      const me = useAuth.getState().profile?.id
+      friends.addUnread(
+        event.channelId,
+        event.envelopes.filter((e) => e.from !== me && !isChatAction(e.event)).map((e) => e.seq),
+      )
       loadedChannel(event.channelId)?.receive(event.envelopes)
       for (const envelope of event.envelopes) notifyWhisper(event.channelId, envelope)
       return

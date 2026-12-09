@@ -8,6 +8,8 @@ import type {
 import { create } from 'zustand'
 import { portalApi } from '@/lib/portal-api'
 
+export { portalMentions, unreadMentions } from './unseen-logic'
+
 /**
  * The Portais the user belongs to, kept current by /api/realtime events (see
  * portal/live.ts) with a slow poll as the safety net.
@@ -201,13 +203,3 @@ export const isUnread = (portal: PortalSummary, channel: PortalChannel) =>
 
 export const portalHasUnread = (portal: PortalSummary) =>
   portal.channels.some((c) => isUnread(portal, c))
-
-/** Unread mentions of the user in a channel (`@nickname`, `@here`). */
-export const unreadMentions = (portal: PortalSummary, channelId: string) => {
-  const read = portal.reads[channelId] ?? 0
-  return (portal.mentions?.[channelId] ?? []).filter((seq) => seq > read).length
-}
-
-/** Unread mentions across the Portal's channels. */
-export const portalMentions = (portal: PortalSummary) =>
-  portal.channels.reduce((n, c) => n + unreadMentions(portal, c.id), 0)

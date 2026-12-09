@@ -85,6 +85,11 @@ export interface DmThread {
   lastSeq: number
   /** How far the caller read. */
   readSeq: number
+  /**
+   * Seqs of the other person's messages the caller hasn't read yet (the newest
+   * 100; reactions and edits left out). Absent from older servers.
+   */
+  unread?: number[]
   /** When the newest message was sent (null: none yet). */
   lastAt: string | null
   /**
