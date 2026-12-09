@@ -6,6 +6,7 @@ import {
   type ChatMessage,
   type ChatPayload,
 } from '@share/shared/chat'
+import type { ProfileStatus } from '@share/shared'
 import type { NotificationPrefs } from '@/stores/prefs'
 
 /**
@@ -24,6 +25,14 @@ export interface ChatNotice {
   /** Who it is from (their avatar is the notification's icon). */
   from: string
   fromName: string
+}
+
+/**
+ * Ocupado and Offline silence notifications (sound, Windows, toasts) until the
+ * user is Online again. Calls still ring; unread counts still add up.
+ */
+export function quietStatus(status: ProfileStatus | undefined): boolean {
+  return status === 'ocupado' || status === 'offline'
 }
 
 /** One-line description of a message (notifications, toasts). */

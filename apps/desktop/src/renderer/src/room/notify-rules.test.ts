@@ -1,7 +1,16 @@
 import type { ChatEnvelope, ChatMessage } from '@share/shared/chat'
 import { describe, expect, it } from 'vitest'
 import type { NotificationPrefs } from '@/stores/prefs'
-import { chatNotice } from './notify-rules'
+import { chatNotice, quietStatus } from './notify-rules'
+
+describe('quietStatus', () => {
+  it('silences Ocupado and Offline, not Online', () => {
+    expect(quietStatus('online')).toBe(false)
+    expect(quietStatus('ocupado')).toBe(true)
+    expect(quietStatus('offline')).toBe(true)
+    expect(quietStatus(undefined)).toBe(false)
+  })
+})
 
 const prefs: NotificationPrefs = {
   messages: true,

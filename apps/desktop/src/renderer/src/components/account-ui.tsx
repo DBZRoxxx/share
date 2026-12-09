@@ -10,8 +10,8 @@ export const STATUS_LABEL: Record<ProfileStatus, string> = {
 
 export const STATUS_HINT: Record<ProfileStatus, string> = {
   online: 'Aparece disponível para os outros.',
-  ocupado: 'Silencia avisos que não sejam urgentes.',
-  offline: 'Você aparece offline, mas continua usando o app.',
+  ocupado: 'Silencia as notificações (chamadas ainda tocam).',
+  offline: 'Você aparece offline e as notificações ficam em silêncio.',
 }
 
 export function StatusDot({
