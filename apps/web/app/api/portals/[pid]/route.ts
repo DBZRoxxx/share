@@ -4,6 +4,7 @@ import { del, list } from '@vercel/blob'
 import { eq } from 'drizzle-orm'
 import { channels, portals } from '@/db/schema'
 import { readBody, requirePortal } from '@/lib/portals/access'
+import { liveBackgroundPrefix } from '@/lib/portals/live-layout'
 import { canDeletePortal, canEditPortal, canView } from '@/lib/portals/permissions'
 import { memberIds, portalSummary, touched } from '@/lib/portals/store'
 import { publicBlobAuth } from '@/lib/public-blob'
@@ -70,7 +71,10 @@ export async function DELETE(request: Request, { params }: Params) {
   // Files go after the rows: a failure here only leaves blobs that expire anyway.
   void deleteFiles(
     [...channelRows.map((c) => `channels/${c.id}/`), `sounds/${ctx.portal.id}/`],
-    channelRows.filter((c) => c.kind === 'table').map((c) => `tables/${c.id}/`),
+    [
+      ...channelRows.filter((c) => c.kind === 'table').map((c) => `tables/${c.id}/`),
+      ...channelRows.filter((c) => c.kind === 'voice').map((c) => liveBackgroundPrefix(c.id)),
+    ],
     ctx.portal.iconUrl,
   ).catch((error: unknown) => console.warn('portal file cleanup failed', error))
 
@@ -89,7 +93,7 @@ async function deleteFiles(prefixes: string[], publicPrefixes: string[], iconUrl
     } while (cursor)
   }
   const auth = publicBlobAuth()
-  // Mesa scene images live in the public store.
+  // Mesa scene images and Modo Live wallpapers live in the public store.
   if (auth) {
     for (const prefix of publicPrefixes) {
       const page = await list({ prefix, limit: 1000, ...auth })

@@ -10,6 +10,7 @@ import {
   liveLayoutSchema,
   moveTile,
   placeTiles,
+  setBorder,
   snapRect,
   trimTiles,
   type LiveTile,
@@ -86,5 +87,50 @@ describe('liveLayoutSchema', () => {
     expect(
       liveLayoutSchema.safeParse({ live: true, tiles: [tile('a', 0, 0), tile('a', 8, 0)] }).success,
     ).toBe(false)
+  })
+})
+
+describe('liveLayoutSchema borders', () => {
+  const base = { live: true, tiles: [tile('a', 0, 0)] }
+
+  it('leaves colors out when not sent and drops the wallpaper', () => {
+    const parsed = liveLayoutSchema.parse({ ...base, background: 'https://evil.example/x.png' })
+    expect(parsed.borders).toBeUndefined()
+    expect('background' in parsed).toBe(false)
+  })
+
+  it('accepts #rrggbb colors and refuses anything else', () => {
+    expect(liveLayoutSchema.safeParse({ ...base, borders: { a: '#FF8800' } }).success).toBe(true)
+    for (const bad of ['red', '#f80', '#ff880000', 'url(x)']) {
+      expect(liveLayoutSchema.safeParse({ ...base, borders: { a: bad } }).success).toBe(false)
+    }
+  })
+
+  it(`refuses more than ${LIVE_TILES_MAX} colors`, () => {
+    const borders = Object.fromEntries(
+      Array.from({ length: LIVE_TILES_MAX + 1 }, (_, i) => [`k${i}`, '#000000']),
+    )
+    expect(liveLayoutSchema.safeParse({ ...base, borders }).success).toBe(false)
+  })
+})
+
+describe('setBorder', () => {
+  it('sets, replaces and removes a color', () => {
+    const one = setBorder({}, 'a', '#FF0000', ['a'])
+    expect(one).toEqual({ a: '#ff0000' })
+    expect(setBorder(one, 'a', '#00ff00', ['a'])).toEqual({ a: '#00ff00' })
+    expect(setBorder(one, 'a', null, ['a'])).toEqual({})
+  })
+
+  it('makes room by dropping the colors of people not in the call first', () => {
+    const full = Object.fromEntries(
+      Array.from({ length: LIVE_TILES_MAX }, (_, i) => [`k${i}`, '#000000']),
+    )
+    const present = Object.keys(full).filter((k) => k !== 'k5')
+    const next = setBorder(full, 'new', '#ffffff', present)
+    expect(Object.keys(next)).toHaveLength(LIVE_TILES_MAX)
+    expect(next.new).toBe('#ffffff')
+    expect(next.k5).toBeUndefined()
+    expect(next.k0).toBe('#000000')
   })
 })

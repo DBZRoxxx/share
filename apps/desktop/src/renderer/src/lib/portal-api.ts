@@ -5,7 +5,7 @@ import type {
   ChatPostResponse,
 } from '@share/shared/chat'
 import type { ErrorResponse } from '@share/shared'
-import type { LiveLayout } from '@share/shared/live-layout'
+import type { LiveBackgroundResponse, LiveLayout, LiveLayoutSave } from '@share/shared/live-layout'
 import type {
   ChannelCreate,
   ChannelUpdate,
@@ -146,8 +146,17 @@ export const portalApi = {
     apiCall<void>(`/api/channels/${channelId}/voice-state`, send('POST')),
   /** The user's own Modo Live in a voice channel. */
   liveLayout: (channelId: string) => apiCall<LiveLayout>(`/api/channels/${channelId}/layout`),
-  saveLiveLayout: (channelId: string, layout: LiveLayout) =>
+  saveLiveLayout: (channelId: string, layout: LiveLayoutSave) =>
     apiCall<void>(`/api/channels/${channelId}/layout`, send('PUT', layout)),
+  /** The wallpaper behind the user's Modo Live in a voice channel (an image, sent as is). */
+  uploadLiveBackground: (channelId: string, image: Blob) =>
+    apiCall<LiveBackgroundResponse>(`/api/channels/${channelId}/layout/background`, {
+      method: 'POST',
+      body: image,
+      headers: { 'Content-Type': image.type || 'image/webp' },
+    }),
+  removeLiveBackground: (channelId: string) =>
+    apiCall<void>(`/api/channels/${channelId}/layout/background`, send('DELETE')),
 }
 
 /** Wraps account errors as chat errors, which the chat sync knows how to retry. */

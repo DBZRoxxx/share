@@ -5,6 +5,7 @@ import { and, count, eq } from 'drizzle-orm'
 import { channels } from '@/db/schema'
 import { readBody, requireChannel } from '@/lib/portals/access'
 import { toChannel } from '@/lib/portals/channels'
+import { deleteLiveBackgrounds } from '@/lib/portals/live-layout'
 import { canManageChannels } from '@/lib/portals/permissions'
 import { publishPortal } from '@/lib/realtime'
 import { routeKit } from '@/lib/route-kit'
@@ -64,6 +65,11 @@ export async function DELETE(request: Request, { params }: Params) {
   if (ctx.channel.kind === 'text') {
     void deletePrefix(`channels/${ctx.channel.id}/`).catch((error: unknown) =>
       console.warn('channel file cleanup failed', error),
+    )
+  }
+  if (ctx.channel.kind === 'voice') {
+    void deleteLiveBackgrounds(ctx.channel.id).catch((error: unknown) =>
+      console.warn('channel wallpaper cleanup failed', error),
     )
   }
   return new Response(null, { status: 204, headers: kit.CORS })

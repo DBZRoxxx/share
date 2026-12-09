@@ -23,6 +23,7 @@ import { WatchPartyPanel } from '@/music/watch-party-panel'
 import { useLiveLayout } from '@/stores/live-layout'
 import { usePrefs } from '@/stores/prefs'
 import { LiveCanvas } from './live-canvas'
+import { LiveBackgroundButton } from './live-background'
 import { MediaTile } from './media-tile'
 import { WATCH_KEY, useRoomUi } from './room-ui'
 import { asTiles, keyOf, WATCH_TILE, type StageTile } from './stage-tiles'
@@ -239,8 +240,8 @@ export function Stage({ liveChannelId }: { liveChannelId?: string } = {}) {
 
 /**
  * Top right of the stage, left to right: grid or spotlight, hide those without
- * a camera, Modo Live (voice channels) and its reset, and the music and watch
- * party panel.
+ * a camera, Modo Live (voice channels) with its wallpaper and reset, and the
+ * music and watch party panel.
  */
 function StageToolbar({
   liveChannelId,
@@ -303,6 +304,7 @@ function StageToolbar({
           <Radio />
         </StageButton>
       )}
+      {live && liveChannelId && <LiveBackgroundButton channelId={liveChannelId} />}
       {live && (
         <StageButton label="Voltar todos para o primeiro lugar livre" onClick={onResetLive}>
           <RotateCcw />
