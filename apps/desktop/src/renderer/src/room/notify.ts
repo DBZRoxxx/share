@@ -1,13 +1,14 @@
 import { toast } from 'sonner'
 import { avatarImage, avatarPhotoImage } from '@/lib/avatar-image'
 import { playSound, type SoundKind } from '@/lib/sounds'
+import { useAuth } from '@/stores/auth'
 import { useAvatars } from '@/stores/avatars'
 import { useCall } from '@/stores/call'
 import { goToCall, useNav } from '@/stores/nav'
 import { usePortals } from '@/stores/portals'
 import { usePrefs } from '@/stores/prefs'
 import { useChat } from './chat-store'
-import type { ChatNotice } from './notify-rules'
+import { quietStatus, type ChatNotice } from './notify-rules'
 import { useRoomUi } from './room-ui'
 
 /** Test hook: the e2e driver reads what was shown. */
@@ -24,6 +25,14 @@ declare global {
  */
 export function inBackground(): boolean {
   return document.hidden || !document.hasFocus()
+}
+
+/**
+ * The user is Ocupado or Offline: no notification sounds, Windows
+ * notifications or toasts (calls still ring; the taskbar count still adds up).
+ */
+export function quiet(): boolean {
+  return quietStatus(useAuth.getState().profile?.status)
 }
 
 /** The voice channel's chat is on screen (its view is open with the chat tab). */
@@ -143,6 +152,7 @@ export interface Attention {
  * the user keeps them on), or an in-app toast when it is in front.
  */
 export function notifyAttention(n: Attention) {
+  if (quiet()) return
   if (n.sound) playSound(n.sound)
   if (inBackground()) {
     if (usePrefs.getState().notifications.desktop) notifyNative(n.title, n.body, n.onClick, n.from)
@@ -158,6 +168,7 @@ export function notifyAttention(n: Attention) {
 
 /** Sound + Windows notification or toast, depending on where the user is looking. */
 export function deliverChatNotice(notice: ChatNotice) {
+  if (quiet()) return
   playSound(notice.kind)
   const { desktop } = usePrefs.getState().notifications
   if (inBackground()) {
@@ -182,7 +193,7 @@ export function deliverChatNotice(notice: ChatNotice) {
 /**
  * Someone joined or left the room: sound for everyone, plus a Windows
  * notification when the app is in the background. Returns false when the
- * user turned these off (the caller skips its toast too).
+ * user turned these off or is Ocupado/Offline (the caller skips its toast too).
  */
 export function notifyPresence(
   person: { identity: string; name: string; avatarUrl?: string | null },
@@ -190,7 +201,7 @@ export function notifyPresence(
 ): boolean {
   const { name, avatarUrl } = person
   const { joinLeave, desktop } = usePrefs.getState().notifications
-  if (!joinLeave) return false
+  if (!joinLeave || quiet()) return false
   playSound(joined ? 'join' : 'leave')
   if (inBackground() && desktop) {
     notifyNative(

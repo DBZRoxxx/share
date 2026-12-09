@@ -11,7 +11,7 @@ import { useEffect } from 'react'
 import { toast } from 'sonner'
 import { RealtimeClient } from '@/lib/realtime'
 import { playSound } from '@/lib/sounds'
-import { inBackground, notifyAttention } from '@/room/notify'
+import { inBackground, notifyAttention, quiet } from '@/room/notify'
 import { chatNotice } from '@/room/notify-rules'
 import { useAuth } from '@/stores/auth'
 import { onRing, onRingEnd, watchRings } from '@/social/ring'
@@ -171,6 +171,7 @@ function onUserEvent(event: UserEvent) {
       return
     case 'sheet-published':
       void useSheets.getState().loadTableSheets(event.channelId)
+      if (quiet()) return
       toast(`Ficha nova em ${event.tableName}: ${event.name}`, {
         id: `sheet-${event.templateId}`,
         description: 'Você já pode criar um personagem com ela no saguão da mesa.',
@@ -187,7 +188,7 @@ function onTableNote(note: TableNote) {
   const { view } = useNav.getState()
   const onScreen = view.name === 'portal' && view.channelId === note.channelId && !inBackground()
   if (onScreen) {
-    playSound('reply')
+    if (!quiet()) playSound('reply')
     return
   }
   const found = findChannel(note.channelId)
