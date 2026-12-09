@@ -1,7 +1,14 @@
 import type { PortalSummary } from '@share/shared/portal'
 import type { DmThread } from '@share/shared/social'
 import { describe, expect, it } from 'vitest'
-import { badgeText, mergeSeqs, threadUnreadCount, unseenCount, withUnread } from './unseen-logic'
+import {
+  badgeText,
+  mergeSeqs,
+  readUpTo,
+  threadUnreadCount,
+  unseenCount,
+  withUnread,
+} from './unseen-logic'
 
 const portal = (reads: Record<string, number>, mentions: Record<string, number[]>): PortalSummary =>
   ({
@@ -50,11 +57,32 @@ describe('withUnread', () => {
   it('starts the list on a thread that had none', () => {
     expect(withUnread(thread({}), [1]).unread).toEqual([1])
   })
+
+  it('drops seqs read since, so the list does not keep growing', () => {
+    const t = withUnread(thread({ readSeq: 6, unread: [2, 4, 7] }), [9])
+    expect(t.unread).toEqual([7, 9])
+  })
+})
+
+describe('readUpTo', () => {
+  it('moves the read point and drops what is behind it', () => {
+    const t = readUpTo(thread({ readSeq: 2, unread: [3, 5, 8] }), 5)
+    expect(t.readSeq).toBe(5)
+    expect(t.unread).toEqual([8])
+  })
+
+  it('keeps an older server without a list as it is', () => {
+    expect(readUpTo(thread({ readSeq: 2 }), 5).unread).toBeUndefined()
+  })
 })
 
 describe('mergeSeqs', () => {
   it('joins a refetch with what arrived live', () => {
-    expect(mergeSeqs([4, 6], [6, 9])).toEqual([4, 6, 9])
+    expect(mergeSeqs([4, 6], [6, 9], 0)).toEqual([4, 6, 9])
+  })
+
+  it('leaves out what was read', () => {
+    expect(mergeSeqs([4, 6], [6, 9], 6)).toEqual([9])
   })
 })
 
@@ -67,6 +95,14 @@ describe('unseenCount', () => {
     ]
     // c1: 12 (8 was read) · c2: 3 · d1: 2 · call: 1
     expect(unseenCount(portals, threads, 1)).toBe(5)
+  })
+
+  it('counts a message request once, however many messages it has', () => {
+    const threads = [
+      thread({ channelId: 'r1', lastSeq: 60, request: true, unread: [10, 20, 30, 40] }),
+      thread({ channelId: 'r2', lastSeq: 5, readSeq: 5, request: true, unread: [5] }),
+    ]
+    expect(unseenCount([], threads, 0)).toBe(1)
   })
 
   it('is 0 with nothing new', () => {

@@ -60,7 +60,11 @@ export function useTaskbarBadge() {
       const count = currentCount()
       if (count === shown) return
       shown = count
-      void setBadge(count, count > 0 ? badgeImage(badgeText(count)) : null)
+      setBadge(count, count > 0 ? badgeImage(badgeText(count)) : null).catch((error: unknown) => {
+        console.warn('[badge] set failed', error)
+        // The next change sends it again, even if it is the same number.
+        if (shown === count) shown = -1
+      })
     }
     update()
     const stops = [

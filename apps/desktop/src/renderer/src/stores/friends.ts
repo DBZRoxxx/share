@@ -3,7 +3,7 @@ import { create } from 'zustand'
 import { socialApi } from '@/lib/social-api'
 import { useAuth } from './auth'
 import { useAvatars } from './avatars'
-import { mergeSeqs, threadUnread, withUnread } from './unseen-logic'
+import { mergeSeqs, readUpTo, threadUnread, withUnread } from './unseen-logic'
 
 export { threadUnread, threadUnreadCount } from './unseen-logic'
 
@@ -116,7 +116,7 @@ export const useFriends = create<FriendsState>()((set, get) => ({
       const thread = s.threads.find((t) => t.channelId === channelId)
       if (!thread || thread.readSeq >= seq) return s
       return {
-        threads: s.threads.map((t) => (t === thread ? { ...t, readSeq: seq } : t)),
+        threads: s.threads.map((t) => (t === thread ? readUpTo(t, seq) : t)),
       }
     }),
 
@@ -181,14 +181,17 @@ function writeSeenRequests(keys: string[]) {
 function keepNewer(fresh: DmThread, current: DmThread[]): DmThread {
   const old = current.find((t) => t.channelId === fresh.channelId)
   if (!old) return fresh
-  // Messages seen live and not in the refetch yet are kept (read ones drop out by seq anyway).
+  const readSeq = Math.max(fresh.readSeq, old.readSeq)
+  // Messages seen live and not in the refetch yet are kept; read ones drop out.
   const unread =
-    fresh.unread || old.unread ? mergeSeqs(fresh.unread ?? [], old.unread ?? []) : undefined
+    fresh.unread || old.unread
+      ? mergeSeqs(fresh.unread ?? [], old.unread ?? [], readSeq)
+      : undefined
   return {
     ...fresh,
     unread,
     lastSeq: Math.max(fresh.lastSeq, old.lastSeq),
-    readSeq: Math.max(fresh.readSeq, old.readSeq),
+    readSeq,
     lastAt: latest(fresh.lastAt, old.lastAt),
   }
 }

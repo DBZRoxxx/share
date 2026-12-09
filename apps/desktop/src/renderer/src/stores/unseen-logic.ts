@@ -28,9 +28,12 @@ export const threadUnreadCount = (t: DmThread): number => {
   return t.unread.filter((seq) => seq > t.readSeq).length
 }
 
-/** Two lists of seqs as one, in order and without repeats. */
-export const mergeSeqs = (a: readonly number[], b: readonly number[]): number[] =>
-  [...new Set([...a, ...b])].sort((x, y) => x - y)
+/**
+ * Two lists of unread seqs as one, in order and without repeats, leaving out
+ * what was read (`readSeq`), so the list doesn't grow over a long session.
+ */
+export const mergeSeqs = (a: readonly number[], b: readonly number[], readSeq: number): number[] =>
+  [...new Set([...a, ...b])].filter((seq) => seq > readSeq).sort((x, y) => x - y)
 
 /**
  * The thread with these message seqs counted as unread, or the same thread
@@ -39,10 +42,21 @@ export const mergeSeqs = (a: readonly number[], b: readonly number[]): number[] 
 export function withUnread(thread: DmThread, seqs: readonly number[]): DmThread {
   const known = thread.unread ?? []
   const fresh = seqs.filter((seq) => seq > thread.readSeq && !known.includes(seq))
-  return fresh.length ? { ...thread, unread: mergeSeqs(known, fresh) } : thread
+  return fresh.length ? { ...thread, unread: mergeSeqs(known, fresh, thread.readSeq) } : thread
 }
 
-/** Everything the taskbar badge counts: mentions anywhere, plus Sussurro messages. */
+/** The thread read up to `seq`: the messages up to there drop out of its unread list. */
+export const readUpTo = (thread: DmThread, seq: number): DmThread => ({
+  ...thread,
+  readSeq: seq,
+  unread: thread.unread?.filter((s) => s > seq),
+})
+
+/**
+ * Everything the taskbar badge counts: mentions anywhere, plus Sussurro
+ * messages. A message request (someone who isn't an amigo yet) counts once,
+ * however many messages they send.
+ */
 export function unseenCount(
   portals: readonly PortalSummary[],
   threads: readonly DmThread[],
@@ -50,7 +64,10 @@ export function unseenCount(
 ): number {
   let n = callMentions
   for (const p of portals) n += portalMentions(p)
-  for (const t of threads) n += threadUnreadCount(t)
+  for (const t of threads) {
+    const unread = threadUnreadCount(t)
+    n += t.request ? Math.min(unread, 1) : unread
+  }
   return n
 }
 

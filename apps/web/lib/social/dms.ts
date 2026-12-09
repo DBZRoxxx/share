@@ -34,45 +34,50 @@ export async function listDms(db: Db, me: string): Promise<DmThread[]> {
     they_wrote: boolean
     unread: (string | number)[] | null
   }>(sql`
-    select * from (
-      select t.channel_id, c.room_id, c.last_seq,
-             r.last_seq as read_seq,
-             case when t.user_low = ${me}::uuid then t.user_high else t.user_low end as other,
-             case when t.user_low = ${me}::uuid then t.low_state else t.high_state end as my_state,
-             case when t.user_low = ${me}::uuid then t.high_state else t.low_state end as their_state,
-             exists (
-               select 1 from friendships f
-               where f.user_low = t.user_low and f.user_high = t.user_high
-                 and f.status = 'accepted'
-             ) as friends,
-             exists (
-               select 1 from channel_events e
-               where e.channel_id = t.channel_id and e.author_id = ${me}::uuid
-             ) as i_wrote,
-             exists (
-               select 1 from channel_events e
-               where e.channel_id = t.channel_id and e.author_id is not null
-                 and e.author_id <> ${me}::uuid
-             ) as they_wrote,
-             (select max(e.created_at) from channel_events e where e.channel_id = t.channel_id) as last_at,
-             array(
-               select e.seq from channel_events e
-               where e.channel_id = t.channel_id and e.seq > coalesce(r.last_seq, 0)
-                 and e.author_id is not null and e.author_id <> ${me}::uuid
-                 and (e.envelope::jsonb -> 'event' ->> 'kind') not in (${actionKinds})
-               order by e.seq desc
-               limit 100
-             ) as unread,
-             t.created_at
-      from dm_threads t
-      join channels c on c.id = t.channel_id
-      left join channel_reads r on r.channel_id = t.channel_id and r.user_id = ${me}::uuid
-      where t.user_low = ${me}::uuid or t.user_high = ${me}::uuid
-    ) d
-    where d.friends or d.my_state = 'accepted' or d.i_wrote
-       or (d.my_state = 'request' and d.last_seq > 0)
-    order by d.last_at desc nulls last, d.created_at desc
-    limit 100
+    -- The unread messages are looked up only for the threads listed (JSON is parsed for each).
+    select l.*,
+           array(
+             select e.seq from channel_events e
+             where e.channel_id = l.channel_id and e.seq > coalesce(l.read_seq, 0)
+               and e.author_id is not null and e.author_id <> ${me}::uuid
+               and (e.envelope::jsonb -> 'event' ->> 'kind') not in (${actionKinds})
+             order by e.seq desc
+             limit 100
+           ) as unread
+    from (
+      select * from (
+        select t.channel_id, c.room_id, c.last_seq,
+               r.last_seq as read_seq,
+               case when t.user_low = ${me}::uuid then t.user_high else t.user_low end as other,
+               case when t.user_low = ${me}::uuid then t.low_state else t.high_state end as my_state,
+               case when t.user_low = ${me}::uuid then t.high_state else t.low_state end as their_state,
+               exists (
+                 select 1 from friendships f
+                 where f.user_low = t.user_low and f.user_high = t.user_high
+                   and f.status = 'accepted'
+               ) as friends,
+               exists (
+                 select 1 from channel_events e
+                 where e.channel_id = t.channel_id and e.author_id = ${me}::uuid
+               ) as i_wrote,
+               exists (
+                 select 1 from channel_events e
+                 where e.channel_id = t.channel_id and e.author_id is not null
+                   and e.author_id <> ${me}::uuid
+               ) as they_wrote,
+               (select max(e.created_at) from channel_events e where e.channel_id = t.channel_id) as last_at,
+               t.created_at
+        from dm_threads t
+        join channels c on c.id = t.channel_id
+        left join channel_reads r on r.channel_id = t.channel_id and r.user_id = ${me}::uuid
+        where t.user_low = ${me}::uuid or t.user_high = ${me}::uuid
+      ) d
+      where d.friends or d.my_state = 'accepted' or d.i_wrote
+         or (d.my_state = 'request' and d.last_seq > 0)
+      order by d.last_at desc nulls last, d.created_at desc
+      limit 100
+    ) l
+    order by l.last_at desc nulls last, l.created_at desc
   `)
   const people = new Map(
     (await userSummaries(db, [...new Set(rows.rows.map((r) => r.other))])).map((u) => [u.id, u]),
