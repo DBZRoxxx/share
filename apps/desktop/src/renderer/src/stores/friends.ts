@@ -3,6 +3,9 @@ import { create } from 'zustand'
 import { socialApi } from '@/lib/social-api'
 import { useAuth } from './auth'
 import { useAvatars } from './avatars'
+import { mergeSeqs, threadUnread, withUnread } from './unseen-logic'
+
+export { threadUnread, threadUnreadCount } from './unseen-logic'
 
 /**
  * Amigos, requests and Sussurros, kept current by the user's realtime
@@ -26,6 +29,8 @@ interface FriendsState {
   /** Opens (creating if needed) the Sussurro with someone. */
   openThread: (userId: string) => Promise<DmThread>
   bumpThread: (channelId: string, seq: number) => void
+  /** Messages from the other person arrived (seqs): they count until read. */
+  addUnread: (channelId: string, seqs: number[]) => void
   markRead: (channelId: string, seq: number) => void
   /** Accepts a message request (it joins Mensagens diretas) or refuses it (it goes away). */
   respond: (channelId: string, state: 'accepted' | 'ignored') => Promise<void>
@@ -98,6 +103,14 @@ export const useFriends = create<FriendsState>()((set, get) => ({
       return { threads: [bumped, ...s.threads.filter((t) => t !== thread)] }
     }),
 
+  addUnread: (channelId, seqs) =>
+    set((s) => {
+      const thread = s.threads.find((t) => t.channelId === channelId)
+      const next = thread && withUnread(thread, seqs)
+      if (!next || next === thread) return s
+      return { threads: s.threads.map((t) => (t === thread ? next : t)) }
+    }),
+
   markRead: (channelId, seq) =>
     set((s) => {
       const thread = s.threads.find((t) => t.channelId === channelId)
@@ -168,8 +181,12 @@ function writeSeenRequests(keys: string[]) {
 function keepNewer(fresh: DmThread, current: DmThread[]): DmThread {
   const old = current.find((t) => t.channelId === fresh.channelId)
   if (!old) return fresh
+  // Messages seen live and not in the refetch yet are kept (read ones drop out by seq anyway).
+  const unread =
+    fresh.unread || old.unread ? mergeSeqs(fresh.unread ?? [], old.unread ?? []) : undefined
   return {
     ...fresh,
+    unread,
     lastSeq: Math.max(fresh.lastSeq, old.lastSeq),
     readSeq: Math.max(fresh.readSeq, old.readSeq),
     lastAt: latest(fresh.lastAt, old.lastAt),
@@ -187,8 +204,6 @@ function rememberAvatars(people: { id: string; avatarUrl: string | null }[]) {
   const { set } = useAvatars.getState()
   for (const p of people) set(p.id, p.avatarUrl)
 }
-
-export const threadUnread = (t: DmThread) => t.lastSeq > t.readSeq
 
 /**
  * Who the Sussurro with the newest message is with (message requests left

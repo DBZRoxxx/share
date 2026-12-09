@@ -8,6 +8,7 @@ import { ScreenErrorBoundary } from '@/components/error-boundary'
 import { Logo } from '@/components/logo'
 import { TitleBar } from '@/components/title-bar'
 import { TooltipProvider } from '@/components/ui/primitives'
+import { useTaskbarBadge } from '@/lib/taskbar-badge'
 import { usePortalsLive } from '@/portal/live'
 import { PortalSwitcher } from '@/portal/portal-switcher'
 import { UserCardDialog } from '@/components/user-card'
@@ -175,6 +176,7 @@ export function App() {
   useDeepLinks()
   useShell()
   usePortalsLive()
+  useTaskbarBadge()
   usePresenceBeat()
 
   return (

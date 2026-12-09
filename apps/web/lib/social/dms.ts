@@ -1,4 +1,5 @@
 import { createRoomId } from '@share/shared'
+import { CHAT_ACTION_KINDS } from '@share/shared/chat'
 import type { DmThread } from '@share/shared/social'
 import { and, eq, sql } from 'drizzle-orm'
 import type { Db } from '@/db'
@@ -15,6 +16,10 @@ import { userSummaries } from './store'
  * them yet.
  */
 export async function listDms(db: Db, me: string): Promise<DmThread[]> {
+  const actionKinds = sql.join(
+    CHAT_ACTION_KINDS.map((k) => sql`${k}`),
+    sql`, `,
+  )
   const rows = await db.execute<{
     channel_id: string
     room_id: string
@@ -27,6 +32,7 @@ export async function listDms(db: Db, me: string): Promise<DmThread[]> {
     friends: boolean
     i_wrote: boolean
     they_wrote: boolean
+    unread: (string | number)[] | null
   }>(sql`
     select * from (
       select t.channel_id, c.room_id, c.last_seq,
@@ -49,6 +55,14 @@ export async function listDms(db: Db, me: string): Promise<DmThread[]> {
                  and e.author_id <> ${me}::uuid
              ) as they_wrote,
              (select max(e.created_at) from channel_events e where e.channel_id = t.channel_id) as last_at,
+             array(
+               select e.seq from channel_events e
+               where e.channel_id = t.channel_id and e.seq > coalesce(r.last_seq, 0)
+                 and e.author_id is not null and e.author_id <> ${me}::uuid
+                 and (e.envelope::jsonb -> 'event' ->> 'kind') not in (${actionKinds})
+               order by e.seq desc
+               limit 100
+             ) as unread,
              t.created_at
       from dm_threads t
       join channels c on c.id = t.channel_id
@@ -73,6 +87,7 @@ export async function listDms(db: Db, me: string): Promise<DmThread[]> {
         other,
         lastSeq: Number(r.last_seq),
         readSeq: Number(r.read_seq ?? 0),
+        unread: (r.unread ?? []).map(Number).sort((a, b) => a - b),
         lastAt: r.last_at ? new Date(r.last_at).toISOString() : null,
         request: r.my_state === 'request' && !r.friends && !r.i_wrote,
         awaiting: r.their_state !== 'accepted' && !r.friends && !r.they_wrote && r.i_wrote,

@@ -30,6 +30,7 @@ import {
 } from './notifications'
 import { consumeResume } from './resume'
 import { getSettings, updateSettings } from './settings'
+import { applyTaskbarBadge, setTaskbarBadge } from './taskbar-badge'
 import { AppTray } from './tray'
 import {
   applyUpdate,
@@ -200,6 +201,7 @@ function createWindow() {
   // The app lives in the tray for days: look for updates when the user comes back to it.
   win.on('show', checkIfStale)
   win.on('show', () => void offerAdminGamesSetup())
+  win.on('show', () => applyTaskbarBadge(win))
   win.on('focus', checkIfStale)
 
   // Closing hides to the notification area so a call keeps going.
@@ -365,6 +367,9 @@ function registerIpc() {
   })
   ipcMain.handle(IPC.notificationDiagnose, () => diagnoseNotifications())
   ipcMain.handle(IPC.notificationSettings, () => openNotificationSettings())
+  ipcMain.handle(IPC.setBadge, (_e, count: unknown, image: unknown) =>
+    setTaskbarBadge(mainWindow, count, image),
+  )
   ipcMain.handle(IPC.setRoom, (_e, roomId: unknown, name: unknown) => {
     tray.setRoom(
       typeof roomId === 'string' && roomId ? roomId : null,

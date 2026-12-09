@@ -149,11 +149,16 @@ export const chatEventSchema = z.union([chatPayloadSchema, chatActionSchema])
 
 export type ChatEvent = ChatPayload | ChatAction
 
+/** Event kinds that change a message instead of being one (the server's SQL uses them too). */
+export const CHAT_ACTION_KINDS = [
+  'react',
+  'edit',
+  'delete',
+  'file-ready',
+] as const satisfies readonly ChatAction['kind'][]
+
 export const isChatAction = (event: ChatEvent): event is ChatAction =>
-  event.kind === 'react' ||
-  event.kind === 'edit' ||
-  event.kind === 'delete' ||
-  event.kind === 'file-ready'
+  (CHAT_ACTION_KINDS as readonly string[]).includes(event.kind)
 
 /** An event with its author, as stored on the server and replayed by clients. */
 export interface ChatEnvelope {
