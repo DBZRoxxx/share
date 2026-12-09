@@ -224,9 +224,10 @@ export const channelReads = pgTable(
 )
 
 /**
- * Someone's Modo Live in a voice channel: whether it is on and where they
- * pinned each tile of the call (see packages/shared/src/live-layout.ts). Only
- * that person sees it.
+ * Someone's Modo Live in a voice channel: whether it is on, where they pinned
+ * each tile of the call, each tile's border color and the wallpaper (a public
+ * Blob URL, under live-backgrounds/<channel>/<user>/). See
+ * packages/shared/src/live-layout.ts. Only that person sees it.
  */
 export const voiceLayouts = pgTable(
   'voice_layouts',
@@ -239,6 +240,8 @@ export const voiceLayouts = pgTable(
       .references(() => channels.id, { onDelete: 'cascade' }),
     live: boolean('live').notNull().default(false),
     tiles: jsonb('tiles').$type<LiveTile[]>().notNull().default([]),
+    borders: jsonb('borders').$type<Record<string, string>>().notNull().default({}),
+    background: text('background'),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.channelId] })],

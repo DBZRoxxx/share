@@ -5,7 +5,8 @@ import { z } from 'zod'
  * shared screens, the watch party) where they want on their own screen, so a
  * stream always shows everyone in the same place. Tiles snap to an invisible
  * grid of square cells over a 16:9 stage; the layout is saved per person and
- * per channel.
+ * per channel. Each tile can have its own border color, and the stage can
+ * have a wallpaper behind the tiles.
  */
 
 export const LIVE_COLS = 32
@@ -14,6 +15,11 @@ export const LIVE_MIN_W = 4
 export const LIVE_MIN_H = 3
 export const LIVE_TILES_MAX = 64
 export const LIVE_KEY_MAX = 120
+
+/** The wallpaper: the app sends it as WebP, at most this long on its longest side. */
+export const LIVE_BG_TYPES = ['image/webp', 'image/png', 'image/jpeg'] as const
+export const LIVE_BG_MAX_BYTES = 4 * 1024 * 1024
+export const LIVE_BG_MAX_SIDE = 2560
 
 export interface LiveRect {
   x: number
@@ -27,19 +33,39 @@ export interface LiveTile extends LiveRect {
   key: string
 }
 
-/** Someone's Modo Live in one channel. `tiles` go bottom to top: the last one is drawn on top. */
+/**
+ * Someone's Modo Live in one channel. `tiles` go bottom to top: the last one is
+ * drawn on top. `borders` maps a tile's key to its border color (`#rrggbb`);
+ * apart from the tiles, so moving or resetting them keeps the colors.
+ * `background` is the wallpaper's URL, only ever set by the upload route.
+ */
 export interface LiveLayout {
   live: boolean
   tiles: LiveTile[]
+  borders: Record<string, string>
+  background: string | null
 }
 
-export const EMPTY_LIVE_LAYOUT: LiveLayout = { live: false, tiles: [] }
+/** What uploading a wallpaper answers. */
+export interface LiveBackgroundResponse {
+  background: string
+}
+
+export const EMPTY_LIVE_LAYOUT: LiveLayout = {
+  live: false,
+  tiles: [],
+  borders: {},
+  background: null,
+}
 
 const cell = (max: number) => z.number().int().min(0).max(max)
+const keySchema = z.string().min(1).max(LIVE_KEY_MAX)
+
+export const hexColorSchema = z.string().regex(/^#[0-9a-f]{6}$/i, 'Cor inválida')
 
 export const liveTileSchema = z
   .object({
-    key: z.string().min(1).max(LIVE_KEY_MAX),
+    key: keySchema,
     x: cell(LIVE_COLS - LIVE_MIN_W),
     y: cell(LIVE_ROWS - LIVE_MIN_H),
     w: z.number().int().min(LIVE_MIN_W).max(LIVE_COLS),
@@ -53,7 +79,15 @@ export const liveLayoutSchema = z.object({
     .array(liveTileSchema)
     .max(LIVE_TILES_MAX)
     .refine((tiles) => new Set(tiles.map((t) => t.key)).size === tiles.length, 'Bloco repetido'),
+  borders: z
+    .record(keySchema, hexColorSchema)
+    .refine((b) => Object.keys(b).length <= LIVE_TILES_MAX, 'Cores demais')
+    // Apps from before the colors don't send them: their saves keep the colors.
+    .optional(),
 })
+
+/** What the app saves with PUT: everything but the wallpaper, which has its own route. */
+export type LiveLayoutSave = z.infer<typeof liveLayoutSchema>
 
 /** Default size of a new tile: cameras smaller, screens and the watch party 16:9. */
 export function defaultSize(key: string): { w: number; h: number } {
@@ -133,4 +167,41 @@ export function trimTiles(tiles: LiveTile[], present: Iterable<string>): LiveTil
 /** Moves (or resizes) a tile and puts it on top of the others. */
 export function moveTile(tiles: LiveTile[], key: string, rect: LiveRect): LiveTile[] {
   return [...tiles.filter((t) => t.key !== key), { key, ...clampRect(rect) }]
+}
+
+/**
+ * Sets (or, with `null`, removes) a tile's border color. Keeps the map under
+ * LIVE_TILES_MAX: the colors of people not in the call go first.
+ */
+export function setBorder(
+  borders: Record<string, string>,
+  key: string,
+  color: string | null,
+  present: Iterable<string>,
+): Record<string, string> {
+  const next = { ...borders }
+  delete next[key]
+  if (color === null) return next
+  next[key] = color.toLowerCase()
+  const keys = Object.keys(next)
+  let extra = keys.length - LIVE_TILES_MAX
+  if (extra <= 0) return next
+  const here = new Set(present)
+  here.add(key)
+  for (const k of keys) {
+    if (extra <= 0) break
+    if (!here.has(k)) {
+      delete next[k]
+      extra--
+    }
+  }
+  // Everyone is here and still too many: drop the oldest ones.
+  for (const k of Object.keys(next)) {
+    if (extra <= 0) break
+    if (k !== key) {
+      delete next[k]
+      extra--
+    }
+  }
+  return next
 }

@@ -10,6 +10,7 @@ import {
   type VttAssetKind,
 } from '@share/shared/vtt'
 import { vttApi } from '@/lib/vtt-api'
+import { InvalidImageError, toWebp } from '@/lib/webp'
 
 /**
  * Sending a map or token to the Portal's library. Images become WebP here
@@ -38,21 +39,6 @@ async function measureVideo(file: File): Promise<{ width: number; height: number
   } finally {
     URL.revokeObjectURL(url)
   }
-}
-
-/** The image as WebP, at most `maxSide` on its longest side. */
-async function toWebp(file: File, maxSide: number) {
-  const bitmap = await createImageBitmap(file).catch(() => {
-    throw new VttUploadError('Imagem inválida.')
-  })
-  const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height))
-  const width = Math.round(bitmap.width * scale)
-  const height = Math.round(bitmap.height * scale)
-  const canvas = new OffscreenCanvas(width, height)
-  canvas.getContext('2d')!.drawImage(bitmap, 0, 0, width, height)
-  bitmap.close()
-  const blob = await canvas.convertToBlob({ type: 'image/webp', quality: 0.9 })
-  return { blob, width, height }
 }
 
 export async function uploadAsset(
@@ -91,7 +77,12 @@ export async function uploadAsset(
     size = { width: bitmap.width, height: bitmap.height }
     bitmap.close()
   } else {
-    const converted = await toWebp(file, kind === 'token' ? TOKEN_MAX_SIDE : VTT_IMAGE_MAX_SIDE)
+    const converted = await toWebp(
+      file,
+      kind === 'token' ? TOKEN_MAX_SIDE : VTT_IMAGE_MAX_SIDE,
+    ).catch((e: unknown) => {
+      throw e instanceof InvalidImageError ? new VttUploadError(e.message) : e
+    })
     body = converted.blob
     contentType = 'image/webp'
     size = { width: converted.width, height: converted.height }

@@ -11,8 +11,10 @@ import {
   type LiveTile,
 } from '@share/shared/live-layout'
 import { Track } from 'livekit-client'
-import { GripHorizontal } from 'lucide-react'
+import { GripHorizontal, Palette } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { ColorPicker } from '@/components/ui/color-picker'
+import { Popover, PopoverContent, PopoverTrigger, Tooltip } from '@/components/ui/primitives'
 import { useElementSize } from '@/lib/use-element-size'
 import { cn } from '@/lib/utils'
 import { WatchTile } from '@/music/watch-tile'
@@ -23,7 +25,12 @@ import { keyOf, type StageTile } from './stage-tiles'
 /** Pixels the pointer must move before a drag starts, so a click or double-click still works. */
 const DRAG_THRESHOLD = 4
 const NO_TILES: LiveTile[] = []
+const NO_BORDERS: Record<string, string> = {}
 const FILL: CSSProperties = { width: '100%', height: '100%' }
+/** Width of a tile's colored border: the wrapper's padding, painted. */
+const BORDER = 3
+/** Inside a border the tile's corners follow the border's inner curve. */
+const FILL_BORDERED: CSSProperties = { ...FILL, borderRadius: 12 - BORDER }
 /** Controls inside a tile (volume, buttons) never start a drag. */
 const INTERACTIVE = 'button, input, a, [role="slider"], [data-no-drag]'
 
@@ -60,7 +67,8 @@ const sameRect = (a: LiveRect, b: LiveRect) =>
  * move it, its corner to resize it; on release it snaps to an invisible grid
  * (a dashed outline shows where while dragging). The tile moved last goes on
  * top. People who left keep their place empty, newcomers take the first free
- * one.
+ * one. Each tile can have a colored border (the palette at its top left), and
+ * the stage shows the user's wallpaper behind the tiles.
  */
 export function LiveCanvas({
   channelId,
@@ -76,6 +84,8 @@ export function LiveCanvas({
   const cell = stage.width / LIVE_COLS
   const saved = useLiveLayout((s) => s.byChannel[channelId]?.tiles ?? NO_TILES)
   const setTiles = useLiveLayout((s) => s.setTiles)
+  const borders = useLiveLayout((s) => s.byChannel[channelId]?.borders ?? NO_BORDERS)
+  const background = useLiveLayout((s) => s.byChannel[channelId]?.background ?? null)
   const canvasRef = useRef<HTMLDivElement>(null)
   const els = useRef(new Map<string, HTMLDivElement>())
   const [ghost, setGhost] = useState<LiveRect | null>(null)
@@ -96,6 +106,8 @@ export function LiveCanvas({
   const byKey = new Map(placed.map((t, i) => [t.key, { rect: t, z: i + 1 }]))
 
   const commit = (key: string, rect: LiveRect) => setTiles(channelId, moveTile(placed, key, rect))
+  const setBorder = (key: string, color: string | null) =>
+    useLiveLayout.getState().setBorder(channelId, key, color, tiles.map(keyOf))
 
   const onPointerDown = (
     e: React.PointerEvent<HTMLElement>,
@@ -195,14 +207,20 @@ export function LiveCanvas({
       <div
         ref={canvasRef}
         aria-label="Palco do Modo Live"
-        className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 [&[data-dragging]_iframe]:pointer-events-none"
-        style={{ width: stage.width, height: stage.height }}
+        className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-xl bg-cover bg-center [&[data-dragging]_iframe]:pointer-events-none"
+        style={{
+          width: stage.width,
+          height: stage.height,
+          backgroundImage: background ? `url("${encodeURI(background)}")` : undefined,
+        }}
       >
         {cell > 0 &&
           tiles.map((tile) => {
             const key = keyOf(tile)
             const at = byKey.get(key)
             if (!at) return null
+            const border = borders[key]
+            const fill = border ? FILL_BORDERED : FILL
             return (
               <div
                 key={key}
@@ -216,13 +234,18 @@ export function LiveCanvas({
                 onPointerDown={(e) => onPointerDown(e, key, 'move')}
                 onKeyDown={(e) => onKeyDown(e, key)}
                 className={cn(
-                  'group/live focus-visible:ring-accent absolute touch-none rounded-xl p-[3px] outline-none focus-visible:ring-2',
+                  'group/live focus-visible:ring-accent absolute touch-none rounded-xl outline-none focus-visible:ring-2',
                   dragKey === key ? 'cursor-grabbing' : 'cursor-grab',
                 )}
-                style={{ ...toPx(at.rect, cell), zIndex: dragKey === key ? 1000 : at.z }}
+                style={{
+                  ...toPx(at.rect, cell),
+                  zIndex: dragKey === key ? 1000 : at.z,
+                  padding: BORDER,
+                  background: border,
+                }}
               >
                 {tile.kind === 'watch' ? (
-                  <WatchTile variant="main" clickToSpotlight={false} style={FILL} />
+                  <WatchTile variant="main" clickToSpotlight={false} style={fill} />
                 ) : (
                   <MediaTile
                     trackRef={tile.ref}
@@ -230,9 +253,10 @@ export function LiveCanvas({
                     clickToSpotlight={false}
                     fit={tile.ref.source === Track.Source.Camera ? 'cover' : 'contain'}
                     hasScreenAudio={screenAudio.has(tile.ref.participant.identity)}
-                    style={FILL}
+                    style={fill}
                   />
                 )}
+                <BorderButton color={border ?? null} onChange={(c) => setBorder(key, c)} />
                 {tile.kind === 'watch' && (
                   // The player is an iframe that keeps the pointer: drag the watch party by this grip.
                   <div
@@ -262,5 +286,49 @@ export function LiveCanvas({
         )}
       </div>
     </div>
+  )
+}
+
+/** Top left of a tile: its border color, picked from the palette or typed. */
+function BorderButton({
+  color,
+  onChange,
+}: {
+  color: string | null
+  onChange: (color: string | null) => void
+}) {
+  const label = color ? `Cor da borda (${color})` : 'Cor da borda'
+  return (
+    <Popover>
+      <Tooltip content={label} side="bottom">
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            aria-label={label}
+            onDoubleClick={(e) => e.stopPropagation()}
+            className="absolute top-3 left-3 z-10 flex size-8 items-center justify-center rounded-lg bg-black/55 text-white opacity-0 backdrop-blur transition-[opacity,background-color] group-hover/live:opacity-100 hover:bg-black/80 focus-visible:opacity-100 data-[state=open]:opacity-100 [&_svg]:size-4"
+          >
+            <Palette />
+            {color && (
+              <span
+                aria-hidden
+                className="absolute right-1 bottom-1 size-2 rounded-full ring-1 ring-white/80"
+                style={{ background: color }}
+              />
+            )}
+          </button>
+        </PopoverTrigger>
+      </Tooltip>
+      {/* data-no-drag: React bubbles the popover's pointer events up to the tile. */}
+      <PopoverContent data-no-drag align="start" className="p-3">
+        <p className="mb-2 text-sm font-semibold">Cor da borda</p>
+        <ColorPicker
+          value={color}
+          onChange={onChange}
+          onClear={() => onChange(null)}
+          clearLabel="Sem borda"
+        />
+      </PopoverContent>
+    </Popover>
   )
 }
