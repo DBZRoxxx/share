@@ -433,6 +433,18 @@ export type UserEvent =
       name: string
       tableName: string
     }
+  /**
+   * A message in a voice channel's chat mentions the person, who is not in the
+   * call (those in it hear of it there). `seq` is the message's place in the
+   * call chat's log; the mention stays until the person reads that chat.
+   */
+  | {
+      type: 'voice-mention'
+      portalId: string
+      channelId: string
+      seq: number
+      envelope: ChatEnvelope
+    }
 
 export const portalEventSchema = z.custom<PortalEvent>(
   (v) => typeof v === 'object' && v !== null && typeof (v as { type?: unknown }).type === 'string',
