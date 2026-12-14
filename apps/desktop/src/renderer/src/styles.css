@@ -125,3 +125,51 @@
 @utility titlebar-safe {
   padding-right: calc(100vw - env(titlebar-area-width, 100vw) + 8px);
 }
+
+/* "Typing…": a parchment speech bubble whose three dots rise in turn (room/typing-indicator.tsx). */
+@layer components {
+  .typing-bubble {
+    animation: typing-bob 2.4s ease-in-out infinite;
+    transform-origin: 20% 100%;
+  }
+  .typing-dot {
+    animation: typing-dot 1.2s ease-in-out infinite;
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+  .typing-dot:nth-of-type(2) {
+    animation-delay: 0.15s;
+  }
+  .typing-dot:nth-of-type(3) {
+    animation-delay: 0.3s;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .typing-bubble,
+    .typing-dot {
+      animation: none;
+    }
+  }
+}
+
+@keyframes typing-dot {
+  0%,
+  60%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.45;
+  }
+  30% {
+    transform: translateY(-2.5px);
+    opacity: 1;
+  }
+}
+
+@keyframes typing-bob {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(-4deg);
+  }
+}

@@ -4,6 +4,7 @@ import {
   userRealtimeChannel,
   type ChannelMessages,
   type PortalEvent,
+  type TypingSignal,
   type UserEvent,
 } from '@share/shared/portal'
 import type { TableNote } from '@share/shared/table'
@@ -13,6 +14,7 @@ import { RealtimeClient } from '@/lib/realtime'
 import { playSound } from '@/lib/sounds'
 import { inBackground, notifyAttention, quiet } from '@/room/notify'
 import { chatNotice } from '@/room/notify-rules'
+import { setTyping } from '@/room/typing'
 import { useAuth } from '@/stores/auth'
 import { onRing, onRingEnd, watchRings } from '@/social/ring'
 import { useCall } from '@/stores/call'
@@ -28,6 +30,8 @@ import { usePortalUi } from './portal-ui'
 
 /** Safety net for missed realtime events. */
 const POLL_MS = 90_000
+/** Typing signals older than this were replayed after a reconnect (some clock skew allowed). */
+const TYPING_STALE_MS = 15_000
 /** A voice token is handed out before the person is in the room: look again a bit later. */
 const VOICE_RECHECK_MS = [1500, 5000]
 
@@ -172,6 +176,9 @@ function onUserEvent(event: UserEvent) {
     case 'voice-mention':
       onVoiceMention(event)
       return
+    case 'typing':
+      onTyping(event)
+      return
     case 'sheet-published':
       void useSheets.getState().loadTableSheets(event.channelId)
       if (quiet()) return
@@ -297,6 +304,9 @@ function onPortalEvent(portalId: string, event: PortalEvent) {
     case 'vtt-fog':
       useVtt.getState().onFogReset(event.sceneId)
       return
+    case 'typing':
+      onTyping(event)
+      return
     case 'members':
       void store.refreshPortal(portalId)
       if (store.members[portalId]) void store.loadMembers(portalId)
@@ -321,6 +331,16 @@ function onPortalEvent(portalId: string, event: PortalEvent) {
       return
     }
   }
+}
+
+/** Someone is typing in a channel or a Sussurro the user can see. */
+function onTyping(signal: TypingSignal) {
+  if (signal.from.id === useAuth.getState().profile?.id) return
+  if (Date.now() - signal.ts > TYPING_STALE_MS) return
+  const known =
+    !!findChannel(signal.channelId) ||
+    useFriends.getState().threads.some((t) => t.channelId === signal.channelId)
+  if (known) setTyping(signal.channelId, signal.from.id, signal.from.nickname)
 }
 
 /** Is the user looking at this text channel right now? */

@@ -49,6 +49,8 @@ import type { ChatStore, StagedFile } from './chat-store'
 import { NameAvatar } from './media-tile'
 import { completeMention, mentionQueryAt, rankMentions } from './mention-suggest'
 import { stageFiles } from './stage-files'
+import { useTypers } from './typing'
+import { TypingIndicator } from './typing-indicator'
 import { EmojiPicker } from './emoji-picker'
 import { GifPicker } from './gif-picker'
 
@@ -75,6 +77,8 @@ export function ChatPanel() {
   const [toDelete, setToDelete] = useState<ChatMessage | null>(null)
   const [viewing, setViewing] = useState<{ file: Attachment; url: string } | null>(null)
   const [dragging, setDragging] = useState(false)
+  const typers = useTypers(chat.id, localIdentity)
+  const typing = typers.people.length > 0
 
   const nameOf = useCallback(
     (identity: string) => {
@@ -175,6 +179,12 @@ export function ChatPanel() {
     }
   }, [report])
 
+  // The typing indicator makes room under the last message: keep it in view.
+  useLayoutEffect(() => {
+    const el = listRef.current
+    if (el && atBottomRef.current) el.scrollTop = el.scrollHeight
+  }, [typing])
+
   // Images grow when they load: keep the bottom in view.
   useEffect(() => {
     const el = listRef.current
@@ -263,7 +273,10 @@ export function ChatPanel() {
         <div
           ref={listRef}
           onScroll={onScroll}
-          className="scrollbar-on-hover h-full overflow-y-auto px-3 pt-3 pb-2 select-text"
+          className={cn(
+            'scrollbar-on-hover h-full overflow-y-auto px-3 pt-3 select-text',
+            typing ? 'pb-12' : 'pb-2',
+          )}
           role="log"
           aria-live="polite"
           aria-label="Mensagens do chat"
@@ -280,11 +293,16 @@ export function ChatPanel() {
             rows
           )}
         </div>
+        <TypingIndicator summary={typers} />
         {showJump && (
           <button
             type="button"
             onClick={jump}
-            className="bg-accent hover:bg-accent-hover animate-fade-in text-accent-fg absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium shadow-lg"
+            className={cn(
+              'bg-accent hover:bg-accent-hover animate-fade-in text-accent-fg absolute bottom-3 z-20 flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium shadow-lg',
+              // Someone typing sits on the left: step aside to the right.
+              typing ? 'right-3' : 'left-1/2 -translate-x-1/2',
+            )}
           >
             <ArrowDown className="size-3.5" /> Novas mensagens
           </button>
@@ -679,6 +697,8 @@ function Composer() {
             setValue(e.target.value)
             setCaret(e.target.selectionStart)
             setActive(-1)
+            // Editing an old message is not writing a new one.
+            if (e.target.value.trim() && !chat.store.getState().editing) chat.actions.typing()
           }}
           onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
           onPaste={(e) => {

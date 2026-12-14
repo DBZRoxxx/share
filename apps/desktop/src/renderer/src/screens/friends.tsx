@@ -685,6 +685,7 @@ function WhisperThread({ thread, isFriend }: { thread: DmThread; isFriend: boole
       nameOf: (identity) => (identity === other.id ? other.nickname : null),
       placeholder: `Sussurrar para ${other.nickname}`,
       audience: 'no Sussurro',
+      oneOnOne: true,
     }),
     [thread.channelId, conversation, myId, other.id, other.nickname],
   )

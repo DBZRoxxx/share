@@ -5,6 +5,7 @@ import { registerFiles, resetAttachments } from '@/room/attachments'
 import type { ChatSender } from '@/room/chat-context'
 import { loadRoom, outboxAdd, outboxRemove, saveEnvelopes } from '@/room/chat-cache'
 import { createChatStore, type ChatStore } from '@/room/chat-store'
+import { clearTyping } from '@/room/typing'
 
 const PULL_INTERVAL_MS = 60_000
 const MAX_BACKOFF_MS = 30_000
@@ -87,6 +88,8 @@ export class ChannelConversation implements ChatSender {
   receive(envelopes: StoredEnvelope[]) {
     if (!envelopes.length) return
     this.remember(envelopes)
+    // Their message arrived: they are no longer typing it.
+    for (const e of envelopes) if (!isChatAction(e.event)) clearTyping(this.roomId, e.from)
     const changed = this.store.getState().apply(envelopes)
     void saveEnvelopes(this.roomId, envelopes)
     const seqs = envelopes.map((e) => e.seq).sort((a, b) => a - b)
@@ -111,6 +114,11 @@ export class ChannelConversation implements ChatSender {
     this.outbox.push(event)
     void outboxAdd(this.roomId, event)
     this.scheduleFlush(0)
+  }
+
+  typing() {
+    if (this.disposed || !navigator.onLine) return
+    void channelApi.typing(this.roomId).catch(() => undefined)
   }
 
   /** Newest seq loaded so far. */

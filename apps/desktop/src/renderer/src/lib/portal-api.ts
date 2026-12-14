@@ -177,6 +177,8 @@ export const channelApi = {
     chatCall<ChatPostResponse>(`/api/channels/${channelId}/events`, send('POST', { events })),
   read: (channelId: string, seq: number) =>
     chatCall<void>(`/api/channels/${channelId}/read`, send('POST', { seq })),
+  /** The user is typing there (the others are told; nothing is stored). */
+  typing: (channelId: string) => chatCall<void>(`/api/channels/${channelId}/typing`, send('POST')),
   fileUrl: async (channelId: string, fileId: string) =>
     (
       await chatCall<ChatFileUrlResponse>(

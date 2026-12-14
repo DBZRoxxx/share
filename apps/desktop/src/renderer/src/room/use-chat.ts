@@ -7,18 +7,19 @@ import {
   type ChatHistory,
 } from '@share/shared/chat'
 import { mentionsMe } from '@share/shared/mentions'
-import { RoomEvent, type Participant, type Room } from 'livekit-client'
+import { RoomEvent, type Participant, type RemoteParticipant, type Room } from 'livekit-client'
 import { useEffect, useMemo } from 'react'
 import { chatApi } from '@/lib/chat-api'
 import { forgetAttachment, registerFiles, resetAttachments } from './attachments'
 import { makeChatActions, type ChatBackend } from './chat-context'
 import { useChat } from './chat-store'
-import { ChatSync, TOPIC_CHAT } from './chat-sync'
+import { ChatSync, TOPIC_CHAT, TOPIC_TYPING } from './chat-sync'
 import { stageFiles } from './stage-files'
 import { displayName } from './media-tile'
 import { deliverChatNotice } from './notify'
 import { chatNotice } from './notify-rules'
 import { useRoomUi } from './room-ui'
+import { clearConversation, clearTyping, setTyping } from './typing'
 import { useAuth } from '@/stores/auth'
 import { useCall } from '@/stores/call'
 import { usePortals } from '@/stores/portals'
@@ -124,6 +125,20 @@ export function useChatTransport(room: Room, roomId: string, seed: ChatEnvelope[
     }
     room.on(RoomEvent.ParticipantNameChanged, onName)
 
+    // Who is typing in the call's chat.
+    const onData = (
+      _payload: Uint8Array,
+      participant?: RemoteParticipant,
+      _kind?: unknown,
+      topic?: string,
+    ) => {
+      if (topic !== TOPIC_TYPING || !participant) return
+      setTyping(roomId, participant.identity, displayName(participant))
+    }
+    const onLeft = (p: RemoteParticipant) => clearTyping(roomId, p.identity)
+    room.on(RoomEvent.DataReceived, onData)
+    room.on(RoomEvent.ParticipantDisconnected, onLeft)
+
     // Files dropped anywhere in the room go to the chat (and never navigate the window),
     // except where something else took them (a drop zone of its own) and inside dialogs,
     // which are about something else (the painel de sons' file, a PDF to import…).
@@ -150,6 +165,9 @@ export function useChatTransport(room: Room, roomId: string, seed: ChatEnvelope[
       room.unregisterTextStreamHandler(TOPIC_CHAT)
       room.unregisterRpcMethod(RPC_HISTORY)
       room.off(RoomEvent.ParticipantNameChanged, onName)
+      room.off(RoomEvent.DataReceived, onData)
+      room.off(RoomEvent.ParticipantDisconnected, onLeft)
+      clearConversation(roomId)
       window.removeEventListener('dragover', onDragOver)
       window.removeEventListener('drop', onDrop)
       stopFiles()
