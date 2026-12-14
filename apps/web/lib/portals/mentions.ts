@@ -58,6 +58,13 @@ export async function unreadMentions(
   return out
 }
 
+/** All of a person's mentions in a channel (a voice channel's chat was read). */
+export async function dropAllMentions(db: Db, userId: string, channelId: string) {
+  await db
+    .delete(channelMentions)
+    .where(and(eq(channelMentions.userId, userId), eq(channelMentions.channelId, channelId)))
+}
+
 /** Read mentions are no longer needed. */
 export async function dropReadMentions(db: Db, userId: string, channelId: string, seq: number) {
   await db

@@ -16,6 +16,7 @@ const portal = (reads: Record<string, number>, mentions: Record<string, number[]
     channels: [
       { id: 'c1', kind: 'text', lastSeq: 20 },
       { id: 'c2', kind: 'text', lastSeq: 20 },
+      { id: 'v1', kind: 'voice', lastSeq: 0 },
     ],
     reads,
     mentions,
@@ -103,6 +104,12 @@ describe('unseenCount', () => {
       thread({ channelId: 'r2', lastSeq: 5, readSeq: 5, request: true, unread: [5] }),
     ]
     expect(unseenCount([], threads, 0)).toBe(1)
+  })
+
+  it('counts mentions in a voice channel (made outside the call) until they are cleared', () => {
+    // A voice chat's seqs are its call's: no read seq, every mention kept counts.
+    expect(unseenCount([portal({}, { v1: [1, 2] })], [], 0)).toBe(2)
+    expect(unseenCount([portal({}, {})], [], 0)).toBe(0)
   })
 
   it('is 0 with nothing new', () => {

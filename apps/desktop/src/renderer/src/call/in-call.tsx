@@ -1,6 +1,6 @@
 import { useRoomContext } from '@livekit/components-react'
 import { Loader2 } from 'lucide-react'
-import { useCallMentions } from '@/portal/call-mentions'
+import { useCallMentions, useClearVoiceMentions } from '@/portal/call-mentions'
 import { SidePanel } from '@/room/side-panel'
 import { Stage } from '@/room/stage'
 import { useRoomChatBackend } from '@/room/use-chat'
@@ -25,6 +25,7 @@ export function InCall({
   const portalId = useCall((s) => (s.target?.kind === 'portal' ? s.target.portalId : null))
   const channelId = useCall((s) => (s.target?.kind === 'portal' ? s.target.channelId : null))
   const mentions = useCallMentions(portalId, channelId)
+  useClearVoiceMentions(portalId, channelId)
   const chat = useRoomChatBackend(room, roomId, label, mentions)
   return (
     <div className="flex min-h-0 flex-1 flex-col">

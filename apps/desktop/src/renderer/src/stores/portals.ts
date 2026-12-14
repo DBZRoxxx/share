@@ -33,6 +33,8 @@ interface PortalsState {
   markRead: (channelId: string, seq: number) => void
   /** A new message in a channel mentions the user. */
   addMention: (channelId: string, seq: number) => void
+  /** The user read a voice channel's chat: its mentions are gone. */
+  clearMentions: (channelId: string) => void
   upsert: (portal: PortalSummary) => void
   drop: (portalId: string) => void
   reset: () => void
@@ -148,6 +150,18 @@ export const usePortals = create<PortalsState>()((set, get) => ({
       return changed ? { portals } : s
     }),
 
+  clearMentions: (channelId) =>
+    set((s) => {
+      let changed = false
+      const portals = s.portals.map((p) => {
+        if (!p.mentions?.[channelId]?.length) return p
+        changed = true
+        const { [channelId]: _cleared, ...mentions } = p.mentions
+        return { ...p, mentions }
+      })
+      return changed ? { portals } : s
+    }),
+
   upsert: (portal) =>
     set((s) => {
       const merged = keepNewerSeqs(portal, s.portals)
@@ -172,8 +186,11 @@ function keepNewerSeqs(fresh: PortalSummary, current: PortalSummary[]): PortalSu
   const reads = { ...fresh.reads }
   for (const [id, seq] of Object.entries(old.reads)) reads[id] = Math.max(reads[id] ?? 0, seq)
   // Mentions seen live and not in the refetch yet are kept (read ones drop out by seq anyway).
+  // A voice channel's have no read seq (reading its chat deletes them): the server's stand.
+  const voice = new Set(fresh.channels.filter((c) => c.kind === 'voice').map((c) => c.id))
   const mentions: Record<string, number[]> = { ...fresh.mentions }
   for (const [id, seqs] of Object.entries(old.mentions ?? {})) {
+    if (voice.has(id)) continue
     mentions[id] = [...new Set([...(mentions[id] ?? []), ...seqs])].sort((a, b) => a - b)
   }
   return {

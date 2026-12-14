@@ -44,3 +44,11 @@ export function mentionTargets(
   }
   return out
 }
+
+/**
+ * Who a voice channel's mention can reach on the server: those who see the
+ * channel and are not in the call. People in the call hear of it there (the
+ * chat is live for them), so they are not counted twice.
+ */
+export const outsideCall = (viewerIds: string[], inCall: ReadonlySet<string>) =>
+  viewerIds.filter((id) => !inCall.has(id))

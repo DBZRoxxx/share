@@ -1,9 +1,15 @@
 import { type ErrorResponse } from '@share/shared'
-import { chatPostSchema, type ChatEventsResponse, type ChatPostResponse } from '@share/shared/chat'
+import {
+  chatPostSchema,
+  type ChatEnvelope,
+  type ChatEventsResponse,
+  type ChatPostResponse,
+} from '@share/shared/chat'
 import { del, list } from '@vercel/blob'
 import { appendEvents, getMeta, getRedis, listEvents } from '@/lib/chat-db'
 import { metaKey, planEvents, uploadPrefix } from '@/lib/chat-plan'
 import { corsHeaders, jsonResponse, rateLimited } from '@/lib/http'
+import { recordVoiceMentions } from '@/lib/portals/voice-mentions'
 import { createRateLimiter } from '@/lib/rate-limit'
 import { verifyRoomToken } from '@/lib/room-auth'
 
@@ -64,7 +70,21 @@ export async function POST(request: Request, { params }: Params) {
       return blobs[0]?.pathname ?? null
     },
   })
-  await appendEvents(redis, room, planned)
+  const seqs = await appendEvents(redis, room, planned)
+
+  // A Portal voice channel's mentions reach those outside the call too.
+  const stored = planned.flatMap((e, i) => {
+    const seq = Number(seqs[i] ?? 0)
+    if (!seq) return []
+    try {
+      return [{ ...(JSON.parse(e.member) as ChatEnvelope), seq }]
+    } catch {
+      return []
+    }
+  })
+  await recordVoiceMentions(room, caller.identity, stored).catch((error: unknown) =>
+    console.warn('voice mentions failed', error),
+  )
 
   // Deleting a message also deletes its attachment.
   const toDelete = planned.flatMap((e) => (e.deleteFileId ? [e.deleteFileId] : []))

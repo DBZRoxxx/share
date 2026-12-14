@@ -169,6 +169,9 @@ function onUserEvent(event: UserEvent) {
     case 'character':
       useSheets.getState().onCharacterEvent(event.id, event.channelId, !!event.deleted)
       return
+    case 'voice-mention':
+      onVoiceMention(event)
+      return
     case 'sheet-published':
       void useSheets.getState().loadTableSheets(event.channelId)
       if (quiet()) return
@@ -178,6 +181,39 @@ function onUserEvent(event: UserEvent) {
       })
       return
   }
+}
+
+/**
+ * Someone mentioned the user in a voice channel's chat while they were outside
+ * the call: the channel shows it until they read that chat (see
+ * useClearVoiceMentions), and they are told now.
+ */
+function onVoiceMention(event: Extract<UserEvent, { type: 'voice-mention' }>) {
+  const found = findChannel(event.channelId)
+  // In that call already (joined after the server looked): its chat tells them.
+  if (!found || useCall.getState().target?.channelId === event.channelId) return
+  usePortals.getState().addMention(event.channelId, event.seq)
+  const me = useAuth.getState().profile?.id
+  if (!me) return
+  const notice = chatNotice(event.envelope, {
+    me,
+    prefs: usePrefs.getState().notifications,
+    messages: [],
+  })
+  if (!notice) return
+  const where = `🔊 ${found.channel.name} · ${found.portal.name}`
+  notifyAttention({
+    title: `${notice.fromName} mencionou você em 🔊 ${found.channel.name}`,
+    body: notice.body,
+    description: `${notice.body.length > 100 ? `${notice.body.slice(0, 100)}…` : notice.body} — ${where}`,
+    sound: notice.kind,
+    toastId: `voice-mention-${event.channelId}`,
+    from: { id: event.envelope.from, name: event.envelope.fromName },
+    onClick: () => {
+      void window.share.app.show()
+      useNav.getState().openPortal(found.portal.id)
+    },
+  })
 }
 
 /** A note passed at a mesa: kept for the mesa screen, announced when it isn't on screen. */
