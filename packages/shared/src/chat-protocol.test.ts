@@ -188,6 +188,43 @@ describe('chat events', () => {
     expect(applyChatEvent(m, text('a')).status).toBe('duplicate')
   })
 
+  describe('own message stamped by a clock that is behind', () => {
+    // Sent at 2000 by the server's clock, but the author's clock said 500.
+    const local = () => {
+      let m = apply([], text('x', 1000, 'bia'))
+      m = apply(m, text('y', 1500, 'caio'))
+      return apply(m, text('mine', 500))
+    }
+
+    it("moves to the server's time when the stored copy comes back", () => {
+      const m = local()
+      expect(m.map((x) => x.payload.id)).toEqual(['mine', 'x', 'y'])
+      const r = applyChatEvent(m, { ...text('mine', 2000), seq: 3 })
+      expect(r.status).toBe('retimed')
+      if (r.status !== 'retimed') return
+      expect(r.messages.map((x) => x.payload.id)).toEqual(['x', 'y', 'mine'])
+      expect(r.messages[2]!.payload.ts).toBe(2000)
+    })
+
+    it('keeps reactions and edits while moving', () => {
+      let m = local()
+      m = apply(m, action({ id: 'r', kind: 'react', target: 'mine', emoji: '👍' }, 'bia'))
+      m = apply(m, action({ id: 'e', kind: 'edit', target: 'mine', text: 'editada' }))
+      const r = applyChatEvent(m, { ...text('mine', 2000), seq: 3 })
+      if (r.status !== 'retimed') throw new Error(r.status)
+      const mine = r.messages.find((x) => x.payload.id === 'mine')!
+      expect(mine.reactions).toEqual({ bia: '👍' })
+      expect(mine.payload).toMatchObject({ text: 'editada', ts: 2000 })
+      expect(mine.editedAt).toBe(2000)
+    })
+
+    it('stays put for the same time or a copy that is not the server one', () => {
+      const m = local()
+      expect(applyChatEvent(m, { ...text('mine', 500), seq: 3 }).status).toBe('duplicate')
+      expect(applyChatEvent(m, text('mine', 2000)).status).toBe('duplicate')
+    })
+  })
+
   it('keeps one reaction per person', () => {
     let m = apply([], text('a'))
     m = apply(m, action({ id: 'r1', kind: 'react', target: 'a', emoji: '👍' }, 'bia'))

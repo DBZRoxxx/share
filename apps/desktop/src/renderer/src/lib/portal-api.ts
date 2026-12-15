@@ -36,6 +36,7 @@ import { useAuth } from '@/stores/auth'
 import { AccountError } from './account-api'
 import { ChatApiError } from './chat-api'
 import { WEB_URL } from './config'
+import { withServerTime } from './server-clock'
 
 /**
  * Calls to the Portal endpoints (apps/web/app/api/{portals,channels,invites}),
@@ -172,9 +173,13 @@ async function chatCall<T>(path: string, init: RequestInit = {}): Promise<T> {
 /** Text channel messages and files (same event format as the room chat). */
 export const channelApi = {
   events: (channelId: string, after: number) =>
-    chatCall<ChatEventsResponse>(`/api/channels/${channelId}/events?after=${after}`),
+    withServerTime(() =>
+      chatCall<ChatEventsResponse>(`/api/channels/${channelId}/events?after=${after}`),
+    ),
   post: (channelId: string, events: ChatEvent[]) =>
-    chatCall<ChatPostResponse>(`/api/channels/${channelId}/events`, send('POST', { events })),
+    withServerTime(() =>
+      chatCall<ChatPostResponse>(`/api/channels/${channelId}/events`, send('POST', { events })),
+    ),
   read: (channelId: string, seq: number) =>
     chatCall<void>(`/api/channels/${channelId}/read`, send('POST', { seq })),
   /** The user is typing there (the others are told; nothing is stored). */

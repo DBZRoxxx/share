@@ -15,6 +15,7 @@ import type {
 import type { MusicResolveResponse } from '@share/shared/music'
 import { upload } from '@vercel/blob/client'
 import { WEB_URL } from './config'
+import { withServerTime } from './server-clock'
 
 /**
  * Client for the chat API on Vercel. Requests are authorized with the
@@ -84,13 +85,17 @@ async function request<T>(roomId: string, path: string, init: RequestInit = {}):
 
 export const chatApi = {
   events: (roomId: string, after: number) =>
-    request<ChatEventsResponse>(roomId, `/api/chat/${roomId}/events?after=${after}`),
+    withServerTime(() =>
+      request<ChatEventsResponse>(roomId, `/api/chat/${roomId}/events?after=${after}`),
+    ),
 
   post: (roomId: string, events: ChatEvent[]) =>
-    request<ChatPostResponse>(roomId, `/api/chat/${roomId}/events`, {
-      method: 'POST',
-      body: JSON.stringify({ events }),
-    }),
+    withServerTime(() =>
+      request<ChatPostResponse>(roomId, `/api/chat/${roomId}/events`, {
+        method: 'POST',
+        body: JSON.stringify({ events }),
+      }),
+    ),
 
   fileUrl: (roomId: string, fileId: string) =>
     request<ChatFileUrlResponse>(roomId, `/api/chat/${roomId}/files/${fileId}`, {

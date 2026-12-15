@@ -13,6 +13,7 @@ import { createContext, useContext } from 'react'
 import { toast } from 'sonner'
 import { useStore } from 'zustand'
 import { shareGif } from '@/lib/gifs'
+import { serverNow } from '@/lib/server-clock'
 import { describeImage, forgetAttachment, uploadAttachment } from './attachments'
 import type { ChatState, ChatStore, StagedFile } from './chat-store'
 
@@ -123,7 +124,8 @@ export function useChatState<T>(selector: (s: ChatState) => T): T {
 }
 
 const newId = () => crypto.randomUUID()
-const base = () => ({ v: 1 as const, id: newId(), ts: Date.now() })
+/** Stamped by the server's clock: a wrong local clock would put the message out of order. */
+const base = () => ({ v: 1 as const, id: newId(), ts: serverNow() })
 
 /** Quote for a reply to `m`. */
 export function replyQuote(m: ChatMessage): ReplyTo {

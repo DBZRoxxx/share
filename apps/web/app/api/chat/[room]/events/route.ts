@@ -40,7 +40,10 @@ export async function GET(request: Request, { params }: Params) {
   if (!Number.isSafeInteger(after) || after < 0) {
     return json<ErrorResponse>({ error: 'Cursor inválido' }, 400)
   }
-  return json<ChatEventsResponse>(await listEvents(redis, caller.roomId, after))
+  return json<ChatEventsResponse>({
+    ...(await listEvents(redis, caller.roomId, after)),
+    now: Date.now(),
+  })
 }
 
 export async function POST(request: Request, { params }: Params) {
@@ -94,5 +97,5 @@ export async function POST(request: Request, { params }: Params) {
     if (blobs.length) await del(blobs).catch((error) => console.warn('blob delete failed', error))
   }
 
-  return json<ChatPostResponse>({ accepted: planned.map((e) => e.id), rejected })
+  return json<ChatPostResponse>({ accepted: planned.map((e) => e.id), rejected, now: Date.now() })
 }
