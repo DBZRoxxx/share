@@ -69,6 +69,8 @@ export function createChatStore() {
       let { messages } = get()
       const changed: ChatEnvelope[] = []
       let newMessages = 0
+      // Own messages the server stored with its time: they move, but are not news.
+      let retimed = false
       const run = (envelope: ChatEnvelope): boolean => {
         const result = applyChatEvent(messages, envelope)
         if (result.status === 'applied') {
@@ -76,6 +78,10 @@ export function createChatStore() {
           changed.push(envelope)
           if (!isChatAction(envelope.event)) newMessages++
           return true
+        }
+        if (result.status === 'retimed') {
+          messages = result.messages
+          retimed = true
         }
         if (result.status === 'pending') orphans.push({ envelope, at: Date.now() })
         return false
@@ -96,7 +102,7 @@ export function createChatStore() {
           }
         }
       }
-      if (changed.length) {
+      if (changed.length || retimed) {
         set((s) => ({
           messages,
           unread: opts?.unread && newMessages ? s.unread + newMessages : s.unread,

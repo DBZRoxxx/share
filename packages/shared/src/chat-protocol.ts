@@ -175,6 +175,8 @@ export interface ChatEventsResponse {
   cursor: number
   /** More events after `cursor`: ask again. */
   more: boolean
+  /** Server time (ms since epoch), so clients can stamp events with it. */
+  now?: number
 }
 
 export const chatPostSchema = z.object({
@@ -186,6 +188,8 @@ export interface ChatPostResponse {
   accepted: string[]
   /** Ids refused for good (invalid, not the author…); do not retry them. */
   rejected: { id: string; reason: string }[]
+  /** Server time (ms since epoch), so clients can stamp events with it. */
+  now?: number
 }
 
 export interface ChatFileUrlResponse {
@@ -248,6 +252,11 @@ export function mergeChatMessages(
 
 export type ApplyResult =
   | { status: 'applied'; messages: ChatMessage[] }
+  /**
+   * Already known, but the server stored it with another time (the author's
+   * clock was off): the message moved. Not a new or changed message.
+   */
+  | { status: 'retimed'; messages: ChatMessage[] }
   /** Already known; nothing changed. */
   | { status: 'duplicate' }
   /** The target message is not known (yet). */
@@ -261,11 +270,19 @@ export type ApplyResult =
  */
 export function applyChatEvent(
   messages: ChatMessage[],
-  { from, fromName, event }: ChatEnvelope,
+  { seq, from, fromName, event }: ChatEnvelope,
   max = CHAT_HISTORY_MAX,
 ): ApplyResult {
   if (!isChatAction(event)) {
-    if (messages.some((m) => m.payload.id === event.id)) return { status: 'duplicate' }
+    const known = messages.findIndex((m) => m.payload.id === event.id)
+    if (known !== -1) {
+      const current = messages[known]!
+      // The server's copy (with seq) has the time everyone else sees: take it.
+      if (seq === undefined || current.payload.ts === event.ts) return { status: 'duplicate' }
+      const moved = { ...current, payload: { ...current.payload, ts: event.ts } }
+      const rest = messages.filter((_, i) => i !== known)
+      return { status: 'retimed', messages: mergeChatMessages(rest, [moved], max) }
+    }
     return {
       status: 'applied',
       messages: mergeChatMessages(messages, [{ payload: event, from, fromName }], max),

@@ -10,6 +10,7 @@ import { mentionsMe } from '@share/shared/mentions'
 import { RoomEvent, type Participant, type RemoteParticipant, type Room } from 'livekit-client'
 import { useEffect, useMemo } from 'react'
 import { chatApi } from '@/lib/chat-api'
+import { serverNow } from '@/lib/server-clock'
 import { forgetAttachment, registerFiles, resetAttachments } from './attachments'
 import { makeChatActions, type ChatBackend } from './chat-context'
 import { useChat } from './chat-store'
@@ -73,7 +74,7 @@ export function useChatTransport(room: Room, roomId: string, seed: ChatEnvelope[
         const event = parseChatEvent(raw)
         // Rolls only come from the server (mesa log), never from a peer.
         if (!event || event.kind === 'roll') return
-        const now = Date.now()
+        const now = serverNow()
         if (Math.abs(event.ts - now) > MAX_CLOCK_SKEW_MS) event.ts = now
         const fromName = nameOf(identity)
         const isMessage = !isChatAction(event)
