@@ -8,6 +8,7 @@ import {
   type Gif,
   type ReplyTo,
 } from '@share/shared/chat'
+import { TYPING_SEND_MS } from '@share/shared/portal'
 import { createContext, useContext } from 'react'
 import { toast } from 'sonner'
 import { useStore } from 'zustand'
@@ -20,6 +21,8 @@ export interface ChatSender {
   /** Conversation id: the room id of a voice channel or a text channel id. */
   readonly roomId: string
   send(event: ChatEvent): void
+  /** Tells the others the user is typing (best effort, not stored). */
+  typing?(): void
 }
 
 export interface ChatActions {
@@ -30,6 +33,8 @@ export interface ChatActions {
   react(target: ChatMessage, emoji: string | null, myIdentity: string): void
   edit(target: ChatMessage, text: string): void
   remove(target: ChatMessage): void
+  /** The user is writing a message (sent at most every TYPING_SEND_MS). */
+  typing(): void
 }
 
 /** A roll `/r` offers to fill in (a quick roll, or one from the viewer's sheet). */
@@ -54,6 +59,11 @@ export interface ChatBackend {
   placeholder: string
   /** Who sees a deletion, for the confirmation ("na sala", "no canal"). */
   audience: string
+  /**
+   * A conversation with one other person (a Sussurro): who is typing shows
+   * as their photo alone, without their name.
+   */
+  oneOnOne?: boolean
   /**
    * Portal channels: the chat opens at the first new message and tells what
    * is on screen, so the channel is read only as far as the user has seen
@@ -127,12 +137,16 @@ export function makeChatActions(sender: () => ChatSender | null): ChatActions {
     if (!s) toast.error('O chat não está conectado.')
     return s
   }
+  let typingAt = 0
   return {
     sendText(text, replyTo) {
+      // The message ends the others' "typing": the next one starts it again at once.
+      typingAt = 0
       active()?.send({ ...base(), kind: 'text', text: text.trim(), replyTo: replyTo ?? undefined })
     },
 
     sendGif(gif, query, replyTo) {
+      typingAt = 0
       const s = active()
       if (!s) return
       s.send({ ...base(), kind: 'gif', gif, replyTo: replyTo ?? undefined })
@@ -140,6 +154,7 @@ export function makeChatActions(sender: () => ChatSender | null): ChatActions {
     },
 
     async sendFiles(staged, caption, replyTo) {
+      typingAt = 0
       const s = active()
       if (!s) return
       for (const [i, { file }] of staged.entries()) {
@@ -186,6 +201,13 @@ export function makeChatActions(sender: () => ChatSender | null): ChatActions {
       if (!s) return
       s.send({ ...base(), kind: 'delete', target: target.payload.id })
       if (target.payload.kind === 'file') forgetAttachment(target.payload.file.id)
+    },
+
+    typing() {
+      const now = Date.now()
+      if (now - typingAt < TYPING_SEND_MS) return
+      typingAt = now
+      sender()?.typing?.()
     },
   }
 }

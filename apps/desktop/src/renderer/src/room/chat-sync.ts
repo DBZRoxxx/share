@@ -1,11 +1,14 @@
-import { CHAT_BATCH_MAX, type ChatEnvelope, type ChatEvent } from '@share/shared/chat'
+import { CHAT_BATCH_MAX, isChatAction, type ChatEnvelope, type ChatEvent } from '@share/shared/chat'
 import { RoomEvent, type Room } from 'livekit-client'
 import { ChatApiError, chatApi } from '@/lib/chat-api'
 import { loadRoom, outboxAdd, outboxRemove, pruneOldRooms, saveEnvelopes } from './chat-cache'
 import { useChat } from './chat-store'
 import { displayName } from './media-tile'
+import { clearTyping } from './typing'
 
 export const TOPIC_CHAT = 'share.chat'
+/** "I am typing" to the room (lossy data packets, never stored). */
+export const TOPIC_TYPING = 'share.chat.typing'
 const PULL_INTERVAL_MS = 45_000
 const MAX_BACKOFF_MS = 30_000
 
@@ -74,6 +77,8 @@ export class ChatSync {
 
   /** An event received live from someone in the room. */
   receiveLive(envelope: ChatEnvelope, unread: boolean): boolean {
+    // Their message arrived: they are no longer typing it.
+    if (!isChatAction(envelope.event)) clearTyping(this.roomId, envelope.from)
     const changed = useChat.getState().apply([envelope], { unread })
     if (changed.length) void saveEnvelopes(this.roomId, [envelope])
     return changed.length > 0
@@ -95,6 +100,14 @@ export class ChatSync {
         console.warn('[chat] live send failed (server will deliver)', error),
       )
     this.scheduleFlush(30)
+  }
+
+  /** Tells the room the user is typing. */
+  typing() {
+    if (this.disposed) return
+    this.room.localParticipant
+      .publishData(new Uint8Array([1]), { topic: TOPIC_TYPING, reliable: false })
+      .catch(() => undefined)
   }
 
   private scheduleFlush(delay: number) {

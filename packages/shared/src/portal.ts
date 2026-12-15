@@ -379,6 +379,21 @@ export type PortalEvent =
   | { type: 'vtt-scenes'; channelId: string }
   /** The Mestre covered a scene with fog again. */
   | { type: 'vtt-fog'; channelId: string; sceneId: string }
+  /** Someone is typing in a channel every member can see. */
+  | ({ type: 'typing' } & TypingSignal)
+
+/** While someone types, their client says so this often. */
+export const TYPING_SEND_MS = 3000
+/** How long "typing" shows after the last signal (a message from them ends it at once). */
+export const TYPING_TTL_MS = 6000
+
+/** Someone is writing in a text channel, a mesa or a Sussurro (not stored). */
+export interface TypingSignal {
+  channelId: string
+  from: { id: string; nickname: string }
+  /** Server time (ms) it was sent: signals replayed after a reconnect are stale. */
+  ts: number
+}
 
 /** New stored events of a Portal channel. */
 export interface ChannelMessages {
@@ -406,6 +421,8 @@ export type UserEvent =
   /** A Sussurro was opened with the person. */
   | { type: 'dms' }
   | { type: 'dm-messages'; channelId: string; envelopes: (ChatEnvelope & { seq: number })[] }
+  /** Someone is typing in a Sussurro with the person, or in a channel only some members see. */
+  | ({ type: 'typing' } & TypingSignal)
   | {
       type: 'ring'
       channelId: string
