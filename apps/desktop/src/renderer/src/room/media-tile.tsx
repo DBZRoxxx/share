@@ -89,7 +89,7 @@ export function Avatar({
   speaking,
 }: {
   participant: Participant
-  size?: 'xs' | 'sm' | 'md' | 'lg'
+  size?: '2xs' | 'xs' | 'sm' | 'md' | 'lg'
   speaking?: boolean
 }) {
   const muted = useMicMuted(participant)
@@ -107,6 +107,7 @@ export function Avatar({
 }
 
 const BADGE_SIZES = {
+  '2xs': 'size-3 [&_svg]:size-1.5',
   xs: 'size-3.5 [&_svg]:size-2',
   sm: 'size-4 [&_svg]:size-2.5',
   md: 'size-6 [&_svg]:size-3.5',
@@ -125,7 +126,7 @@ export function NameAvatar({
 }: {
   seed: string
   name: string
-  size?: 'xs' | 'sm' | 'md' | 'lg'
+  size?: '2xs' | 'xs' | 'sm' | 'md' | 'lg'
   speaking?: boolean
   /** Shows a "microphone off" badge. */
   muted?: boolean
@@ -139,6 +140,7 @@ export function NameAvatar({
   const photo = src === undefined ? stored : src
   const [broken, setBroken] = useState<string | null>(null)
   const sizes = {
+    '2xs': 'size-5 text-[9px]',
     xs: 'size-7 text-[11px]',
     sm: 'size-8 text-xs',
     md: 'size-16 text-xl',
