@@ -1,11 +1,11 @@
 import { useChatBackend } from './chat-context'
 import { NameAvatar } from './media-tile'
-import { typingNames, typingSentence, type TypingSummary } from './typing-logic'
+import { typingSentence, type TypingSummary } from './typing-logic'
 
 /**
- * Who is typing, floating over the bottom of the chat: their photos, their
- * names in group chats ("Ana, Bruno e mais…"), and a speech bubble whose dots
- * rise in turn. In a Sussurro the photo says who it is.
+ * Who is typing, floating over the bottom of the chat with no backdrop: their
+ * small photos, a "+" when more are typing, and a speech bubble whose dots
+ * rise in turn. The names are read out to screen readers only.
  */
 export function TypingIndicator({ summary }: { summary: TypingSummary }) {
   const chat = useChatBackend()
@@ -15,19 +15,19 @@ export function TypingIndicator({ summary }: { summary: TypingSummary }) {
   return (
     <div
       role="status"
-      className="border-border bg-surface-2/95 animate-fade-in pointer-events-none absolute bottom-2 left-3 z-10 flex max-w-[calc(100%-1.5rem)] items-center gap-2 rounded-full border py-1 pr-2.5 pl-1 shadow-lg backdrop-blur"
+      className="animate-fade-in pointer-events-none absolute bottom-2 left-3 z-10 flex items-center gap-1"
     >
       <span className="sr-only">{typingSentence(summary)}</span>
-      <span className="flex shrink-0 -space-x-2" aria-hidden="true">
+      <span className="flex shrink-0 -space-x-1.5" aria-hidden="true">
         {summary.people.map((p) => (
-          <span key={p.id} className="ring-surface-2 rounded-full ring-2">
-            <NameAvatar seed={p.id} name={p.name} size="xs" src={photoOf(p.id)} />
+          <span key={p.id} className="ring-surface rounded-full ring-1">
+            <NameAvatar seed={p.id} name={p.name} size="2xs" src={photoOf(p.id)} />
           </span>
         ))}
       </span>
-      {!chat.oneOnOne && (
-        <span className="text-muted min-w-0 truncate text-xs font-medium" aria-hidden="true">
-          {typingNames(summary)}
+      {summary.more && (
+        <span className="text-muted text-[10px] font-semibold" aria-hidden="true">
+          +
         </span>
       )}
       <SpeechBubble />
@@ -40,7 +40,7 @@ function SpeechBubble() {
   return (
     <svg
       viewBox="0 0 30 24"
-      className="typing-bubble h-5 w-[25px] shrink-0 overflow-visible"
+      className="typing-bubble h-3.5 w-[18px] shrink-0 overflow-visible"
       aria-hidden="true"
     >
       <path

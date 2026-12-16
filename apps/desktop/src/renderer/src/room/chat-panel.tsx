@@ -275,7 +275,7 @@ export function ChatPanel() {
           onScroll={onScroll}
           className={cn(
             'scrollbar-on-hover h-full overflow-y-auto px-3 pt-3 select-text',
-            typing ? 'pb-12' : 'pb-2',
+            typing ? 'pb-8' : 'pb-2',
           )}
           role="log"
           aria-live="polite"
