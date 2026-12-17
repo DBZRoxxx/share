@@ -1,6 +1,6 @@
 import { activityLabel, type UserCard } from '@share/shared/social'
 import { Ban, Check, Loader2, MessageCircle, UserMinus, UserPlus } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { create } from 'zustand'
 import { STATUS_LABEL, StatusDot } from '@/components/account-ui'
@@ -8,7 +8,7 @@ import { PortalIcon } from '@/components/portal-icon'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent } from '@/components/ui/primitives'
 import { socialApi } from '@/lib/social-api'
-import { hueFor } from '@/lib/utils'
+import { cn, hueFor } from '@/lib/utils'
 import { NameAvatar } from '@/room/media-tile'
 import { useAuth } from '@/stores/auth'
 import { useFriends } from '@/stores/friends'
@@ -132,7 +132,7 @@ function CardBody({ userId, onClose }: { userId: string; onClose: () => void }) 
   )
 }
 
-function MutualPortals({ card, onOpen }: { card: UserCard; onOpen?: () => void }) {
+export function MutualPortals({ card, onOpen }: { card: UserCard; onOpen?: () => void }) {
   if (!card.mutualPortals.length) return null
   return (
     <div>
@@ -245,22 +245,30 @@ const longDate = (iso: string) =>
   new Date(iso).toLocaleDateString('pt-BR', { day: 'numeric', month: 'short', year: 'numeric' })
 
 /**
- * Someone's public profile as the third column of a Sussurro, like Discord:
- * a banner in their color, photo, status, bio, since when, Portais in common
- * and what you can do with them.
+ * Someone's public profile, like Discord: a banner in their color with the
+ * photo over it, name, status, bio and since when. `children` go below
+ * (Portais in common, actions…). `compact` is the hover card's size.
  */
-export function ProfilePanel({ userId }: { userId: string }) {
-  const { card, busy, act } = useProfileCard(userId)
+export function ProfileSummary({
+  userId,
+  card,
+  compact,
+  children,
+}: {
+  userId: string
+  card: UserCard | null
+  compact?: boolean
+  children?: ReactNode
+}) {
   const since = useFriends((s) => s.friends.find((f) => f.id === userId)?.since ?? null)
   const hue = hueFor(userId)
+  const activity = card && activityLabel(card.presence.activity)
+  const friendsSince = since && card?.friend === 'friends' ? since : null
 
   return (
-    <aside
-      aria-label="Perfil"
-      className="border-border bg-surface flex w-80 shrink-0 flex-col overflow-y-auto border-l"
-    >
+    <>
       <div
-        className="h-24 shrink-0"
+        className={cn('shrink-0', compact ? 'h-16' : 'h-24')}
         style={{
           background: `linear-gradient(135deg, hsl(${hue} 55% 38%), hsl(${(hue + 40) % 360} 50% 22%))`,
         }}
@@ -270,60 +278,99 @@ export function ProfilePanel({ userId }: { userId: string }) {
           <Loader2 className="text-accent size-6 animate-spin" />
         </div>
       ) : (
-        <div className="flex flex-col gap-4 px-4 pb-5">
-          <span className="ring-surface relative -mt-12 w-fit rounded-full ring-[6px]">
-            <NameAvatar seed={card.id} name={card.nickname} size="lg" src={card.avatarUrl} />
-            <span className="absolute right-1 bottom-1">
-              <StatusDot status={card.presence.status} className="size-5 border-4" />
+        <div className={cn('flex flex-col', compact ? 'gap-3 px-4 pb-4' : 'gap-4 px-4 pb-5')}>
+          <span
+            className={cn(
+              'ring-surface relative w-fit rounded-full ring-[6px]',
+              compact ? '-mt-10' : '-mt-12',
+            )}
+          >
+            <NameAvatar
+              seed={card.id}
+              name={card.nickname}
+              size={compact ? 'md' : 'lg'}
+              src={card.avatarUrl}
+            />
+            <span className={cn('absolute', compact ? 'right-0 bottom-0' : 'right-1 bottom-1')}>
+              <StatusDot
+                status={card.presence.status}
+                className={compact ? 'size-4.5 border-[3px]' : 'size-5 border-4'}
+              />
             </span>
           </span>
 
           <div className="min-w-0">
-            <p className="font-display truncate text-xl font-bold">{card.nickname}</p>
+            <p className={cn('font-display truncate font-bold', compact ? 'text-lg' : 'text-xl')}>
+              {card.nickname}
+            </p>
             <p className="text-muted text-sm">
               {STATUS_LABEL[card.presence.status]}
-              {activityLabel(card.presence.activity) &&
-                ` · ${activityLabel(card.presence.activity)}`}
+              {activity && ` · ${activity}`}
             </p>
             {card.statusMessage && (
               <p className="bg-surface-2 mt-2 rounded-xl px-3 py-2 text-sm">{card.statusMessage}</p>
             )}
           </div>
 
-          <div className="bg-surface-2 flex flex-col gap-3 rounded-xl p-3">
-            {card.bio && (
-              <div>
-                <p className="text-muted mb-1 text-xs font-semibold tracking-widest uppercase">
-                  Sobre mim
-                </p>
-                <p className="text-sm whitespace-pre-wrap">{card.bio}</p>
-              </div>
-            )}
-            {card.memberSince && (
-              <div>
-                <p className="text-muted mb-1 text-xs font-semibold tracking-widest uppercase">
-                  Membro desde
-                </p>
-                <p className="text-sm">{longDate(card.memberSince)}</p>
-              </div>
-            )}
-            {since && card.friend === 'friends' && (
-              <div>
-                <p className="text-muted mb-1 text-xs font-semibold tracking-widest uppercase">
-                  Amigos desde
-                </p>
-                <p className="text-sm">{longDate(since)}</p>
-              </div>
-            )}
-          </div>
+          {(card.bio || card.memberSince || friendsSince) && (
+            <div className="bg-surface-2 flex flex-col gap-3 rounded-xl p-3">
+              {card.bio && (
+                <Fact label="Sobre mim">
+                  <p className={cn('text-sm whitespace-pre-wrap', compact && 'line-clamp-6')}>
+                    {card.bio}
+                  </p>
+                </Fact>
+              )}
+              {card.memberSince && (
+                <Fact label="Membro desde">
+                  <p className="text-sm">{longDate(card.memberSince)}</p>
+                </Fact>
+              )}
+              {friendsSince && (
+                <Fact label="Amigos desde">
+                  <p className="text-sm">{longDate(friendsSince)}</p>
+                </Fact>
+              )}
+            </div>
+          )}
 
-          <MutualPortals card={card} />
-
-          <div className="flex flex-wrap gap-2">
-            <FriendActions card={card} busy={busy} act={act} />
-          </div>
+          {children}
         </div>
       )}
+    </>
+  )
+}
+
+function Fact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div>
+      <p className="text-muted mb-1 text-xs font-semibold tracking-widest uppercase">{label}</p>
+      {children}
+    </div>
+  )
+}
+
+/**
+ * Someone's public profile as the third column of a Sussurro, like Discord:
+ * their profile, Portais in common and what you can do with them.
+ */
+export function ProfilePanel({ userId }: { userId: string }) {
+  const { card, busy, act } = useProfileCard(userId)
+  return (
+    <aside
+      aria-label="Perfil"
+      className="border-border bg-surface flex w-80 shrink-0 flex-col overflow-y-auto border-l"
+    >
+      <ProfileSummary userId={userId} card={card}>
+        {card && (
+          <>
+            <MutualPortals card={card} />
+            <div className="flex flex-wrap gap-2">
+              <FriendActions card={card} busy={busy} act={act} />
+            </div>
+          </>
+        )}
+      </ProfileSummary>
     </aside>
   )
 }

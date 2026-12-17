@@ -348,6 +348,30 @@ export interface VoiceResponse {
   channels: Record<string, VoiceParticipant[]>
 }
 
+// ── Stream previews ──────────────────────────────────────────────────────────
+
+/**
+ * While someone shares their screen in a Portal call, their app sends a small
+ * frame of it now and then, so people who see the channel get a preview on
+ * their profile card (like Discord). Kept only for a moment after the last one.
+ */
+export const STREAM_PREVIEW_TYPES = ['image/webp', 'image/jpeg'] as const
+export const STREAM_PREVIEW_MAX_BYTES = 200 * 1024
+/** Width of the frame the app sends. */
+export const STREAM_PREVIEW_WIDTH = 480
+/** How often the app sends a new frame while sharing. */
+export const STREAM_PREVIEW_EVERY_MS = 20_000
+/** How long the server keeps the last frame (a few missed sends, then it is gone). */
+export const STREAM_PREVIEW_TTL_S = 70
+
+/** `GET /api/channels/<id>/stream-preview/<user>`: the last frame of their screen. */
+export interface StreamPreviewResponse {
+  /** A `data:` URL of the image. */
+  image: string
+  /** When it was taken (server time, ms). */
+  at: number
+}
+
 // ── Realtime ─────────────────────────────────────────────────────────────────
 
 /** Realtime channel with everything that happens in a Portal. */

@@ -3,6 +3,7 @@ import type { PortalChannel, PortalSummary, VoiceParticipant } from '@share/shar
 import { Loader2, RotateCw, Volume2, WifiOff } from 'lucide-react'
 import { InCall } from '@/call/in-call'
 import { Button } from '@/components/ui/button'
+import { UserHoverCard } from '@/components/user-hover-card'
 import { NameAvatar } from '@/room/media-tile'
 import { useAuth } from '@/stores/auth'
 import { useCall, type CallTarget } from '@/stores/call'
@@ -88,9 +89,11 @@ function JoinVoice({
         <div className="flex flex-col items-center gap-2">
           <div className="flex -space-x-2">
             {people.slice(0, 8).map((p) => (
-              <span key={p.identity} className="ring-bg rounded-full ring-2">
-                <NameAvatar seed={p.identity} name={p.name} size="sm" src={p.avatarUrl} />
-              </span>
+              <UserHoverCard key={p.identity} userId={p.identity} side="bottom" align="center">
+                <span className="ring-bg rounded-full ring-2">
+                  <NameAvatar seed={p.identity} name={p.name} size="sm" src={p.avatarUrl} />
+                </span>
+              </UserHoverCard>
             ))}
           </div>
           <p className="text-muted text-sm">

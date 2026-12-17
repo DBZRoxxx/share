@@ -41,6 +41,7 @@ import { setResumeProvider } from '@/stores/update'
 import { AccountError } from '@/lib/account-api'
 import { playSelfPresence } from '@/lib/sounds'
 import { useSpeakingWatcher } from './speaking'
+import { useStreamThumbnails } from './stream-thumbnails'
 
 /** The room chat is cached locally and on the server; nothing to carry over. */
 const NO_CHAT_SEED: ChatEnvelope[] = []
@@ -248,6 +249,7 @@ function CallSession({
   useRoomAudio(room)
   useSpeakingWatcher(room)
   useVoiceStateAnnounce(target, room)
+  useStreamThumbnails(target, room)
 
   // Deafened from before (an earlier call, or the last time the app ran):
   // tell this one, after the announce above listens.

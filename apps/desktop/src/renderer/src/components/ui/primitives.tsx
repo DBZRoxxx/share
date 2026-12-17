@@ -3,6 +3,7 @@ import {
   ContextMenu as ContextMenuPrimitive,
   Dialog as DialogPrimitive,
   DropdownMenu as MenuPrimitive,
+  HoverCard as HoverCardPrimitive,
   Popover as PopoverPrimitive,
   Select as SelectPrimitive,
   Slider as SliderPrimitive,
@@ -244,6 +245,31 @@ export function PopoverContent({
         {...props}
       />
     </PopoverPrimitive.Portal>
+  )
+}
+
+/* ------------------------------- Hover card ------------------------------ */
+
+export const HoverCard = HoverCardPrimitive.Root
+export const HoverCardTrigger = HoverCardPrimitive.Trigger
+
+export function HoverCardContent({
+  className,
+  sideOffset = 8,
+  ...props
+}: ComponentProps<typeof HoverCardPrimitive.Content>) {
+  return (
+    <HoverCardPrimitive.Portal>
+      <HoverCardPrimitive.Content
+        sideOffset={sideOffset}
+        collisionPadding={12}
+        className={cn(
+          'animate-scale-in border-border bg-surface z-50 rounded-2xl border shadow-2xl shadow-black/50 outline-none',
+          className,
+        )}
+        {...props}
+      />
+    </HoverCardPrimitive.Portal>
   )
 }
 

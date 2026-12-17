@@ -4,6 +4,7 @@ import { Crown, Volume2 } from 'lucide-react'
 import { useEffect, useMemo } from 'react'
 import { StatusDot } from '@/components/account-ui'
 import { openUserCard } from '@/components/user-card'
+import { UserHoverCard } from '@/components/user-hover-card'
 import { NameAvatar } from '@/room/media-tile'
 import { useAuth } from '@/stores/auth'
 import { useAvatars } from '@/stores/avatars'
@@ -88,35 +89,36 @@ function Group({
       </h2>
       <ul className="flex flex-col gap-px">
         {members.map((m) => (
-          <li
-            key={m.userId}
-            className="hover:bg-surface-2 flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5"
-            title={m.owner ? 'Criou este Portal' : undefined}
-            onClick={() => openUserCard(m.userId)}
-          >
-            <span className="relative">
-              <NameAvatar seed={m.userId} name={m.nickname} size="sm" src={m.avatarUrl} />
-              <span className="absolute -right-0.5 -bottom-0.5">
-                <StatusDot status={m.status} />
-              </span>
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="flex items-center gap-1 truncate text-sm font-medium">
-                <span
-                  className="truncate"
-                  style={{ color: nameColor(m.classIds, portal.classes) ?? undefined }}
-                >
-                  {m.nickname}
+          <UserHoverCard key={m.userId} userId={m.userId} side="left">
+            <li
+              className="hover:bg-surface-2 flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5"
+              title={m.owner ? 'Criou este Portal' : undefined}
+              onClick={() => openUserCard(m.userId)}
+            >
+              <span className="relative">
+                <NameAvatar seed={m.userId} name={m.nickname} size="sm" src={m.avatarUrl} />
+                <span className="absolute -right-0.5 -bottom-0.5">
+                  <StatusDot status={m.status} />
                 </span>
-                {m.userId === portal.ownerId && (
-                  <Crown className="text-accent size-3.5 shrink-0" aria-label="Dono" />
-                )}
               </span>
-            </span>
-            {inVoice.has(m.userId) && (
-              <Volume2 className="text-success size-3.5 shrink-0" aria-label="Na voz" />
-            )}
-          </li>
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-1 truncate text-sm font-medium">
+                  <span
+                    className="truncate"
+                    style={{ color: nameColor(m.classIds, portal.classes) ?? undefined }}
+                  >
+                    {m.nickname}
+                  </span>
+                  {m.userId === portal.ownerId && (
+                    <Crown className="text-accent size-3.5 shrink-0" aria-label="Dono" />
+                  )}
+                </span>
+              </span>
+              {inVoice.has(m.userId) && (
+                <Volume2 className="text-success size-3.5 shrink-0" aria-label="Na voz" />
+              )}
+            </li>
+          </UserHoverCard>
         ))}
       </ul>
     </section>

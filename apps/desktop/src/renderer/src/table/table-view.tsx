@@ -14,6 +14,7 @@ import type { Room } from 'livekit-client'
 import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { StatusDot } from '@/components/account-ui'
+import { UserHoverCard } from '@/components/user-hover-card'
 import { Button } from '@/components/ui/button'
 import { tableApi } from '@/lib/table-api'
 import { cn } from '@/lib/utils'
@@ -323,12 +324,19 @@ function Lobby({
                       key={m.userId}
                       className="border-border flex items-center gap-2.5 rounded-xl border px-3 py-2"
                     >
-                      <span className="relative">
-                        <NameAvatar seed={m.userId} name={m.nickname} size="sm" src={m.avatarUrl} />
-                        <span className="absolute -right-0.5 -bottom-0.5">
-                          <StatusDot status={m.status} />
+                      <UserHoverCard userId={m.userId}>
+                        <span className="relative">
+                          <NameAvatar
+                            seed={m.userId}
+                            name={m.nickname}
+                            size="sm"
+                            src={m.avatarUrl}
+                          />
+                          <span className="absolute -right-0.5 -bottom-0.5">
+                            <StatusDot status={m.status} />
+                          </span>
                         </span>
-                      </span>
+                      </UserHoverCard>
                       <span className="min-w-0 flex-1 truncate text-sm font-medium">
                         {m.nickname}
                       </span>

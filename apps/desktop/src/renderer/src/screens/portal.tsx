@@ -30,6 +30,7 @@ import { MentionBadge } from '@/components/mention-badge'
 import { PortalIcon } from '@/components/portal-icon'
 import { PortalRail } from '@/components/portal-rail'
 import { TitleBar } from '@/components/title-bar'
+import { UserHoverCard } from '@/components/user-hover-card'
 import {
   ContextMenu,
   ContextMenuContent,
@@ -47,6 +48,7 @@ import { portalApi } from '@/lib/portal-api'
 import { cn } from '@/lib/utils'
 import { ChannelDialog } from '@/portal/channel-dialog'
 import { InviteDialog } from '@/portal/invite-dialog'
+import { openChannelRow } from '@/portal/join-channel'
 import { MembersPanel } from '@/portal/members-panel'
 import { PortalSettingsDialog } from '@/portal/portal-settings'
 import { usePortalPerms } from '@/portal/permissions'
@@ -493,28 +495,6 @@ const NOBODY: VoiceParticipant[] = []
 const NO_TAGS = new Map<string, TableTag>()
 
 /**
- * Like Discord: clicking a voice channel or a mesa opens it and joins the call
- * right away (switching from any other call). Text channels just open.
- */
-function openChannelRow(portal: PortalSummary, channel: PortalChannel) {
-  useNav.getState().openPortal(portal.id, channel.id)
-  if (channel.kind === 'text' || !channel.roomId) return
-  if (!has(channel.permissions, P.CONNECT)) {
-    toast('Você não tem permissão para entrar neste canal.', { id: `no-connect-${channel.id}` })
-    return
-  }
-  useCall.getState().join({
-    kind: 'portal',
-    portalId: portal.id,
-    channelId: channel.id,
-    roomId: channel.roomId,
-    name: channel.name,
-    place: portal.name,
-    ...(channel.kind === 'table' && { channelKind: 'table' as const }),
-  })
-}
-
-/**
  * Who is in a voice channel or mesa, under it. The call the user is in shows
  * LiveKit's participants, with who is speaking measured here (call/speaking.ts);
  * the others show what the server last told (microphone, camera and screen).
@@ -600,48 +580,53 @@ function PeopleList({ people, tags }: { people: VoiceRow[]; tags: Map<string, Ta
             name={p.name}
             self={p.identity === me}
           >
-            <li
-              className={cn(
-                'data-[state=open]:bg-surface-2 flex items-center gap-2 rounded-md px-2 py-1 text-[13px]',
-                p.speaking ? 'text-fg' : 'text-muted',
-              )}
-            >
-              <NameAvatar
-                seed={p.identity}
-                name={p.name}
-                size="xs"
-                src={p.avatarUrl ?? undefined}
-                speaking={p.speaking}
-              />
-              <span className="min-w-0 flex-1 truncate">{p.name}</span>
-              {tag === 'mestre' && (
-                <Crown className="text-warning size-3.5 shrink-0" aria-label="Mestre" />
-              )}
-              {peerAudio[p.identity]?.muted && (
-                <VolumeX
-                  className="text-danger size-3.5 shrink-0"
-                  aria-label="Áudio silenciado para você"
+            <UserHoverCard userId={p.identity}>
+              <li
+                className={cn(
+                  'data-[state=open]:bg-surface-2 flex items-center gap-2 rounded-md px-2 py-1 text-[13px]',
+                  p.speaking ? 'text-fg' : 'text-muted',
+                )}
+              >
+                <NameAvatar
+                  seed={p.identity}
+                  name={p.name}
+                  size="xs"
+                  src={p.avatarUrl ?? undefined}
+                  speaking={p.speaking}
                 />
-              )}
-              {p.screen && (
-                <span className="bg-danger rounded px-1 text-[9px] leading-4 font-bold tracking-wider text-white">
-                  AO VIVO
-                </span>
-              )}
-              {p.camera && <Video className="size-3.5 shrink-0" aria-label="Câmera ligada" />}
-              {p.deafened ? (
-                <HeadphoneOff className="text-danger size-3.5 shrink-0" aria-label="Ensurdecido" />
-              ) : tag === 'espectador' ? (
-                <Eye className="size-3.5 shrink-0" aria-label="Assistindo" />
-              ) : (
-                p.muted && (
-                  <MicOff
+                <span className="min-w-0 flex-1 truncate">{p.name}</span>
+                {tag === 'mestre' && (
+                  <Crown className="text-warning size-3.5 shrink-0" aria-label="Mestre" />
+                )}
+                {peerAudio[p.identity]?.muted && (
+                  <VolumeX
                     className="text-danger size-3.5 shrink-0"
-                    aria-label="Microfone desligado"
+                    aria-label="Áudio silenciado para você"
                   />
-                )
-              )}
-            </li>
+                )}
+                {p.screen && (
+                  <span className="bg-danger rounded px-1 text-[9px] leading-4 font-bold tracking-wider text-white">
+                    AO VIVO
+                  </span>
+                )}
+                {p.camera && <Video className="size-3.5 shrink-0" aria-label="Câmera ligada" />}
+                {p.deafened ? (
+                  <HeadphoneOff
+                    className="text-danger size-3.5 shrink-0"
+                    aria-label="Ensurdecido"
+                  />
+                ) : tag === 'espectador' ? (
+                  <Eye className="size-3.5 shrink-0" aria-label="Assistindo" />
+                ) : (
+                  p.muted && (
+                    <MicOff
+                      className="text-danger size-3.5 shrink-0"
+                      aria-label="Microfone desligado"
+                    />
+                  )
+                )}
+              </li>
+            </UserHoverCard>
           </ParticipantMenu>
         )
       })}

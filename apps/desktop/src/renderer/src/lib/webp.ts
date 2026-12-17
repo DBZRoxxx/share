@@ -6,10 +6,10 @@ export class InvalidImageError extends Error {
 }
 
 /**
- * The image as WebP (much lighter than PNGs and photos as they come), at most
- * `maxSide` on its longest side. Throws InvalidImageError when it can't be read.
+ * The image (a file, or a frame of a <video>) as WebP (much lighter than PNGs
+ * and photos as they come), at most `maxSide` on its longest side. Throws InvalidImageError when it can't be read.
  */
-export async function toWebp(file: Blob, maxSide: number, quality = 0.9) {
+export async function toWebp(file: ImageBitmapSource, maxSide: number, quality = 0.9) {
   const bitmap = await createImageBitmap(file).catch(() => {
     throw new InvalidImageError()
   })
