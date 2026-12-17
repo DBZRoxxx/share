@@ -41,6 +41,7 @@ import { saveAttachment, useAttachments } from './attachments'
 import { FileAttachment, ImageAttachment } from './chat-attachment'
 import { replyQuote, useChatBackend, useChatState } from './chat-context'
 import { openUserCard } from '@/components/user-card'
+import { UserHoverCard } from '@/components/user-hover-card'
 import { EmojiPicker } from './emoji-picker'
 import { LinkPreviewCard } from './link-preview-card'
 import { RollCard } from './roll-card'
@@ -227,28 +228,32 @@ export const MessageRow = memo(function MessageRow({
             {timeFormat.format(payload.ts)}
           </time>
         ) : (
-          <button
-            type="button"
-            tabIndex={-1}
-            aria-hidden="true"
-            onClick={() => !own && openUserCard(message.from)}
-            className={cn('block rounded-full', !own && 'cursor-pointer')}
-          >
-            <NameAvatar seed={message.from} name={message.fromName} size="xs" />
-          </button>
+          <UserHoverCard userId={message.from}>
+            <button
+              type="button"
+              tabIndex={-1}
+              aria-hidden="true"
+              onClick={() => !own && openUserCard(message.from)}
+              className={cn('block rounded-full', !own && 'cursor-pointer')}
+            >
+              <NameAvatar seed={message.from} name={message.fromName} size="xs" />
+            </button>
+          </UserHoverCard>
         )}
       </div>
       <div className="min-w-0 flex-1 py-0.5">
         {!grouped && (
           <p className="truncate text-xs font-semibold">
-            <button
-              type="button"
-              onClick={() => !own && openUserCard(message.from)}
-              className={cn(!own && 'hover:underline')}
-              style={{ color: chat.nameColor?.(message.from) ?? authorColor(message.from) }}
-            >
-              {message.fromName}
-            </button>
+            <UserHoverCard userId={message.from}>
+              <button
+                type="button"
+                onClick={() => !own && openUserCard(message.from)}
+                className={cn(!own && 'hover:underline')}
+                style={{ color: chat.nameColor?.(message.from) ?? authorColor(message.from) }}
+              >
+                {message.fromName}
+              </button>
+            </UserHoverCard>
             {own && <span className="text-muted font-normal"> (você)</span>}
             {meta}
           </p>

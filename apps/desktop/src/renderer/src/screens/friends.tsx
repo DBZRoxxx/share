@@ -31,6 +31,7 @@ import {
   Tooltip,
 } from '@/components/ui/primitives'
 import { openUserCard, ProfilePanel } from '@/components/user-card'
+import { UserHoverCard } from '@/components/user-hover-card'
 import { channelApi } from '@/lib/portal-api'
 import { socialApi } from '@/lib/social-api'
 import { cn } from '@/lib/utils'
@@ -285,12 +286,14 @@ function PersonRow({
         onClick={onClick}
         className="flex min-w-0 flex-1 items-center gap-2.5 px-2 py-1.5 text-left"
       >
-        <span className="relative">
-          <NameAvatar seed={user.id} name={user.nickname} size="sm" src={user.avatarUrl} />
-          <span className="absolute -right-0.5 -bottom-0.5">
-            <StatusDot status={user.presence.status} />
+        <UserHoverCard userId={user.id}>
+          <span className="relative">
+            <NameAvatar seed={user.id} name={user.nickname} size="sm" src={user.avatarUrl} />
+            <span className="absolute -right-0.5 -bottom-0.5">
+              <StatusDot status={user.presence.status} />
+            </span>
           </span>
-        </span>
+        </UserHoverCard>
         <span className="min-w-0 flex-1">
           <span className={cn('block truncate text-sm', bold ? 'font-bold' : 'font-medium')}>
             {user.nickname}
@@ -602,12 +605,14 @@ function RequestRow({
         onClick={onOpen}
         className="flex min-w-0 flex-1 items-center gap-3 text-left"
       >
-        <span className="relative">
-          <NameAvatar seed={user.id} name={user.nickname} size="sm" src={user.avatarUrl} />
-          <span className="absolute -right-0.5 -bottom-0.5">
-            <StatusDot status={user.presence.status} />
+        <UserHoverCard userId={user.id}>
+          <span className="relative">
+            <NameAvatar seed={user.id} name={user.nickname} size="sm" src={user.avatarUrl} />
+            <span className="absolute -right-0.5 -bottom-0.5">
+              <StatusDot status={user.presence.status} />
+            </span>
           </span>
-        </span>
+        </UserHoverCard>
         <span className="min-w-0">
           <span className="flex items-center gap-2">
             <span className={cn('truncate text-sm', unread ? 'font-bold' : 'font-semibold')}>

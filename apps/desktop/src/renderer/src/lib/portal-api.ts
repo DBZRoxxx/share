@@ -20,6 +20,7 @@ import type {
   PortalResponse,
   PortalsResponse,
   PortalUpdate,
+  StreamPreviewResponse,
   VoiceResponse,
   VoiceTokenResponse,
 } from '@share/shared/portal'
@@ -158,6 +159,18 @@ export const portalApi = {
     }),
   removeLiveBackground: (channelId: string) =>
     apiCall<void>(`/api/channels/${channelId}/layout/background`, send('DELETE')),
+  /** A frame of the user's screen share, for the preview on their profile card. */
+  uploadStreamPreview: (channelId: string, image: Blob) =>
+    apiCall<void>(`/api/channels/${channelId}/stream-preview`, {
+      method: 'PUT',
+      body: image,
+      headers: { 'Content-Type': image.type || 'image/webp' },
+    }),
+  removeStreamPreview: (channelId: string) =>
+    apiCall<void>(`/api/channels/${channelId}/stream-preview`, send('DELETE')),
+  /** The last frame of someone's screen share in a channel the user sees. */
+  streamPreview: (channelId: string, userId: string) =>
+    apiCall<StreamPreviewResponse>(`/api/channels/${channelId}/stream-preview/${userId}`),
 }
 
 /** Wraps account errors as chat errors, which the chat sync knows how to retry. */
