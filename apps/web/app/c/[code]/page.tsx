@@ -26,7 +26,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const found = await preview((await params).code)
   return {
     title: found ? `Convite: ${found.portal.name}` : 'Convite para um Portal',
-    description: 'Você foi convidado para um Portal no Share: voz, vídeo, texto e mesas de RPG.',
+    description: 'Você foi convidado para um Portal no Tavernly: voz, vídeo, texto e mesas de RPG.',
     robots: { index: false },
   }
 }

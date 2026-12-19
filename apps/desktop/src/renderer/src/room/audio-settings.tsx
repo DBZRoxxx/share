@@ -160,13 +160,13 @@ export function AudioSection({ room }: { room: Room | null }) {
 
 const ADMIN_GAMES_STATUS: Partial<Record<ElevatedInputStatus, string>> = {
   running: 'Ativo agora: funciona também nesses jogos.',
-  failed: 'O ajudante de teclado não respondeu. O Share tenta de novo na próxima chamada.',
-  outdated: 'Esta versão do Share precisa atualizar o ajudante: desligue e ligue de novo.',
+  failed: 'O ajudante de teclado não respondeu. O Tavernly tenta de novo na próxima chamada.',
+  outdated: 'Esta versão do Tavernly precisa atualizar o ajudante: desligue e ligue de novo.',
 }
 
 /**
  * Games run as administrator (many with anti-cheat) hide the keyboard from
- * Share while in focus; with this on, a keyboard helper set up once (the only
+ * Tavernly while in focus; with this on, a keyboard helper set up once (the only
  * time Windows asks) watches it instead, during calls.
  */
 function AdminGamesRow() {
@@ -207,7 +207,7 @@ function AdminGamesRow() {
 
   const hint =
     (on && ADMIN_GAMES_STATUS[status]) ||
-    'Para jogos abertos como administrador (comum com anti-cheat), em que o Windows esconde o teclado do Share. Ao ligar, o Windows pede uma confirmação, só uma vez.'
+    'Para jogos abertos como administrador (comum com anti-cheat), em que o Windows esconde o teclado do Tavernly. Ao ligar, o Windows pede uma confirmação, só uma vez.'
 
   return (
     <ToggleRow
@@ -260,7 +260,7 @@ function SoundHotkeysList() {
       ) : null}
       <span className="text-muted text-xs">
         Escolha no painel de sons, pelo botão <Keyboard className="inline size-3 align-[-2px]" /> de
-        cada som. Funcionam durante uma voz de Portal, mesmo com outro app em foco ou o Share na
+        cada som. Funcionam durante uma voz de Portal, mesmo com outro app em foco ou o Tavernly na
         bandeja.
       </span>
     </div>

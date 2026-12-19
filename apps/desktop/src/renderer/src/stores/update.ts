@@ -103,7 +103,7 @@ export async function checkForUpdates(): Promise<void> {
     switch (result.outcome) {
       case 'up-to-date':
         toast.success('Você já está na versão mais recente', {
-          description: `Share ${result.version}`,
+          description: `Tavernly ${result.version}`,
         })
         break
       case 'available':

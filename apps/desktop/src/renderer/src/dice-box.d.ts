@@ -1,4 +1,4 @@
-/** The parts of @3d-dice/dice-box-threejs (no types of its own) that Share uses. */
+/** The parts of @3d-dice/dice-box-threejs (no types of its own) that Tavernly uses. */
 declare module '@3d-dice/dice-box-threejs' {
   export interface DiceBoxColorset {
     name: string

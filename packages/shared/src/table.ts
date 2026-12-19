@@ -19,7 +19,7 @@ export interface QuickRoll {
 }
 
 /**
- * The systems a mesa can be created with: D&D 5e (its SRD is open, so Share
+ * The systems a mesa can be created with: D&D 5e (its SRD is open, so Tavernly
  * ships a full sheet) or the group's own system, whose sheet the Mestre builds.
  */
 export const TABLE_SYSTEMS = {
@@ -63,7 +63,7 @@ export const tableSystemsSchema = z
   .refine((list) => new Set(list).size === list.length, 'Sistema repetido')
 
 /**
- * A mesa's stored systems as they are today: systems Share no longer offers
+ * A mesa's stored systems as they are today: systems Tavernly no longer offers
  * (mesas made before) count as the group's own system.
  */
 export function normalizeSystems(stored: readonly string[]): TableSystem[] {

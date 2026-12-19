@@ -206,7 +206,7 @@ function SoundboardPanel({
         <Headphones className="inline size-3 align-[-2px]" aria-label="Ouvir só para mim" /> você
         ouve antes, só você. Em{' '}
         <Keyboard className="inline size-3 align-[-2px]" aria-label="Atalho" /> você escolhe um
-        atalho, que funciona até com o Share na bandeja.
+        atalho, que funciona até com o Tavernly na bandeja.
       </p>
     </div>
   )
@@ -353,7 +353,7 @@ function SoundHotkeyButton({ sound }: { sound: BoardSound }) {
         </div>
         <p className="text-muted text-[11px]">
           Uma combinação como Ctrl+Alt+1, uma tecla F1–F24 ou do teclado numérico, ou um botão
-          lateral do mouse. Funciona durante a voz, mesmo com outro app em foco ou o Share na
+          lateral do mouse. Funciona durante a voz, mesmo com outro app em foco ou o Tavernly na
           bandeja.
         </p>
         <div className="flex justify-end gap-2">

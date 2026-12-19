@@ -1,9 +1,9 @@
 {
   "name": "@share/desktop",
-  "productName": "Share",
+  "productName": "Tavernly",
   "version": "0.1.0",
   "private": true,
-  "description": "Compartilhe tela e câmera com seus amigos.",
+  "description": "Mesa virtual de RPG com voz, vídeo, dados e fichas.",
   "author": "Ezequiel",
   "main": "./out/main/index.js",
   "scripts": {
@@ -27,7 +27,7 @@
   "devDependencies": {
     "@electron/asar": "^4.3.2",
     "@fontsource-variable/inter": "^5.3.0",
-    "@fontsource/cinzel": "^5.3.0",
+    "@fontsource/fraunces": "^5.3.2",
     "@livekit/components-react": "^2.9.26",
     "@share/shared": "*",
     "@tailwindcss/vite": "^4.3.5",

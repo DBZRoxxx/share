@@ -25,7 +25,7 @@ function audioHint(kind: CaptureSource['kind'] | undefined, support: AudioSuppor
   }
   return kind === 'window'
     ? 'Envia só o som deste app — sem eco da chamada.'
-    : 'Envia todo o som do PC, exceto o do Share. Dica: para não vazar a voz do Discord, compartilhe a janela do jogo/app.'
+    : 'Envia todo o som do PC, exceto o do Tavernly. Dica: para não vazar a voz do Discord, compartilhe a janela do jogo/app.'
 }
 
 export function ScreenPicker({ controller }: { controller: ScreenShareController }) {

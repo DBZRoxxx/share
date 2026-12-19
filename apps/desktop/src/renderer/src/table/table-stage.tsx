@@ -77,7 +77,7 @@ export function TableStage({
   const full = useTableUi((s) => s.fullscreen)
   useWindowFullscreen(full)
   const hasSheets = useTableCharacters(id).length > 0
-  // Share's chat, dice and sheets stay next to the map.
+  // Tavernly's chat, dice and sheets stay next to the map.
   const asideHidden = useTableUi((s) => !!s.asideHidden[id])
   const asideShown = !showCallPanel && !asideHidden
   const showAside = (next: 'chat' | 'dice' | 'sheet') => {

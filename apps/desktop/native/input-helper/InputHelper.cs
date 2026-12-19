@@ -31,10 +31,10 @@ using System.Security.Principal;
 using System.Text;
 using System.Threading;
 
-[assembly: AssemblyTitle("Share")]
-[assembly: AssemblyProduct("Share")]
-[assembly: AssemblyDescription("Atalhos do Share em jogos abertos como administrador")]
-[assembly: AssemblyCompany("Share")]
+[assembly: AssemblyTitle("Tavernly")]
+[assembly: AssemblyProduct("Tavernly")]
+[assembly: AssemblyDescription("Atalhos do Tavernly em jogos abertos como administrador")]
+[assembly: AssemblyCompany("Tavernly")]
 [assembly: AssemblyCopyright("Copyright © 2026 Ezequiel")]
 [assembly: AssemblyVersion("1.0.0.0")]
 [assembly: AssemblyFileVersion("1.0.0.0")]
@@ -156,7 +156,7 @@ static class InputHelper
         string xml =
             "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\n" +
             "<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">\n" +
-            "  <RegistrationInfo><Description>Atalhos do Share em jogos abertos como administrador. Iniciado pelo Share durante as chamadas.</Description></RegistrationInfo>\n" +
+            "  <RegistrationInfo><Description>Atalhos do Tavernly em jogos abertos como administrador. Iniciado pelo Tavernly durante as chamadas.</Description></RegistrationInfo>\n" +
             "  <Principals><Principal id=\"Author\">" +
             "<UserId>" + sid + "</UserId>" +
             "<LogonType>InteractiveToken</LogonType>" +

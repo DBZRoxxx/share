@@ -48,11 +48,11 @@ export function AdminGamesDialog() {
             <div className="flex flex-col gap-2 text-sm">
               <p>
                 Alguns jogos (como os com anti-cheat) rodam como administrador, e o Windows esconde
-                o teclado do Share enquanto eles estão abertos.
+                o teclado do Tavernly enquanto eles estão abertos.
               </p>
               <p>
                 Para o apertar para falar e os atalhos do painel de sons funcionarem neles, o
-                Windows vai pedir uma confirmação para o <strong>Share</strong>. É só desta vez.
+                Windows vai pedir uma confirmação para o <strong>Tavernly</strong>. É só desta vez.
               </p>
             </div>
           </div>

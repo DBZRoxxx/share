@@ -116,7 +116,7 @@ function onUserEvent(event: UserEvent) {
           if (known.has(requestKey(u))) continue
           notifyAttention({
             title: `${u.nickname} quer ser seu amigo`,
-            body: 'Pedido de amizade no Share.',
+            body: 'Pedido de amizade no Tavernly.',
             description: '',
             sound: 'message',
             toastId: `friend-${u.id}`,

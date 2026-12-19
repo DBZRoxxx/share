@@ -95,7 +95,7 @@ function sense(modern: number | undefined, old: number): WallData['sight'] {
   return old === 0 ? 'none' : old === 2 ? 'limited' : 'normal'
 }
 
-/** A Dungeon Alchemist (Foundry) scene as Share's scene, walls and lights. Throws on a bad file. */
+/** A Dungeon Alchemist (Foundry) scene as Tavernly's scene, walls and lights. Throws on a bad file. */
 export function convertDungeonAlchemist(raw: unknown): ImportedScene {
   const d = dungeonAlchemistSchema.parse(raw)
   const walls = d.walls

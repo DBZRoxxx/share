@@ -121,7 +121,7 @@ export interface UserCard extends UserSummary {
   mutualPortals: { id: string; name: string; iconUrl: string | null; iconHue: number }[]
   /** The caller may send them a Sussurro. */
   canWhisper: boolean
-  /** When they joined Share. */
+  /** When they joined Tavernly. */
   memberSince: string
 }
 

@@ -434,7 +434,11 @@ export function MediaTile({
       </div>
 
       {poppedOut && track && (
-        <PopoutWindow id={key} title={`${label} — Share`} onClose={() => setPoppedOut(key, false)}>
+        <PopoutWindow
+          id={key}
+          title={`${label} — Tavernly`}
+          onClose={() => setPoppedOut(key, false)}
+        >
           <PopoutContent track={track} label={label} mirror={mirror} />
         </PopoutWindow>
       )}

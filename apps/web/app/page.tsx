@@ -51,7 +51,7 @@ export default async function HomePage() {
       <header className="relative mx-auto flex max-w-6xl items-center justify-between px-6 py-6">
         <div className="flex items-center gap-2.5">
           <Logo />
-          <span className="text-lg font-semibold tracking-tight">Share</span>
+          <span className="text-lg font-semibold tracking-tight">Tavernly</span>
         </div>
         <div className="hidden sm:block">
           <DownloadButton release={release} size="md" showMeta={false} />
@@ -93,7 +93,7 @@ export default async function HomePage() {
         <ol className="mt-6 space-y-4">
           <Step n={1} title="Baixe o instalador">
             Clique em <strong>Baixar para Windows</strong> e abra o arquivo baixado (
-            <code className="text-fg">Share-Setup-x.y.z.exe</code>).
+            <code className="text-fg">Tavernly-Setup-x.y.z.exe</code>).
           </Step>
           <Step n={2} title="Se aparecer o aviso azul do Windows">
             O app ainda não tem assinatura digital paga, então o SmartScreen pode avisar. Clique em{' '}

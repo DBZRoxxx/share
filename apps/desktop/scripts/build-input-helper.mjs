@@ -3,8 +3,8 @@
 // games run as administrator (see src/main/elevated-input.ts).
 //
 // Uses the C# compiler of the .NET Framework that ships with every Windows 10/11
-// (and the CI runner), so there is nothing to install. The exe gets Share's icon
-// and "Share" as its description: that is what Windows' confirmation shows.
+// (and the CI runner), so there is nothing to install. The exe gets the app icon
+// and "Tavernly" as its description: that is what Windows' confirmation shows.
 //
 // Not on Windows: skipped (the helper is Windows-only).
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'

@@ -22,7 +22,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title: name ? `Convite: ${name}` : 'Convite para uma sala',
     description:
-      'Você foi convidado para uma sala no Share. Clique para entrar e ver as telas compartilhadas.',
+      'Você foi convidado para uma sala no Tavernly. Clique para entrar e ver as telas compartilhadas.',
     robots: { index: false },
   }
 }

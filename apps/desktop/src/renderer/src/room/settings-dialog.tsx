@@ -240,7 +240,7 @@ function NotificationsSection() {
       />
       <ToggleRow
         label="Notificações do Windows"
-        hint="Quando o Share está minimizado, na bandeja ou atrás de outras janelas."
+        hint="Quando o Tavernly está minimizado, na bandeja ou atrás de outras janelas."
         checked={n.desktop}
         onChange={(v) => setN({ desktop: v })}
       />
@@ -275,7 +275,7 @@ type TestState =
 
 /**
  * Shows a Windows notification right away, or says why Windows would hide it
- * (notifications off for every app, or for Share).
+ * (notifications off for every app, or for Tavernly).
  */
 function WindowsNotificationTest() {
   const [test, setTest] = useState<TestState>({ state: 'idle' })
@@ -290,14 +290,14 @@ function WindowsNotificationTest() {
           ? 'Este Windows não aceita notificações de apps.'
           : d.globalOff
             ? 'As notificações estão desligadas no Windows para todos os apps.'
-            : 'As notificações do Share estão desligadas nas configurações do Windows.',
+            : 'As notificações do Tavernly estão desligadas nas configurações do Windows.',
       })
       return
     }
     const result = await window.share.notifications.show({
       id: crypto.randomUUID(),
       title: 'Notificações funcionando',
-      body: 'É assim que as mensagens chegam quando o Share está em segundo plano.',
+      body: 'É assim que as mensagens chegam quando o Tavernly está em segundo plano.',
     })
     setTest(
       result.ok
@@ -364,7 +364,7 @@ function AppSection() {
   return (
     <section className="flex flex-col gap-3">
       <ToggleRow
-        label="Abrir o Share junto com o Windows"
+        label="Abrir o Tavernly junto com o Windows"
         hint={
           canOpenAtLogin
             ? 'Ele inicia em segundo plano, só com o ícone perto do relógio.'
@@ -376,12 +376,12 @@ function AppSection() {
       />
       <ToggleRow
         label="Ao fechar, continuar rodando na bandeja"
-        hint="Fechar a janela não tira você da voz. Para sair de vez, use o ícone do Share perto do relógio."
+        hint="Fechar a janela não tira você da voz. Para sair de vez, use o ícone do Tavernly perto do relógio."
         checked={settings?.closeToTray ?? true}
         onChange={(v) => void window.share.settings.set({ closeToTray: v }).then(setSettings)}
       />
       <div className="flex items-center justify-between gap-3">
-        <p className="text-muted text-xs">{version ? `Share versão ${version}` : ''}</p>
+        <p className="text-muted text-xs">{version ? `Tavernly versão ${version}` : ''}</p>
         <Button
           size="sm"
           variant="secondary"

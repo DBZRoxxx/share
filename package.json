@@ -2,7 +2,7 @@
   "name": "share",
   "private": true,
   "version": "0.1.0",
-  "description": "Compartilhe tela e câmera com seus amigos.",
+  "description": "Mesa virtual de RPG com os amigos.",
   "workspaces": [
     "packages/*",
     "apps/*"

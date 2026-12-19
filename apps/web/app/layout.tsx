@@ -5,9 +5,9 @@ import './globals.css'
 const inter = Inter({ subsets: ['latin'], variable: '--font-inter' })
 
 export const metadata: Metadata = {
-  title: { default: 'Share — compartilhe sua tela com os amigos', template: '%s · Share' },
+  title: { default: 'Tavernly — sua mesa de RPG com os amigos', template: '%s · Tavernly' },
   description:
-    'Compartilhe tela em Full HD com áudio e abra a câmera para todo mundo da sala. Sem conta, só mandar o link.',
+    'Mesa virtual de RPG para jogar com os amigos: voz, vídeo, dados 3D, fichas e mapa. É só mandar o link.',
 }
 
 export const viewport: Viewport = {

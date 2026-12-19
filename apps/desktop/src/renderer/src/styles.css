@@ -1,10 +1,10 @@
 @import 'tailwindcss';
 
 @theme {
-  /* Mesa Virtual: dark wood, parchment text, amber accent. Fonts ship with the
-     app (@fontsource, imported in main.tsx), so they work offline. */
+  /* Tavernly: dark wood, parchment text, amber accent, copper details. Fonts
+     ship with the app (@fontsource, imported in main.tsx), so they work offline. */
   --font-sans: 'Inter Variable', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
-  --font-display: 'Cinzel', Georgia, 'Times New Roman', serif;
+  --font-display: 'Fraunces', Georgia, 'Times New Roman', serif;
   --font-mono: 'Cascadia Mono', Consolas, ui-monospace, monospace;
 
   --color-bg: #14100c;
@@ -18,6 +18,8 @@
   --color-accent-hover: #ebb757;
   /* Text on accent backgrounds (amber is light: dark text reads better). */
   --color-accent-fg: #1a120a;
+  /* Brand copper (the logo's threshold line), for small details. */
+  --color-copper: #b8693a;
   --color-danger: #d9534a;
   --color-danger-hover: #e2675f;
   --color-success: #7fbf5f;
