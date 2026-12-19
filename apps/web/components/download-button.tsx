@@ -18,7 +18,7 @@ export function DownloadButton({ release, size = 'lg', showMeta = true }: Props)
     <div className="flex flex-col items-center gap-2 sm:items-start">
       <a
         href={href}
-        className={`bg-accent shadow-accent/25 hover:bg-accent-hover focus-visible:ring-accent focus-visible:ring-offset-bg inline-flex items-center gap-2 rounded-xl font-semibold text-white shadow-lg transition focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none ${sizing}`}
+        className={`bg-accent shadow-accent/25 hover:bg-accent-hover focus-visible:ring-accent focus-visible:ring-offset-bg text-accent-fg inline-flex items-center gap-2 rounded-xl font-semibold shadow-lg transition focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none ${sizing}`}
       >
         <Download className="size-5" aria-hidden="true" />
         Baixar para Windows

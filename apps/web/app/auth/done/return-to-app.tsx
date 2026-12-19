@@ -21,7 +21,7 @@ export function ReturnToApp({ deepLink, auto }: { deepLink: string; auto: boolea
   return (
     <a
       href={deepLink}
-      className="bg-accent hover:bg-accent-hover focus-visible:ring-accent focus-visible:ring-offset-surface mt-6 inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl font-semibold text-white transition focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
+      className="bg-accent hover:bg-accent-hover focus-visible:ring-accent focus-visible:ring-offset-surface text-accent-fg mt-6 inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl font-semibold transition focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
     >
       <ExternalLink className="size-5" aria-hidden="true" />
       Voltar ao Tavernly
