@@ -10,6 +10,9 @@ import { WEB_URL } from './config'
  * replays whatever was missed. The server closes the stream every few minutes
  * (asking to reconnect) and pings idle channels; a silent connection is
  * dropped and opened again.
+ *
+ * While a stream is open the app needs no polling: that lets the server's
+ * database sleep when nobody does anything (see realtimeHealthy).
  */
 
 export interface RealtimeMessage {
@@ -23,6 +26,17 @@ type Listener = (message: RealtimeMessage) => void
 const SILENCE_TIMEOUT_MS = 75_000
 const MAX_BACKOFF_MS = 30_000
 
+/** Streams open right now, across clients. */
+let openStreams = 0
+
+/**
+ * Is a realtime stream open (and not silent)? Then fallback polls can skip:
+ * what they would fetch arrives live, and a dropped stream resyncs on reconnect.
+ */
+export function realtimeHealthy(): boolean {
+  return openStreams > 0
+}
+
 export class RealtimeClient {
   private channels: string[] = []
   /** Last stream id (or ms timestamp) seen per channel, for replay. */
@@ -34,7 +48,11 @@ export class RealtimeClient {
 
   constructor(
     private readonly onMessage: Listener,
-    /** Called after a reconnect: whatever polls as a fallback should catch up. */
+    /**
+     * Called after reconnecting from a dropped stream: whatever polls as a
+     * fallback should catch up. Not after the server's planned reconnects,
+     * which replay what was missed.
+     */
     private readonly onReconnect: () => void,
   ) {}
 
@@ -71,7 +89,8 @@ export class RealtimeClient {
   }
 
   private async run(generation: number) {
-    let first = true
+    // A dropped stream (unlike a planned reconnect) may have lost events.
+    let dropped = false
     while (this.running && generation === this.generation) {
       const token = useAuth.getState().token
       if (!WEB_URL || !token) return
@@ -96,19 +115,23 @@ export class RealtimeClient {
           return
         }
         if (!res.ok || !res.body) throw new Error(`realtime ${res.status}`)
-        if (!first) this.onReconnect()
-        first = false
+        if (dropped) this.onReconnect()
         this.backoff = 1000
-        await this.read(res.body, controller, alive)
+        openStreams++
+        try {
+          dropped = (await this.read(res.body, controller, alive)) !== 'reconnect'
+        } finally {
+          openStreams--
+        }
       } catch (error) {
         if (!controller.signal.aborted) console.warn('[realtime] connection failed', error)
+        dropped = true
         if (!this.running || generation !== this.generation) return
         await new Promise((resolve) => setTimeout(resolve, this.backoff))
         this.backoff = Math.min(this.backoff * 2, MAX_BACKOFF_MS)
       } finally {
         clearTimeout(silence)
       }
-      first = false
     }
   }
 
@@ -116,13 +139,13 @@ export class RealtimeClient {
     body: ReadableStream<Uint8Array>,
     controller: AbortController,
     alive: () => void,
-  ) {
+  ): Promise<'reconnect' | 'closed'> {
     const reader = body.getReader()
     const decoder = new TextDecoder()
     let buffer = ''
     for (;;) {
       const { value, done } = await reader.read()
-      if (done) return
+      if (done) return 'closed'
       alive()
       buffer += decoder.decode(value, { stream: true })
       let end: number
@@ -143,7 +166,7 @@ export class RealtimeClient {
         }
         if (message.type === 'reconnect') {
           controller.abort()
-          return
+          return 'reconnect'
         }
         if (typeof message.id === 'string' && typeof message.channel === 'string') {
           this.lastAck.set(message.channel, message.id)

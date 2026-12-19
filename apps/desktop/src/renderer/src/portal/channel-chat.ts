@@ -1,10 +1,12 @@
 import { CHAT_BATCH_MAX, isChatAction, type ChatEnvelope, type ChatEvent } from '@share/shared/chat'
 import { ChatApiError } from '@/lib/chat-api'
 import { channelApi } from '@/lib/portal-api'
+import { realtimeHealthy } from '@/lib/realtime'
 import { registerFiles, resetAttachments } from '@/room/attachments'
 import type { ChatSender } from '@/room/chat-context'
 import { loadRoom, outboxAdd, outboxRemove, saveEnvelopes } from '@/room/chat-cache'
 import { createChatStore, type ChatStore } from '@/room/chat-store'
+import { inBackground } from '@/room/notify'
 import { clearTyping } from '@/room/typing'
 
 const PULL_INTERVAL_MS = 60_000
@@ -21,7 +23,8 @@ type StoredEnvelope = ChatEnvelope & { seq: number }
  *    flushed to the server in order, with backoff, surviving restarts;
  *  - other people's events arrive through the Portal's realtime channel, and
  *    the server log is pulled after the cursor on open, on reconnect and
- *    every minute, so nothing is missed.
+ *    every minute, so nothing is missed (not while the app is in the
+ *    background with the stream open, so the server's database can sleep).
  */
 export class ChannelConversation implements ChatSender {
   readonly store: ChatStore = createChatStore()
@@ -50,7 +53,9 @@ export class ChannelConversation implements ChatSender {
         channelApi.upload(roomId, fileId, file, onProgress, signal),
       fileUrl: (fileId) => channelApi.fileUrl(roomId, fileId),
     })
-    this.timer = setInterval(() => void this.pull(), PULL_INTERVAL_MS)
+    this.timer = setInterval(() => {
+      if (!realtimeHealthy() || !inBackground()) void this.pull()
+    }, PULL_INTERVAL_MS)
     this.ready = this.start()
   }
 

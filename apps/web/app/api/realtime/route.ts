@@ -1,9 +1,10 @@
 import type { ErrorResponse } from '@share/shared'
 import { portalRealtimeChannel, userRealtimeChannel } from '@share/shared/portal'
 import { handle } from '@upstash/realtime'
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { portalMembers } from '@/db/schema'
 import { requireUser } from '@/lib/auth/require-user'
+import { cachedMemberPortals, rememberMemberPortals } from '@/lib/portals/member-cache'
 import { getRealtime } from '@/lib/realtime'
 import { routeKit } from '@/lib/route-kit'
 
@@ -45,18 +46,16 @@ export async function GET(request: Request) {
       }
       if (!portalIds.length) return
       if (portalIds.some((id) => !/^[0-9a-f-]{36}$/.test(id))) return deny()
+      // Usually answered from the cache: a Portal not in it may have been joined since.
+      const cached = await cachedMemberPortals(me.user.id)
+      if (cached && portalIds.every((id) => cached.has(id))) return
       const rows = await me.db
         .select({ portalId: portalMembers.portalId })
         .from(portalMembers)
-        .where(
-          and(
-            eq(portalMembers.userId, me.user.id),
-            eq(portalMembers.pending, false),
-            inArray(portalMembers.portalId, portalIds),
-          ),
-        )
-      const allowed = new Set(rows.map((r) => r.portalId))
-      if (!portalIds.every((id) => allowed.has(id))) return deny()
+        .where(and(eq(portalMembers.userId, me.user.id), eq(portalMembers.pending, false)))
+      const allowed = rows.map((r) => r.portalId)
+      void rememberMemberPortals(me.user.id, allowed)
+      if (!portalIds.every((id) => allowed.includes(id))) return deny()
     },
   })
   return (await handler(request)) ?? new Response(null, { status: 204, headers: kit.CORS })
