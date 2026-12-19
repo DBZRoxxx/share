@@ -65,7 +65,7 @@ export default async function PortalInvitePage({ params }: Props) {
             </span>
           )}
         </div>
-        <h1 className="mt-4 text-2xl font-bold tracking-tight break-words">{portal.name}</h1>
+        <h1 className="font-display mt-4 text-2xl font-bold break-words">{portal.name}</h1>
         {inviter && (
           <p className="text-muted mt-1 text-sm">
             <strong className="text-fg">{inviter.nickname}</strong> te chamou

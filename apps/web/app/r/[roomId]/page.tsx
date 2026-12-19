@@ -38,7 +38,7 @@ export default async function RoomInvitePage({ params }: Props) {
     <main className="flex min-h-dvh items-center justify-center px-6 py-16">
       <div className="border-border bg-surface w-full max-w-md rounded-3xl border p-8 text-center shadow-2xl shadow-black/40">
         <Logo className="mx-auto size-14" />
-        <h1 className="mt-5 text-2xl font-bold tracking-tight">Você foi convidado para uma sala</h1>
+        <h1 className="font-display mt-5 text-2xl font-bold">Você foi convidado para uma sala</h1>
         {name && <p className="mt-3 text-xl font-semibold break-words">{name}</p>}
         <p className="text-muted mt-2 text-sm">
           Código da sala: <span className="text-fg font-mono">{formatRoomId(roomId)}</span>

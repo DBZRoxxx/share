@@ -42,12 +42,12 @@ export default async function AuthDonePage({ searchParams }: Props) {
     <Card>
       {error ? (
         <>
-          <h1 className="mt-5 text-2xl font-bold tracking-tight">Não deu para entrar</h1>
+          <h1 className="font-display mt-5 text-2xl font-bold">Não deu para entrar</h1>
           <p className="text-muted mt-3 text-sm">{AUTH_ERROR_MESSAGES[error]}</p>
         </>
       ) : (
         <>
-          <h1 className="mt-5 text-2xl font-bold tracking-tight">Tudo certo!</h1>
+          <h1 className="font-display mt-5 text-2xl font-bold">Tudo certo!</h1>
           <p className="text-muted mt-3 text-sm">
             Você já pode voltar ao Tavernly. Se o app não abrir sozinho, clique no botão abaixo.
           </p>
@@ -63,7 +63,7 @@ export default async function AuthDonePage({ searchParams }: Props) {
 function SentPage() {
   return (
     <Card>
-      <h1 className="mt-5 text-2xl font-bold tracking-tight">Tudo certo!</h1>
+      <h1 className="font-display mt-5 text-2xl font-bold">Tudo certo!</h1>
       <p className="text-muted mt-3 text-sm">
         O login já foi enviado ao Tavernly. Pode fechar esta aba.
       </p>

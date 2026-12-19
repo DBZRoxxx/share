@@ -1,15 +1,21 @@
 @import 'tailwindcss';
 
 @theme {
+  /* Tavernly: the desktop app's palette (dark wood, parchment, amber, copper). */
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  --color-bg: #0a0b10;
-  --color-surface: #12141c;
-  --color-surface-2: #1a1d28;
-  --color-border: #262a38;
-  --color-muted: #8b90a5;
-  --color-fg: #eef0f6;
-  --color-accent: #7c6cff;
-  --color-accent-hover: #8f82ff;
+  --font-display: var(--font-fraunces), Georgia, 'Times New Roman', serif;
+  --color-bg: #14100c;
+  --color-surface: #1e1813;
+  --color-surface-2: #2a2119;
+  --color-border: #3a2e22;
+  --color-muted: #c9b993;
+  --color-fg: #f3e9d2;
+  --color-accent: #e0a43a;
+  --color-accent-hover: #ebb757;
+  /* Text on accent backgrounds (amber is light: dark text reads better). */
+  --color-accent-fg: #1a120a;
+  --color-copper: #b8693a;
+  --color-felt: #1d3a2c;
 }
 
 html {
