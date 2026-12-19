@@ -106,6 +106,11 @@ export function applyWindowIdentity(win: BrowserWindow): void {
  * taskbar) with the electron-builder appId. Point those that open this app
  * at APP_ID so the running window groups with them in the taskbar. Runs on
  * every start: an update reinstalls the shortcuts with the old ID.
+ *
+ * The icon is written explicitly too. The taskbar draws a window's button
+ * with the icon of the Start menu shortcut that has its ID, and rewriting a
+ * shortcut whose icon location reads back empty kept it empty: a blank page
+ * on the taskbar. Shortcuts already left that way are repaired here.
  */
 export function adoptShortcuts(): void {
   if (process.platform !== 'win32' || !IS_REAL_INSTALL) return
@@ -123,8 +128,15 @@ export function adoptShortcuts(): void {
     try {
       if (!existsSync(link)) continue
       const current = shell.readShortcutLink(link)
-      if (current.target.toLowerCase() !== exe || current.appUserModelId === APP_ID) continue
-      shell.writeShortcutLink(link, 'update', { ...current, appUserModelId: APP_ID })
+      if (current.target.toLowerCase() !== exe) continue
+      const iconOk = (current.icon ?? '').toLowerCase() === exe && (current.iconIndex ?? 0) === 0
+      if (current.appUserModelId === APP_ID && iconOk) continue
+      shell.writeShortcutLink(link, 'update', {
+        ...current,
+        appUserModelId: APP_ID,
+        icon: process.execPath,
+        iconIndex: 0,
+      })
     } catch (error) {
       console.warn('[identity] could not update shortcut', link, error)
     }
