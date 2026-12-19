@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { users } from '@/db/schema'
 import { isAllowedAvatarUrl } from '@/lib/auth/avatar'
 import { requireUser } from '@/lib/auth/require-user'
+import { forgetUser } from '@/lib/auth/session'
 import { announcePresence } from '@/lib/social/announce'
 import { getMe, isNicknameTaken } from '@/lib/auth/users'
 import { corsHeaders, jsonResponse, rateLimited } from '@/lib/http'
@@ -72,6 +73,7 @@ export async function PATCH(request: Request) {
       .set({ ...values, updatedAt: new Date() })
       .where(eq(users.id, me.user.id))
       .returning()
+    await forgetUser(me.user.id)
     // A new status, name or photo shows up in amigos' lists and Portal members.
     if (
       (update.status !== undefined && update.status !== me.user.status) ||

@@ -5,6 +5,7 @@ import { eq } from 'drizzle-orm'
 import { channels, portals } from '@/db/schema'
 import { readBody, requirePortal } from '@/lib/portals/access'
 import { liveBackgroundPrefix } from '@/lib/portals/live-layout'
+import { forgetMemberPortals } from '@/lib/portals/member-cache'
 import { canDeletePortal, canEditPortal, canView } from '@/lib/portals/permissions'
 import { memberIds, portalSummary, touched } from '@/lib/portals/store'
 import { publicBlobAuth } from '@/lib/public-blob'
@@ -67,6 +68,7 @@ export async function DELETE(request: Request, { params }: Params) {
       .where(eq(channels.portalId, ctx.portal.id)),
   ])
   await ctx.db.delete(portals).where(eq(portals.id, ctx.portal.id))
+  await forgetMemberPortals(members)
 
   // Files go after the rows: a failure here only leaves blobs that expire anyway.
   void deleteFiles(

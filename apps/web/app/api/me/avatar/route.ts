@@ -4,6 +4,7 @@ import { eq } from 'drizzle-orm'
 import { users } from '@/db/schema'
 import { AVATAR_MAX_BYTES, AVATAR_TYPES } from '@/lib/auth/avatar'
 import { requireUser } from '@/lib/auth/require-user'
+import { forgetUser } from '@/lib/auth/session'
 import { publicBlobAuth } from '@/lib/public-blob'
 import { getMe } from '@/lib/auth/users'
 import { corsHeaders, jsonResponse, rateLimited } from '@/lib/http'
@@ -56,6 +57,7 @@ export async function POST(request: Request) {
       .set({ avatarUrl: blob.url, updatedAt: new Date() })
       .where(eq(users.id, me.user.id))
       .returning()
+    await forgetUser(me.user.id)
     return json<MeResponse>(await getMe(me.db, row ?? me.user))
   } catch (error) {
     console.error('avatar upload failed', error)

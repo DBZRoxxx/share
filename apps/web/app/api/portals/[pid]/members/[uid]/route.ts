@@ -3,6 +3,7 @@ import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { portalMembers } from '@/db/schema'
 import { forbidden, requirePortal } from '@/lib/portals/access'
+import { forgetMemberPortals } from '@/lib/portals/member-cache'
 import { canRemove, canView } from '@/lib/portals/permissions'
 import { memberOf } from '@/lib/portals/store'
 import { publishPortal, publishUser } from '@/lib/realtime'
@@ -49,6 +50,7 @@ export async function DELETE(request: Request, { params }: Params) {
     .where(
       and(eq(portalMembers.portalId, ctx.portal.id), eq(portalMembers.userId, ctx.member.userId)),
     )
+  await forgetMemberPortals([ctx.member.userId])
   await publishPortal(ctx.portal.id, { type: 'members' })
   await publishUser(ctx.member.userId, { type: 'portals' })
   return new Response(null, { status: 204, headers: kit.CORS })
