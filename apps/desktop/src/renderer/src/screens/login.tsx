@@ -58,7 +58,7 @@ export function LoginScreen() {
               Entre com a conta que você já usa
             </h2>
             <p className="text-muted text-sm leading-relaxed">
-              No primeiro acesso, sua conta do Share é criada na hora. O navegador abre para você
+              No primeiro acesso, sua conta do Tavernly é criada na hora. O navegador abre para você
               confirmar e depois devolve você para cá.
             </p>
             <div className="flex flex-col gap-3">
@@ -91,8 +91,8 @@ export function LoginScreen() {
               </button>
             )}
             <p className="text-muted text-xs leading-relaxed">
-              O Share não tem senha própria: você entra sempre pelo Discord ou pelo Google. Depois
-              dá para conectar a outra conta no seu perfil.
+              O Tavernly não tem senha própria: você entra sempre pelo Discord ou pelo Google.
+              Depois dá para conectar a outra conta no seu perfil.
             </p>
           </section>
         </div>

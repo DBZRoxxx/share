@@ -1,5 +1,9 @@
 appId: com.dbzroxxx.share
-productName: Share
+# Shown name (window, taskbar, notifications, Task Manager, shortcuts). The
+# appId, the exe name, the data folder (%APPDATA%\Share) and the share:// scheme
+# keep the old name on purpose: they identify existing installs, and changing
+# them would orphan shortcuts, settings, invite links and the input helper.
+productName: Tavernly
 copyright: Copyright © 2026 Ezequiel
 directories:
   output: release
@@ -15,7 +19,7 @@ asarUnpack:
   # The keyboard helper for games run as administrator: an exe can't run from inside the asar.
   - 'resources/input-helper/**'
 protocols:
-  - name: Share
+  - name: Tavernly
     schemes:
       - share
 win:
@@ -23,6 +27,8 @@ win:
     - target: nsis
       arch: [x64]
   icon: build/icon.png
+  # Kept as Share.exe: updates rename shortcuts but keep their target, and the
+  # elevated input helper is registered for this exe path.
   executableName: Share
   # Code signing is intentionally off for now. To enable it later with Azure
   # Trusted Signing, fill in `azureSignOptions` and set the AZURE_* secrets in CI.
@@ -38,8 +44,8 @@ nsis:
   deleteAppDataOnUninstall: false
   createDesktopShortcut: always
   createStartMenuShortcut: true
-  shortcutName: Share
-  artifactName: Share-Setup-${version}.${ext}
+  shortcutName: Tavernly
+  artifactName: Tavernly-Setup-${version}.${ext}
   # Longer retry + clearer message when the old version's files are locked.
   include: build/installer.nsh
 publish:

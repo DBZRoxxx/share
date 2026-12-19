@@ -87,7 +87,7 @@ export type ImportMode = (typeof IMPORT_MODES)[number]
 export const sheetImportRequestSchema = z.object({
   importId: z.string().uuid(),
   fileName: z.string().trim().min(1).max(120),
-  /** `faithful`: the PDF stays behind the fields. `clean`: Share's own look. */
+  /** `faithful`: the PDF stays behind the fields. `clean`: Tavernly's own look. */
   mode: z.enum(IMPORT_MODES),
   /** The Mestre states they may use this file. */
   declared: z.literal(true, { error: 'Confirme que você pode usar este arquivo.' }),

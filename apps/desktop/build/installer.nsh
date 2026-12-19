@@ -34,7 +34,7 @@
     ${EndWhile}
 
     ${If} $R0 != 0
-      MessageBox MB_OK|MB_ICONEXCLAMATION "Não foi possível substituir os arquivos do Share (código $R0).$\r$\n$\r$\nFeche o Share (ícone perto do relógio → Sair), verifique se o antivírus não está bloqueando a pasta do Share e rode o instalador de novo. Se continuar, reinicie o PC."
+      MessageBox MB_OK|MB_ICONEXCLAMATION "Não foi possível substituir os arquivos do Tavernly (código $R0).$\r$\n$\r$\nFeche o Tavernly (ícone perto do relógio → Sair), verifique se o antivírus não está bloqueando a pasta do Tavernly e rode o instalador de novo. Se continuar, reinicie o PC."
       DetailPrint `Uninstall was not successful. Uninstaller error code: $R0.`
       SetErrorLevel 2
       Quit

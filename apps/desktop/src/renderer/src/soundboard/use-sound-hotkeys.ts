@@ -8,7 +8,7 @@ import { soundboard } from './use-soundboard'
 
 /**
  * Plays the painel de sons by keyboard while in a Portal voice call, even with
- * Share in the notification area or another app in focus: the main process
+ * Tavernly in the notification area or another app in focus: the main process
  * watches the shortcuts (only those of this Portal's sounds and the default
  * ones) and says which one fired.
  */

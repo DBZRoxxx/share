@@ -3,6 +3,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { app, shell, type BrowserWindow } from 'electron'
+import { DATA_DIR_NAME } from './data-dir'
 
 /**
  * How Windows names and draws the app (notifications, taskbar).
@@ -24,13 +25,13 @@ import { app, shell, type BrowserWindow } from 'electron'
 export const IS_REAL_INSTALL = app.isPackaged && !process.argv.includes('--multi-instance')
 
 export const APP_ID = IS_REAL_INSTALL ? 'com.dbzroxxx.share.desktop' : 'com.dbzroxxx.share.dev'
-const DISPLAY_NAME = IS_REAL_INSTALL ? 'Share' : 'Share (dev)'
+const DISPLAY_NAME = IS_REAL_INSTALL ? 'Tavernly' : 'Tavernly (dev)'
 
 const run = promisify(execFile)
 
 /**
  * Registers the notification identity explicitly (the documented way for
- * unpackaged desktop apps): toasts then say "Share" with the app's icon,
+ * unpackaged desktop apps): toasts then say "Tavernly" with the app's icon,
  * whatever Windows cached before. The icon must be a real file, so it is
  * copied out of app.asar. Without this key Windows may drop the toasts of an
  * ID it has never seen, so development registers its own ID too (a separate
@@ -41,7 +42,9 @@ async function register(iconInAsar: string): Promise<void> {
   try {
     // The installed app's folder, not a test profile's: the registry is shared.
     // Development keeps the icon in its own profile (its ID is separate).
-    const dir = IS_REAL_INSTALL ? join(app.getPath('appData'), 'Share') : app.getPath('userData')
+    const dir = IS_REAL_INSTALL
+      ? join(app.getPath('appData'), DATA_DIR_NAME)
+      : app.getPath('userData')
     const icon = join(dir, 'notification-icon.png')
     mkdirSync(dir, { recursive: true })
     const bytes = readFileSync(iconInAsar)
@@ -107,19 +110,14 @@ export function applyWindowIdentity(win: BrowserWindow): void {
 export function adoptShortcuts(): void {
   if (process.platform !== 'win32' || !IS_REAL_INSTALL) return
   const appData = app.getPath('appData')
-  const candidates = [
-    join(appData, 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Share.lnk'),
-    join(app.getPath('desktop'), 'Share.lnk'),
-    join(
-      appData,
-      'Microsoft',
-      'Internet Explorer',
-      'Quick Launch',
-      'User Pinned',
-      'TaskBar',
-      'Share.lnk',
-    ),
+  const folders = [
+    join(appData, 'Microsoft', 'Windows', 'Start Menu', 'Programs'),
+    app.getPath('desktop'),
+    join(appData, 'Microsoft', 'Internet Explorer', 'Quick Launch', 'User Pinned', 'TaskBar'),
   ]
+  // The installer names its shortcuts Tavernly (an update renames the old
+  // Share ones); a shortcut pinned to the taskbar keeps the name it had.
+  const candidates = folders.flatMap((dir) => [join(dir, 'Tavernly.lnk'), join(dir, 'Share.lnk')])
   const exe = process.execPath.toLowerCase()
   for (const link of candidates) {
     try {

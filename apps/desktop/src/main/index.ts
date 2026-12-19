@@ -1,3 +1,5 @@
+// First: pins the data folder before any other module can read it.
+import './data-dir'
 import { join, resolve } from 'node:path'
 import { DEV_PROTOCOL } from '@share/shared/auth-link'
 import { PROTOCOL } from '@share/shared/room'
@@ -171,7 +173,7 @@ function createWindow() {
     minHeight: 600,
     show: false,
     backgroundColor: BG_COLOR,
-    title: 'Share',
+    title: 'Tavernly',
     icon,
     autoHideMenuBar: true,
     titleBarStyle: 'hidden',
@@ -228,7 +230,7 @@ function createWindow() {
   win.webContents.on('render-process-gone', () => stopInput())
 
   win.webContents.on('did-finish-load', () => {
-    if (profile) win.setTitle(`Share (perfil ${profile})`)
+    if (profile) win.setTitle(`Tavernly (perfil ${profile})`)
   })
 
   // Pop-out stream windows are same-origin `about:blank` children the renderer

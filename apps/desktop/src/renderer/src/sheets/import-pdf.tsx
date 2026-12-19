@@ -279,7 +279,7 @@ export function SheetImportScreen({ channelId }: { channelId: string }) {
                 [
                   'clean',
                   'Ficha limpa',
-                  'Mesmas posições, sem o fundo. A folha usa o visual do Share.',
+                  'Mesmas posições, sem o fundo. A folha usa o visual do Tavernly.',
                 ],
               ] as const
             ).map(([id, title, desc]) => (

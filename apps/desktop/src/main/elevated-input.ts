@@ -116,7 +116,7 @@ export async function helperInstalled(): Promise<boolean> {
   return (await run('schtasks.exe', ['/query', '/tn', taskName])) === 0
 }
 
-/** The one-time setup: Windows asks the user (the prompt shows "Share" and its icon). */
+/** The one-time setup: Windows asks the user (the prompt shows "Tavernly" and its icon). */
 export async function setupHelper(): Promise<AdminGamesSetupResult> {
   if (process.platform !== 'win32') return 'failed'
   const exe = bundledExe()

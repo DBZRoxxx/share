@@ -118,7 +118,7 @@ export function onRing(
   if (inBackground()) {
     notifyNative(
       `${from.nickname} está te chamando`,
-      'Clique para atender no Share.',
+      'Clique para atender no Tavernly.',
       () => {
         void window.share.app.show()
         void answer()

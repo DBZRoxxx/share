@@ -3,7 +3,10 @@ import { IS_REAL_INSTALL } from './windows-identity'
 
 /** Passed by the Windows startup entry: start in the notification area, no window. */
 const HIDDEN_ARG = '--hidden'
-/** Value name under HKCU\...\CurrentVersion\Run (the uninstaller removes it by this name). */
+/**
+ * Value name under HKCU\...\CurrentVersion\Run (the uninstaller removes it by this name).
+ * Kept from the app's former name, so existing entries are updated in place.
+ */
 const RUN_NAME = 'Share'
 
 export const launchedHidden = process.argv.includes(HIDDEN_ARG)

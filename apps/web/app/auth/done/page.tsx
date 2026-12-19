@@ -10,7 +10,7 @@ import { Logo } from '@/components/logo'
 import { ReturnToApp } from './return-to-app'
 
 export const metadata: Metadata = {
-  title: 'Login no Share',
+  title: 'Login no Tavernly',
   robots: { index: false },
 }
 
@@ -49,7 +49,7 @@ export default async function AuthDonePage({ searchParams }: Props) {
         <>
           <h1 className="mt-5 text-2xl font-bold tracking-tight">Tudo certo!</h1>
           <p className="text-muted mt-3 text-sm">
-            Você já pode voltar ao Share. Se o app não abrir sozinho, clique no botão abaixo.
+            Você já pode voltar ao Tavernly. Se o app não abrir sozinho, clique no botão abaixo.
           </p>
         </>
       )}
@@ -65,7 +65,7 @@ function SentPage() {
     <Card>
       <h1 className="mt-5 text-2xl font-bold tracking-tight">Tudo certo!</h1>
       <p className="text-muted mt-3 text-sm">
-        O login já foi enviado ao Share. Pode fechar esta aba.
+        O login já foi enviado ao Tavernly. Pode fechar esta aba.
       </p>
     </Card>
   )

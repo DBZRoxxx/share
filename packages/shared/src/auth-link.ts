@@ -94,7 +94,7 @@ export type AuthErrorCode =
 export const AUTH_ERROR_MESSAGES: Record<AuthErrorCode, string> = {
   cancelled: 'O login foi cancelado.',
   provider_failed: 'Não deu para confirmar sua conta com o provedor. Tente de novo.',
-  account_in_use: 'Essa conta já está ligada a outro perfil do Share.',
+  account_in_use: 'Essa conta já está ligada a outro perfil do Tavernly.',
   link_expired: 'O link de login expirou. Comece de novo.',
   unavailable: 'O servidor está indisponível. Tente de novo em instantes.',
 }

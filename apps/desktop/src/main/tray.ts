@@ -46,7 +46,7 @@ export class AppTray {
   showHint(): void {
     this.tray?.displayBalloon({
       iconType: 'info',
-      title: 'O Share continua aberto',
+      title: 'O Tavernly continua aberto',
       content: this.roomId
         ? 'Você continua na sala. Clique no ícone para voltar, ou com o botão direito para sair.'
         : 'Clique no ícone para abrir, ou com o botão direito para sair.',
@@ -63,12 +63,15 @@ export class AppTray {
     const inRoom = this.roomId !== null
     this.tray.setToolTip(
       inRoom
-        ? (this.roomName ? `Share — na sala ${this.roomName}` : 'Share — em uma sala').slice(0, 127)
-        : 'Share',
+        ? (this.roomName ? `Tavernly — na sala ${this.roomName}` : 'Tavernly — em uma sala').slice(
+            0,
+            127,
+          )
+        : 'Tavernly',
     )
     this.tray.setContextMenu(
       Menu.buildFromTemplate([
-        { label: 'Abrir Share', click: this.showWindow },
+        { label: 'Abrir Tavernly', click: this.showWindow },
         ...(inRoom
           ? [
               {
@@ -78,7 +81,7 @@ export class AppTray {
             ]
           : []),
         { type: 'separator' },
-        { label: 'Sair do Share', click: () => app.quit() },
+        { label: 'Sair do Tavernly', click: () => app.quit() },
       ]),
     )
   }

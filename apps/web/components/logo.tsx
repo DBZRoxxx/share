@@ -1,16 +1,14 @@
+/** The Tavernly app icon (same drawing as the desktop app's logo). */
 export function Logo({ className = 'size-8' }: { className?: string }) {
   return (
     <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
-      <defs>
-        <linearGradient id="logo-g" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#9b8cff" />
-          <stop offset="1" stopColor="#5b47f5" />
-        </linearGradient>
-      </defs>
-      <rect width="64" height="64" rx="16" fill="url(#logo-g)" />
-      <rect x="13" y="17" width="38" height="25" rx="4" fill="none" stroke="#fff" strokeWidth="4" />
-      <path d="M24 49h16" stroke="#fff" strokeWidth="4" strokeLinecap="round" />
-      <path d="M28 25l9 4.5-9 4.5z" fill="#fff" />
+      <rect width="64" height="64" rx="15" fill="#2a1e14" />
+      <path d="M19 52V31a13 13 0 0 1 26 0v21z" fill="#e0a43a" />
+      <path
+        d="M32 49c-4.5 0-7-3-7-6.8 0-4.4 4.2-6.4 4.6-11.2 3 2 4.8 4.6 4.4 7.4 1.6-1 2.4-2.4 2.4-4.2 2.4 2.4 3.1 5.2 3.1 7.8 0 4-3.1 7-7.5 7z"
+        fill="#2a1e10"
+      />
+      <path d="M13 52.5h38" stroke="#b8693a" strokeWidth="3" strokeLinecap="round" />
     </svg>
   )
 }

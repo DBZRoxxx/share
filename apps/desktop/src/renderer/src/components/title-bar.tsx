@@ -5,7 +5,7 @@ import { useSettingsUi } from '@/stores/settings-ui'
 import { applyUpdate, checkForUpdates, useUpdate } from '@/stores/update'
 import { AccountMenu } from './account-menu'
 import { Button } from './ui/button'
-import { Logo } from './logo'
+import { Logo, Wordmark } from './logo'
 import { Popover, PopoverContent, PopoverTrigger, Tooltip } from './ui/primitives'
 
 /**
@@ -31,7 +31,7 @@ export function TitleBar({
     >
       <div className="flex items-center gap-2">
         <Logo className="size-5" />
-        <span className="text-sm font-semibold tracking-tight">Share</span>
+        <Wordmark className="text-[15px] leading-none" />
       </div>
       <div className="flex min-w-0 flex-1 items-center gap-3">{children}</div>
       <UpdatePill />

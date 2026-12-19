@@ -4,10 +4,10 @@ import { create } from 'zustand'
 interface TableUiState {
   /**
    * The mesa in full screen: players in a column on the left, the map as big
-   * as it gets in the middle, the Mestre and Share's panel on the right.
+   * as it gets in the middle, the Mestre and Tavernly's panel on the right.
    */
   fullscreen: boolean
-  /** Share's side panel (chat, dice, sheet) closed by the user, by mesa (open by default). */
+  /** Tavernly's side panel (chat, dice, sheet) closed by the user, by mesa (open by default). */
   asideHidden: Record<string, boolean>
   setFullscreen: (on: boolean) => void
   setAsideHidden: (channelId: string, hidden: boolean) => void

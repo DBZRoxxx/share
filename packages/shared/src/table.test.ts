@@ -72,7 +72,7 @@ describe('mesa schemas', () => {
     )
   })
 
-  it('reads systems Share no longer offers as the group own system', () => {
+  it('reads systems Tavernly no longer offers as the group own system', () => {
     expect(normalizeSystems(['dnd5e'])).toEqual(['dnd5e'])
     expect(normalizeSystems(['ordem-paranormal', 'dnd5e', 'coc7'])).toEqual(['custom', 'dnd5e'])
     expect(normalizeSystems([])).toEqual(['custom'])

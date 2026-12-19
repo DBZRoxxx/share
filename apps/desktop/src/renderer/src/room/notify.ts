@@ -206,7 +206,7 @@ export function notifyPresence(
   if (inBackground() && desktop) {
     notifyNative(
       joined ? `${name} entrou na sala` : `${name} saiu da sala`,
-      joined ? 'Clique para abrir o Share.' : '',
+      joined ? 'Clique para abrir o Tavernly.' : '',
       () => void window.share.app.show(),
       { id: person.identity, name, avatarUrl },
     )

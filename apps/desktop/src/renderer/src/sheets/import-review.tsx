@@ -537,7 +537,7 @@ function Review({ template, channelId }: { template: SheetTemplate; channelId: s
               <span className="text-muted block text-xs">
                 {background
                   ? 'Os jogadores preenchem por cima do fundo do PDF.'
-                  : 'Os jogadores veem a folha com o visual do Share, sem o fundo.'}{' '}
+                  : 'Os jogadores veem a folha com o visual do Tavernly, sem o fundo.'}{' '}
                 O fundo fica visível só neste Portal.
               </span>
             </span>

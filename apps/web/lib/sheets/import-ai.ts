@@ -48,7 +48,7 @@ const RESPONSE_SCHEMA = (() => {
   return schema
 })()
 
-const SYSTEM = `You turn tabletop RPG character sheets (PDF) into templates for Share, a Brazilian app where groups play RPGs online. Players fill the template in the app instead of the PDF.
+const SYSTEM = `You turn tabletop RPG character sheets (PDF) into templates for Tavernly, a Brazilian app where groups play RPGs online. Players fill the template in the app instead of the PDF.
 
 You get each page as an image and, when the PDF is a fillable form, its form fields: id, page, kind (text, multiline, checkbox, radio, choice), the field's internal name, and the printed words nearest to it. Positions are in PDF points from the top-left of the page.
 
@@ -108,7 +108,7 @@ export async function interpretSheet(input: InterpretInput): Promise<ImportResul
   })
   parts.push({
     text: [
-      `Mode: ${input.mode === 'faithful' ? 'faithful (the PDF page stays behind the fields, so fields must match the printed boxes)' : 'clean (Share draws its own sheet at the same positions)'}.`,
+      `Mode: ${input.mode === 'faithful' ? 'faithful (the PDF page stays behind the fields, so fields must match the printed boxes)' : 'clean (Tavernly draws its own sheet at the same positions)'}.`,
       formFields.length
         ? `Form fields (${formFields.length}):\n${JSON.stringify(formFields)}`
         : 'This PDF has no form fields: find the writable spaces on the images and give each a "box".',

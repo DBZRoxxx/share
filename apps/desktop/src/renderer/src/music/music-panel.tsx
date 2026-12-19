@@ -69,7 +69,7 @@ export function MusicPanel() {
       <div className="flex-1 overflow-y-auto px-3 pb-3">
         {!available ? (
           <p className="text-muted px-2 py-6 text-center text-sm">
-            A música precisa do servidor do Share configurado.
+            A música precisa do servidor do Tavernly configurado.
           </p>
         ) : !queue.length ? (
           <div className="text-muted flex flex-col items-center gap-3 px-4 py-10 text-center text-sm">
