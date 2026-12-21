@@ -1,5 +1,6 @@
 import type { TrackReferenceOrPlaceholder } from '@livekit/components-react'
 import {
+  canIsolate,
   canRunTable,
   canSeatPlayers,
   DEFAULT_PLAYER_LABEL,
@@ -8,7 +9,7 @@ import {
   type TableMember,
 } from '@share/shared/table'
 import type { Participant } from 'livekit-client'
-import { GripVertical, Pencil, WifiOff } from 'lucide-react'
+import { Ear, EarOff, GripVertical, Pencil, WifiOff } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { tableApi } from '@/lib/table-api'
@@ -17,6 +18,7 @@ import { cn } from '@/lib/utils'
 import { displayName, MediaTile, NameAvatar } from '@/room/media-tile'
 import { SeatBar } from '@/screens/characters'
 import type { useSeatBars } from '@/sheets/table-characters'
+import { useIsolatedIds, useIsolation } from '@/stores/isolation'
 import { useTables } from '@/stores/tables'
 import { NotesStack } from './notes'
 
@@ -35,7 +37,9 @@ export interface Spot {
  * side panel. Seats come from the mesa, not from who is connected, so nobody
  * moves when someone drops or between sessions; a seat whose person is away
  * shows their avatar until they are back. The Mestre (or an Admin) drags the
- * portraits up and down to change the order, for everyone.
+ * portraits up and down to change the order, for everyone. The Mestre can also
+ * mute Jogadores from their portrait: the muted ones only hear one another (and
+ * show in black and white), the rest of the mesa only hears those not muted.
  */
 export function AroundTable({
   table,
@@ -78,6 +82,8 @@ export function AroundTable({
   const column = order.flatMap((id) => seated.find((m) => m.userId === id) ?? [])
   const known = new Set(table.members.filter((m) => m.tag !== 'espectador').map((m) => m.userId))
   const watching = participants.filter((p) => !known.has(p.identity))
+  const isolated = useIsolatedIds()
+  const mayIsolate = canIsolate(table.me)
 
   const seatProps = (member: TableMember): SeatProps => ({
     member,
@@ -85,6 +91,7 @@ export function AroundTable({
     track: tracks.get(member.userId) ?? null,
     screen: online.has(member.userId) ? (screens.get(member.userId) ?? null) : null,
     bar: bars.get(member.userId) ?? null,
+    isolated: isolated.has(member.userId),
     spot: spot?.identity === member.userId ? spot.source : null,
     onSpot: (source) => onSpot({ identity: member.userId, source }),
   })
@@ -114,7 +121,18 @@ export function AroundTable({
                 )}
               >
                 <Seat props={seatProps(m)}>
-                  {(p) => <Portrait {...p} label={label} variant="player" />}
+                  {(p) => (
+                    <Portrait
+                      {...p}
+                      label={label}
+                      variant="player"
+                      onIsolate={
+                        mayIsolate
+                          ? () => useIsolation.getState().toggle(table.channelId, m.userId)
+                          : undefined
+                      }
+                    />
+                  )}
                 </Seat>
                 {mayReorder && (
                   <button
@@ -216,6 +234,8 @@ type SeatProps = {
   track: TrackReferenceOrPlaceholder | null
   screen: TrackReferenceOrPlaceholder | null
   bar: ReturnType<SeatBars['get']> | null
+  /** Muted by the Mestre: hears only the other muted Jogadores. */
+  isolated: boolean
   /** Which of this person's tiles is in the spotlight. */
   spot: Spot['source'] | null
   onSpot: (source: Spot['source']) => void
@@ -298,16 +318,20 @@ function Portrait({
   participant,
   track,
   bar,
+  isolated,
   spot,
   onSpot,
   label,
   variant,
   onRename,
+  onIsolate,
 }: SeatProps & {
   label: string
   variant: 'mestre' | 'player'
   /** The Mestre's plate can be renamed by whoever runs the mesa. */
   onRename?: (label: string) => Promise<void>
+  /** The Mestre mutes (or unmutes) this Jogador, from the corner on hover. */
+  onIsolate?: () => void
 }) {
   const here = !!participant && !!track
   return (
@@ -331,7 +355,12 @@ function Portrait({
           spot === 'camera' && 'ring-accent ring-2 ring-offset-2 ring-offset-transparent',
         )}
       >
-        <div className="relative aspect-video overflow-hidden rounded-[15px] bg-black ring-1 ring-black/50">
+        <div
+          className={cn(
+            'relative aspect-video overflow-hidden rounded-[15px] bg-black ring-1 ring-black/50 transition-[filter]',
+            isolated && 'grayscale',
+          )}
+        >
           {here ? (
             <MediaTile trackRef={track} variant="strip" clickToSpotlight={false} />
           ) : (
@@ -349,6 +378,31 @@ function Portrait({
           )}
         </div>
       </div>
+      {onIsolate && (
+        <button
+          type="button"
+          aria-pressed={isolated}
+          aria-label={isolated ? `Desmutar ${member.nickname}` : `Mutar ${member.nickname}`}
+          title={
+            isolated
+              ? 'Desmutar: volta a ouvir e ser ouvido pela mesa'
+              : 'Mutar: só ouve (e é ouvido por) outros jogadores mutados'
+          }
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation()
+            onIsolate()
+          }}
+          className={cn(
+            'absolute top-2 right-2 z-10 rounded-md p-0.5 backdrop-blur transition-opacity focus-visible:opacity-100',
+            isolated
+              ? 'bg-danger text-white opacity-100'
+              : 'bg-black/60 text-white opacity-0 group-hover/seat:opacity-100',
+          )}
+        >
+          {isolated ? <EarOff className="size-4" /> : <Ear className="size-4" />}
+        </button>
+      )}
       <Plate label={label} variant={variant} onRename={onRename} />
       {bar && (
         <div className="bg-bg/70 mt-1 w-full rounded-full px-2 py-0.5" title={bar.name}>

@@ -5,6 +5,7 @@ import {
   Camera,
   CameraOff,
   DoorOpen,
+  EarOff,
   Feather,
   HeadphoneOff,
   Headphones,
@@ -35,6 +36,7 @@ import type {} from '@/room/screen-share'
 import { WatchPartyPanel } from '@/music/watch-party-panel'
 import { SessionSheet, useSeatBars } from '@/sheets/table-characters'
 import { useCall } from '@/stores/call'
+import { useIsolatedIds } from '@/stores/isolation'
 import { useTableCharacters } from '@/stores/sheets'
 import { useTableUi } from '@/stores/table-ui'
 import { VttBoard } from '@/vtt/vtt-board'
@@ -104,6 +106,9 @@ export function TableStage({
     setSpot((cur) =>
       cur && cur.identity === next.identity && cur.source === next.source ? null : next,
     )
+  // Muted by the Mestre: they only hear the other muted Jogadores.
+  const isolated = useIsolatedIds()
+  const meIsolated = !!table.me && isolated.has(table.me.userId)
   const mayNote = table.members.some(
     (m) => m.userId !== table.me?.userId && canSendNote(table.me, [m]),
   )
@@ -180,9 +185,23 @@ export function TableStage({
         }
       >
         <VttBoard table={table} />
+        {meIsolated && (
+          <div
+            role="status"
+            className="text-parchment pointer-events-none absolute top-3 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full bg-black/75 px-3 py-1.5 text-xs font-medium shadow-lg backdrop-blur"
+          >
+            <EarOff className="size-3.5 shrink-0" />O Mestre mutou você: você só ouve os outros
+            jogadores mutados.
+          </div>
+        )}
         {spotTrack && (
           <div className="absolute inset-1.5 z-10 overflow-hidden rounded-[18px] bg-black">
-            <div className="h-full w-full [&>*]:h-full">
+            <div
+              className={cn(
+                'h-full w-full transition-[filter] [&>*]:h-full',
+                spot && isolated.has(spot.identity) && 'grayscale',
+              )}
+            >
               <MediaTile trackRef={spotTrack} variant="main" clickToSpotlight={false} />
             </div>
             {/* The map waits in the corner, like one more thing to put in the middle. */}

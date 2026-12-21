@@ -262,3 +262,39 @@ export interface RollResponse {
 
 /** LiveKit participant attribute with the person's tag at the mesa. */
 export const TABLE_TAG_ATTR = 'share.tag'
+
+// ── Isolation: the Mestre mutes Jogadores for the rest of the mesa ───────────
+
+/**
+ * LiveKit attribute of the Mestre's own participant: the Jogadores the Mestre
+ * muted, comma-separated user ids. Trusted only on the Mestre's participant
+ * (everyone can rewrite their own attributes).
+ */
+export const TABLE_ISOLATED_ATTR = 'share.isolated'
+/** More than any mesa seats; keeps the attribute small. */
+export const TABLE_ISOLATED_MAX = 50
+
+const ISOLATED_ID_RE = /^[\w-]{1,64}$/
+
+/** The muted Jogadores in the attribute; anything malformed is left out. */
+export function parseIsolated(value: string | undefined | null): string[] {
+  if (!value) return []
+  const ids = value.split(',').filter((id) => ISOLATED_ID_RE.test(id))
+  return [...new Set(ids)].slice(0, TABLE_ISOLATED_MAX)
+}
+
+export function formatIsolated(ids: Iterable<string>): string {
+  return parseIsolated([...ids].join(','))
+    .sort()
+    .join(',')
+}
+
+/** Mutes Jogadores for the rest of the mesa (only the Mestre, not an Admin). */
+export const canIsolate = (me: TableSeat | null) => me?.tag === 'mestre'
+
+/**
+ * Whether two people at the mesa hear each other: the muted Jogadores hear only
+ * one another, everyone else (the Mestre too) hears only those not muted.
+ */
+export const sameVoiceGroup = (a: string, b: string, isolated: ReadonlySet<string>) =>
+  isolated.has(a) === isolated.has(b)
