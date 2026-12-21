@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
   canAdminTable,
+  canIsolate,
+  formatIsolated,
+  parseIsolated,
+  sameVoiceGroup,
   canPublish,
   canRoll,
   canRollSecret,
@@ -93,5 +97,33 @@ describe('mesa schemas', () => {
     expect(canSeatPlayers(mestre)).toBe(true)
     expect(canSeatPlayers(coMestre)).toBe(true)
     expect(canSeatPlayers(jogador)).toBe(false)
+  })
+})
+
+describe('isolation', () => {
+  it('lets only the Mestre mute Jogadores', () => {
+    expect(canIsolate(mestre)).toBe(true)
+    expect(canIsolate(coMestre)).toBe(true)
+    expect(canIsolate(seat('a', 'jogador', true))).toBe(false)
+    expect(canIsolate(jogador)).toBe(false)
+    expect(canIsolate(null)).toBe(false)
+  })
+
+  it('reads and writes the muted list, dropping anything malformed', () => {
+    expect(parseIsolated(undefined)).toEqual([])
+    expect(parseIsolated('')).toEqual([])
+    expect(parseIsolated('a,b,,a,c d,e')).toEqual(['a', 'b', 'e'])
+    expect(formatIsolated(['j2', 'j', 'j'])).toBe('j,j2')
+    expect(formatIsolated([])).toBe('')
+    expect(parseIsolated(formatIsolated(['x', 'y']))).toEqual(['x', 'y'])
+  })
+
+  it('splits the mesa in two groups that only hear themselves', () => {
+    const muted = new Set(['j', 'j2'])
+    expect(sameVoiceGroup('j', 'j2', muted)).toBe(true)
+    expect(sameVoiceGroup('m', 'j3', muted)).toBe(true)
+    expect(sameVoiceGroup('m', 'j', muted)).toBe(false)
+    expect(sameVoiceGroup('j', 'j3', muted)).toBe(false)
+    expect(sameVoiceGroup('m', 'j', new Set())).toBe(true)
   })
 })

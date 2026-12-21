@@ -38,6 +38,7 @@ import { isLive } from '@/stores/live-layout'
 import { usePrefs } from '@/stores/prefs'
 import { useSettingsUi } from '@/stores/settings-ui'
 import { setResumeProvider } from '@/stores/update'
+import { useTableIsolation } from '@/table/isolation'
 import { AccountError } from '@/lib/account-api'
 import { playSelfPresence } from '@/lib/sounds'
 import { useSpeakingWatcher } from './speaking'
@@ -250,6 +251,7 @@ function CallSession({
   useSpeakingWatcher(room)
   useVoiceStateAnnounce(target, room)
   useStreamThumbnails(target, room)
+  useTableIsolation(room, target.channelKind === 'table' ? target.channelId : null)
 
   // Deafened from before (an earlier call, or the last time the app ran):
   // tell this one, after the announce above listens.
