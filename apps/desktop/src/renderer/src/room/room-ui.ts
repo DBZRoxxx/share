@@ -1,4 +1,5 @@
 import type { Participant, Track } from 'livekit-client'
+import { useEffect } from 'react'
 import { create } from 'zustand'
 
 export type LayoutMode = 'grid' | 'spotlight'
@@ -67,3 +68,17 @@ export const useRoomUi = create<RoomUiState>()((set) => ({
       return { poppedOut }
     }),
 }))
+
+/**
+ * How many call stages are on screen. Kept apart from `useRoomUi`, which a new
+ * call resets: the watch party moves to a corner player while this is 0.
+ */
+export const useStageViews = create<{ count: number }>(() => ({ count: 0 }))
+
+/** Counts the calling component as a call stage on screen while it is mounted. */
+export function useStageOnScreen() {
+  useEffect(() => {
+    useStageViews.setState((s) => ({ count: s.count + 1 }))
+    return () => useStageViews.setState((s) => ({ count: s.count - 1 }))
+  }, [])
+}
