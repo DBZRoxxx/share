@@ -38,6 +38,10 @@ export function applyCommand(
   nowS: number,
 ): MusicPlayback | null {
   const current = currentItem(p)
+  // The host's position only moves on ticks: a change that keeps the song
+  // playing carries where it really is now, or everyone would seek back.
+  const live: MusicPlayback =
+    current && p.playing ? { ...p, positionS: clampPosition(current, nowS) } : p
   switch (cmd.op) {
     case 'add': {
       const known = new Set(p.queue.map((i) => i.id))
@@ -45,7 +49,7 @@ export function applyCommand(
       if (!added.length) return null
       let queue = [...p.queue, ...added]
       let next: MusicPlayback = current
-        ? { ...p, queue }
+        ? { ...live, queue }
         : goTo({ ...p, queue }, Math.min(p.index, p.queue.length))
       // Full: forget songs already played first, then the newest additions.
       const overflow = queue.length - MUSIC_QUEUE_MAX
@@ -82,8 +86,8 @@ export function applyCommand(
       const index = p.queue.findIndex((i) => i.id === cmd.itemId)
       if (index < 0) return null
       const queue = p.queue.filter((_, i) => i !== index)
-      if (index < p.index) return { ...p, queue, index: p.index - 1 }
-      if (index > p.index) return { ...p, queue }
+      if (index < p.index) return { ...live, queue, index: p.index - 1 }
+      if (index > p.index) return { ...live, queue }
       // The current song: the next one takes its place, keeping play/pause.
       const next = queue[index]
       return {

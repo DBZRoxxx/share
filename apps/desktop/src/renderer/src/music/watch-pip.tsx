@@ -5,7 +5,7 @@ import { useCall } from '@/stores/call'
 import { goToCall } from '@/stores/nav'
 import { ProgressBar, TransportButtons, VolumeControl } from './music-controls'
 import { useCurrentItem } from './music-store'
-import { YtPlayer } from './yt-player'
+import { YtPlayerSlot } from './yt-player'
 
 /**
  * The watch party in the bottom-right corner while the call's stage is not on
@@ -31,7 +31,7 @@ export function WatchPip() {
       title="Clique duas vezes para voltar para a call"
       className="group animate-scale-in border-border fixed right-4 bottom-24 isolate z-30 aspect-video w-80 overflow-hidden rounded-2xl border bg-black shadow-2xl shadow-black/50 select-none"
     >
-      <YtPlayer className="absolute inset-0 size-full" />
+      <YtPlayerSlot className="absolute inset-0 size-full" />
 
       {/* Name label */}
       <div className="pointer-events-none absolute bottom-2 left-2 flex max-w-[calc(100%-1rem)] items-center gap-1.5 rounded-lg bg-black/60 px-2 py-1 text-xs font-medium text-white backdrop-blur transition-opacity group-hover:opacity-0">

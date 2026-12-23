@@ -49,10 +49,16 @@ describe('applyCommand', () => {
     expect(p.positionS).toBe(42)
   })
 
-  it('queues behind what is playing', () => {
-    const p = applyCommand(playing(['1']), { op: 'add', items: [item('2')] }, 0)!
+  it('queues behind what is playing, from where it really is', () => {
+    const p = applyCommand(playing(['1']), { op: 'add', items: [item('2')] }, 57)!
     expect(p.queue.map((i) => i.id)).toEqual(['1', '2'])
-    expect(p).toMatchObject({ index: 0, positionS: 10, playing: true })
+    expect(p).toMatchObject({ index: 0, positionS: 57, playing: true })
+  })
+
+  it('keeps a paused song where it was when adding', () => {
+    const paused = { ...playing(['1']), playing: false }
+    const p = applyCommand(paused, { op: 'add', items: [item('2')] }, 57)!
+    expect(p).toMatchObject({ positionS: 10, playing: false })
   })
 
   it('plays the new song when the queue had finished', () => {
@@ -115,11 +121,12 @@ describe('applyCommand', () => {
 
   it('removes songs around the current one', () => {
     const p = playing(['1', '2', '3'], 1)
-    const before = applyCommand(p, { op: 'remove', itemId: '1' }, 0)!
+    const before = applyCommand(p, { op: 'remove', itemId: '1' }, 57)!
     expect(currentItem(before)?.id).toBe('2')
-    expect(before.positionS).toBe(10)
-    const after = applyCommand(p, { op: 'remove', itemId: '3' }, 0)!
+    expect(before.positionS).toBe(57)
+    const after = applyCommand(p, { op: 'remove', itemId: '3' }, 57)!
     expect(currentItem(after)?.id).toBe('2')
+    expect(after.positionS).toBe(57)
     const self = applyCommand(p, { op: 'remove', itemId: '2' }, 0)!
     expect(currentItem(self)?.id).toBe('3')
     expect(self).toMatchObject({ positionS: 0, playing: true })

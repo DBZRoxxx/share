@@ -1,5 +1,5 @@
 import { currentItem } from '@share/shared/music'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { usePrefs } from '@/stores/prefs'
 import { needsSeek } from './music-logic'
@@ -24,17 +24,104 @@ function isPlayerEvent(data: unknown): data is PlayerEvent {
   )
 }
 
-function postTo(frame: HTMLIFrameElement | null, msg: Record<string, unknown>) {
+/*
+ * One YouTube player for the whole call. The places that show the room's
+ * video (the watch party tile, the corner player, the audio card) are slots:
+ * the iframe is moved into whichever came last, with `moveBefore`, which keeps
+ * the page inside it running. So going from the stage to a text channel and
+ * back, or from the grid to the spotlight, never reloads the video.
+ */
+let frame: HTMLIFrameElement | null = null
+/** Where the iframe waits while no slot is on screen: in view, so it isn't throttled. */
+let park: HTMLDivElement | null = null
+let hostActive = false
+const slots: HTMLElement[] = []
+
+type MovableParent = HTMLElement & { moveBefore?: (node: Node, child: Node | null) => void }
+
+/** Moves the iframe under `parent` without reloading it, where the browser can. */
+function moveFrame(f: HTMLIFrameElement, parent: MovableParent) {
+  if (f.parentNode === parent) return
+  if (typeof parent.moveBefore === 'function' && f.isConnected && parent.isConnected) {
+    try {
+      parent.moveBefore(f, null)
+      return
+    } catch (error) {
+      console.warn('[music] could not move the player without reloading it', error)
+    }
+  }
+  parent.appendChild(f)
+}
+
+function ensurePark(): HTMLDivElement {
+  if (!park) {
+    park = document.createElement('div')
+    park.setAttribute('aria-hidden', 'true')
+    park.style.cssText =
+      'position:fixed;left:0;bottom:0;width:1px;height:1px;opacity:0;pointer-events:none;overflow:hidden;z-index:-1'
+    document.body.appendChild(park)
+  }
+  return park
+}
+
+function ensureFrame(): HTMLIFrameElement {
+  if (!frame) {
+    frame = document.createElement('iframe')
+    frame.title = 'Player do YouTube'
+    frame.allow = 'autoplay; encrypted-media; picture-in-picture'
+    frame.referrerPolicy = 'strict-origin-when-cross-origin'
+    frame.tabIndex = -1
+    // Play, pause and seek go through the room, never the player itself.
+    frame.style.cssText =
+      'position:absolute;inset:0;width:100%;height:100%;border:0;pointer-events:none'
+    // In the page before it loads, so the first move already keeps it.
+    ensurePark().appendChild(frame)
+    frame.src = PLAYER_URL
+  }
+  return frame
+}
+
+/** Puts the player in the newest slot, or parks it when there is none. */
+function placeFrame() {
+  if (!hostActive || !PLAYER_URL) return
+  moveFrame(ensureFrame(), slots.at(-1) ?? ensurePark())
+}
+
+function postToPlayer(msg: Record<string, unknown>) {
   frame?.contentWindow?.postMessage({ target: 'share-player', ...msg }, PLAYER_ORIGIN)
 }
 
 /**
- * The official YouTube player (inside the web app's player page), playing
- * whatever the room is on. Mounted where the current song is shown: the
- * watch party tile, or hidden behind the music overlay.
+ * Where the room's video shows: the call's one player is moved in here while
+ * this is the newest slot on screen. Give it the size and place the player
+ * should take.
  */
-export function YtPlayer({ className }: { className?: string }) {
-  const frameRef = useRef<HTMLIFrameElement>(null)
+export function YtPlayerSlot({ className }: { className?: string }) {
+  const ref = useRef<HTMLDivElement>(null)
+  // A layout effect: its cleanup runs before React takes the slot out of the
+  // page, so the player leaves first and never goes off the page (a reload).
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    slots.push(el)
+    placeFrame()
+    return () => {
+      const i = slots.lastIndexOf(el)
+      if (i >= 0) slots.splice(i, 1)
+      if (frame?.parentNode === el) placeFrame()
+    }
+  }, [])
+  if (!PLAYER_URL) return null
+  // No React children: the player is added by hand.
+  return <div ref={ref} className={cn('overflow-hidden', className)} />
+}
+
+/**
+ * Drives the call's YouTube player (inside the web app's player page) to
+ * whatever the room is on. Mounted once per call: leaving it takes the player
+ * away, and the sound with it.
+ */
+export function YtPlayerHost() {
   const [ready, setReady] = useState(false)
   const loaded = useRef<string | null>(null)
   const settledAt = useRef(0)
@@ -45,10 +132,24 @@ export function YtPlayer({ className }: { className?: string }) {
   const deafened = usePrefs((s) => s.deafened)
   const volume = usePrefs((s) => (s.musicMuted || deafened ? 0 : s.musicVolume))
 
+  useLayoutEffect(() => {
+    hostActive = true
+    if (slots.length) placeFrame()
+    return () => {
+      hostActive = false
+      frame?.remove()
+      frame = null
+      park?.remove()
+      park = null
+      loaded.current = null
+      setReady(false)
+    }
+  }, [])
+
   // Reports from the player page.
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
-      if (e.source !== frameRef.current?.contentWindow || e.origin !== PLAYER_ORIGIN) return
+      if (!frame || e.source !== frame.contentWindow || e.origin !== PLAYER_ORIGIN) return
       if (!isPlayerEvent(e.data)) return
       const ev = e.data
       switch (ev.type) {
@@ -84,7 +185,7 @@ export function YtPlayer({ className }: { className?: string }) {
     loaded.current = item.id
     settledAt.current = Date.now()
     const s = useMusic.getState()
-    postTo(frameRef.current, {
+    postToPlayer({
       cmd: 'load',
       videoId: item.videoId,
       startS: roomPosition(s),
@@ -92,14 +193,22 @@ export function YtPlayer({ className }: { className?: string }) {
     })
   }, [ready, item])
 
+  // Nothing left to play (the queue ended or was cleared): stay quiet, and
+  // load the next song afresh, even if it is the same one again.
   useEffect(() => {
-    if (ready && item) postTo(frameRef.current, { cmd: playing ? 'play' : 'pause' })
+    if (!ready || item) return
+    loaded.current = null
+    postToPlayer({ cmd: 'pause' })
+  }, [ready, item])
+
+  useEffect(() => {
+    if (ready && item) postToPlayer({ cmd: playing ? 'play' : 'pause' })
     // Only on play/pause changes; loads carry their own autoplay.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, playing])
 
   useEffect(() => {
-    if (ready) postTo(frameRef.current, { cmd: 'volume', volume: Math.round(volume * 100) })
+    if (ready) postToPlayer({ cmd: 'volume', volume: Math.round(volume * 100) })
   }, [ready, volume])
 
   // The room said where it is: seek back if this player drifted.
@@ -114,20 +223,8 @@ export function YtPlayer({ className }: { className?: string }) {
     const expected = roomPosition(s)
     if (!needsSeek(localPosition(s), expected)) return
     settledAt.current = Date.now()
-    postTo(frameRef.current, { cmd: 'seek', t: expected })
+    postToPlayer({ cmd: 'seek', t: expected })
   }, [ready, syncSeq])
 
-  if (!PLAYER_URL) return null
-  return (
-    <iframe
-      ref={frameRef}
-      src={PLAYER_URL}
-      title="Player do YouTube"
-      allow="autoplay; encrypted-media; picture-in-picture"
-      referrerPolicy="strict-origin-when-cross-origin"
-      tabIndex={-1}
-      // Play, pause and seek go through the room, never the player itself.
-      className={cn('pointer-events-none border-0', className)}
-    />
-  )
+  return null
 }
