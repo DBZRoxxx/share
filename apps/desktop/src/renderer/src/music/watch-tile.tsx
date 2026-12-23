@@ -6,7 +6,7 @@ import { WATCH_KEY, useRoomUi } from '@/room/room-ui'
 import { stopTileClick, useTileClick } from '@/room/tile-click'
 import { ProgressBar, TransportButtons, VolumeControl } from './music-controls'
 import { useCurrentItem } from './music-store'
-import { YtPlayer } from './yt-player'
+import { YtPlayerSlot } from './yt-player'
 
 function TileButton({
   label,
@@ -85,7 +85,7 @@ export function WatchTile({
         isSpotlit && variant === 'strip' && 'ring-accent ring-2',
       )}
     >
-      <YtPlayer className="absolute inset-0 size-full" />
+      <YtPlayerSlot className="absolute inset-0 size-full" />
 
       {/* Name label */}
       <div className="pointer-events-none absolute bottom-2 left-2 flex max-w-[calc(100%-1rem)] items-center gap-1.5 rounded-lg bg-black/60 px-2 py-1 text-xs font-medium text-white backdrop-blur transition-opacity group-hover:opacity-0">

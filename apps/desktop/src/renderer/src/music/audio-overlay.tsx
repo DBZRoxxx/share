@@ -7,12 +7,12 @@ import { usePrefs } from '@/stores/prefs'
 import { ModeIcon, ProgressBar, TransportButtons, VolumeControl } from './music-controls'
 import { useCurrentItem, useMusic } from './music-store'
 import { musicActions } from './use-music'
-import { YtPlayer } from './yt-player'
+import { YtPlayerSlot } from './yt-player'
 
 /**
  * Player in the bottom-right corner while the room listens to audio only.
- * The YouTube player sits invisible underneath the card (in view, so the
- * browser doesn't throttle it).
+ * The call's YouTube player sits invisible underneath the card (in view, so
+ * the browser doesn't throttle it).
  */
 export function AudioOverlay() {
   const item = useCurrentItem()
@@ -39,7 +39,7 @@ export function AudioOverlay() {
       )}
       style={{ right }}
     >
-      <YtPlayer className="absolute inset-0 -z-10 size-full opacity-0" />
+      <YtPlayerSlot className="absolute inset-0 -z-10 size-full opacity-0" />
 
       {minimized ? (
         <div className="flex items-center gap-2 py-1.5 pr-2 pl-1.5">

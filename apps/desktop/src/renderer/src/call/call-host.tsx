@@ -21,6 +21,7 @@ import { AudioOverlay } from '@/music/audio-overlay'
 import { takeMusicSnapshot, type MusicSnapshot } from '@/music/music-store'
 import { useMusicTransport } from '@/music/use-music'
 import { WatchPip } from '@/music/watch-pip'
+import { YtPlayerHost } from '@/music/yt-player'
 import { AudioRenderer } from '@/room/audio-renderer'
 import { useChat } from '@/room/chat-store'
 import { announceDeafened, useMediaToggles } from '@/room/control-bar'
@@ -275,6 +276,7 @@ function CallSession({
   return (
     <>
       <AudioRenderer />
+      <YtPlayerHost />
       <AudioOverlay />
       <WatchPip />
       <ScreenPicker controller={controller} />
