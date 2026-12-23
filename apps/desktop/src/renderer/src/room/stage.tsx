@@ -25,7 +25,7 @@ import { usePrefs } from '@/stores/prefs'
 import { LiveCanvas } from './live-canvas'
 import { LiveBackgroundButton } from './live-background'
 import { MediaTile } from './media-tile'
-import { WATCH_KEY, useRoomUi } from './room-ui'
+import { WATCH_KEY, useRoomUi, useStageOnScreen } from './room-ui'
 import { asTiles, keyOf, WATCH_TILE, type StageTile } from './stage-tiles'
 
 const GAP = 8
@@ -155,6 +155,7 @@ function CarouselArrow({
  * where the user pinned it.
  */
 export function Stage({ liveChannelId }: { liveChannelId?: string } = {}) {
+  useStageOnScreen()
   const live = useLiveLayout((s) => !!liveChannelId && !!s.byChannel[liveChannelId]?.live)
   const showOwnScreen = usePrefs((s) => s.showOwnScreen)
   const hideNoCamera = usePrefs((s) => s.hideNoCamera)
