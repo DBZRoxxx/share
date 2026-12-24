@@ -29,7 +29,8 @@ export interface ChatNotice {
 
 /**
  * Ocupado and Offline silence notifications (sound, Windows, toasts) until the
- * user is Online again. Calls still ring; unread counts still add up.
+ * user is Online again. Calls still ring, joins and leaves of the current call
+ * still sound; unread counts still add up.
  */
 export function quietStatus(status: ProfileStatus | undefined): boolean {
   return status === 'ocupado' || status === 'offline'
