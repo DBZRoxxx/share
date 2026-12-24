@@ -29,7 +29,8 @@ export function inBackground(): boolean {
 
 /**
  * The user is Ocupado or Offline: no notification sounds, Windows
- * notifications or toasts (calls still ring; the taskbar count still adds up).
+ * notifications or toasts (calls still ring, people joining or leaving the call
+ * are still heard; the taskbar count still adds up).
  */
 export function quiet(): boolean {
   return quietStatus(useAuth.getState().profile?.status)
@@ -191,9 +192,10 @@ export function deliverChatNotice(notice: ChatNotice) {
 }
 
 /**
- * Someone joined or left the room: sound for everyone, plus a Windows
- * notification when the app is in the background. Returns false when the
- * user turned these off or is Ocupado/Offline (the caller skips its toast too).
+ * Someone joined or left the room: a sound whatever the user's status (they are
+ * in the call), plus a Windows notification when the app is in the background.
+ * Returns false when the user turned these off or is Ocupado/Offline (no
+ * Windows notification, and the caller skips its toast too).
  */
 export function notifyPresence(
   person: { identity: string; name: string; avatarUrl?: string | null },
@@ -201,8 +203,9 @@ export function notifyPresence(
 ): boolean {
   const { name, avatarUrl } = person
   const { joinLeave, desktop } = usePrefs.getState().notifications
-  if (!joinLeave || quiet()) return false
+  if (!joinLeave) return false
   playSound(joined ? 'join' : 'leave')
+  if (quiet()) return false
   if (inBackground() && desktop) {
     notifyNative(
       joined ? `${name} entrou na sala` : `${name} saiu da sala`,
