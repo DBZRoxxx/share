@@ -4,7 +4,7 @@ import { socialApi } from '@/lib/social-api'
 import { useAuth } from '@/stores/auth'
 import { useCall, type CallTarget } from '@/stores/call'
 
-const BEAT_MS = 60_000
+const BEAT_MS = 120_000
 
 function activityOf(target: CallTarget | null, connected: boolean): Activity {
   if (!target || !connected) return null
@@ -25,7 +25,7 @@ function activityOf(target: CallTarget | null, connected: boolean): Activity {
 
 /**
  * Tells the server the app is open (amigos and Portal mates see the
- * user online), and what the user is doing: every minute, whenever the call
+ * user online), and what the user is doing: every two minutes, whenever the call
  * changes, and "offline" when the window closes.
  */
 export function usePresenceBeat() {

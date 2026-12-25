@@ -1,6 +1,7 @@
 import { CHAT_BATCH_MAX, isChatAction, type ChatEnvelope, type ChatEvent } from '@share/shared/chat'
 import { ChatApiError } from '@/lib/chat-api'
 import { channelApi } from '@/lib/portal-api'
+import { pollDue } from '@/lib/poll'
 import { realtimeHealthy } from '@/lib/realtime'
 import { registerFiles, resetAttachments } from '@/room/attachments'
 import type { ChatSender } from '@/room/chat-context'
@@ -23,8 +24,8 @@ type StoredEnvelope = ChatEnvelope & { seq: number }
  *    flushed to the server in order, with backoff, surviving restarts;
  *  - other people's events arrive through the Portal's realtime channel, and
  *    the server log is pulled after the cursor on open, on reconnect and
- *    every minute, so nothing is missed (not while the app is in the
- *    background with the stream open, so the server's database can sleep).
+ *    periodically, so nothing is missed (every minute while the stream is
+ *    down, much less while it is open; see pollDue).
  */
 export class ChannelConversation implements ChatSender {
   readonly store: ChatStore = createChatStore()
@@ -35,6 +36,7 @@ export class ChannelConversation implements ChatSender {
   private backoff = 1000
   private pulling: Promise<void> | null = null
   private disposed = false
+  private lastPoll = Date.now()
   private readonly timer: ReturnType<typeof setInterval>
   private readonly stopFiles: () => void
   /** Resolves once the cache and the first pull are in. */
@@ -54,7 +56,10 @@ export class ChannelConversation implements ChatSender {
       fileUrl: (fileId) => channelApi.fileUrl(roomId, fileId),
     })
     this.timer = setInterval(() => {
-      if (!realtimeHealthy() || !inBackground()) void this.pull()
+      const sinceLastMs = Date.now() - this.lastPoll
+      if (!pollDue({ healthy: realtimeHealthy(), background: inBackground(), sinceLastMs })) return
+      this.lastPoll = Date.now()
+      void this.pull()
     }, PULL_INTERVAL_MS)
     this.ready = this.start()
   }
