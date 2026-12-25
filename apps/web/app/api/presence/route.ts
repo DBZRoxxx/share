@@ -14,7 +14,7 @@ const kit = routeKit('POST', { limit: 60 })
 export const OPTIONS = kit.OPTIONS
 
 /**
- * The app is open (sent every minute and whenever the activity changes).
+ * The app is open (sent every two minutes and whenever the activity changes).
  * Amigos and Portal mates hear about it when something changed.
  */
 export async function POST(request: Request) {

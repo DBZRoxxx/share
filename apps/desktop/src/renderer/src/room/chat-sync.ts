@@ -9,7 +9,8 @@ import { clearTyping } from './typing'
 export const TOPIC_CHAT = 'share.chat'
 /** "I am typing" to the room (lossy data packets, never stored). */
 export const TOPIC_TYPING = 'share.chat.typing'
-const PULL_INTERVAL_MS = 45_000
+/** Only a safety net: messages arrive live over LiveKit, and reconnecting pulls. */
+const PULL_INTERVAL_MS = 180_000
 const MAX_BACKOFF_MS = 30_000
 
 /**

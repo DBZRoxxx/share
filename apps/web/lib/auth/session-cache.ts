@@ -2,7 +2,7 @@ import type { UserRow } from '@/db/schema'
 
 /**
  * Sessions and their users kept in Redis for a few minutes, so that what the
- * app sends in the background (presence every minute, the realtime stream
+ * app sends in the background (presence every couple of minutes, the realtime stream
  * reconnecting) does not query Postgres. Neon suspends the database only after
  * some minutes without queries: without this it never sleeps while an app is open.
  *
@@ -16,6 +16,7 @@ export const SESSION_CACHE_TTL_S = 600
 /** What this needs of the Upstash client (strings in and out). */
 export interface CacheRedis {
   get(key: string): Promise<string | null>
+  mget(...keys: string[]): Promise<(string | null)[]>
   set(key: string, value: string, opts: { ex: number }): Promise<unknown>
   del(...keys: string[]): Promise<number>
 }
@@ -28,6 +29,19 @@ export interface CachedSession {
 
 const sessionKey = (id: string) => `sess:{${id}}`
 const userKey = (id: string) => `user:{${id}}`
+
+/**
+ * Whose session each one is, as far as this server instance knows. That never
+ * changes, so knowing it lets both keys be read in one command (Upstash bills
+ * per command). Whether the session is still valid always comes from Redis.
+ */
+const owners = new Map<string, string>()
+const OWNERS_MAX = 5000
+
+function rememberOwner(sessionId: string, userId: string) {
+  if (owners.size >= OWNERS_MAX && !owners.has(sessionId)) owners.clear()
+  owners.set(sessionId, userId)
+}
 
 function parse(raw: string | null): Record<string, unknown> | null {
   if (!raw) return null
@@ -51,14 +65,19 @@ export async function readCachedSession(
   sessionId: string,
   now: Date,
 ): Promise<{ session: CachedSession; user: UserRow } | null> {
-  const s = parse(await redis.get(sessionKey(sessionId)))
+  const owner = owners.get(sessionId)
+  const [rawSession = null, rawUser = null] = owner
+    ? await redis.mget(sessionKey(sessionId), userKey(owner))
+    : [await redis.get(sessionKey(sessionId))]
+  const s = parse(rawSession)
   if (!s || typeof s.userId !== 'string') return null
   const expiresAt = toDate(s.expiresAt)
   const lastUsedAt = toDate(s.lastUsedAt)
   if (!expiresAt || !lastUsedAt || expiresAt <= now) return null
 
-  const u = parse(await redis.get(userKey(s.userId)))
+  const u = parse(owner === s.userId ? rawUser : await redis.get(userKey(s.userId)))
   if (!u || u.id !== s.userId) return null
+  rememberOwner(sessionId, s.userId)
   const createdAt = toDate(u.createdAt)
   const updatedAt = toDate(u.updatedAt)
   if (!createdAt || !updatedAt) return null

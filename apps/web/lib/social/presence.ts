@@ -3,10 +3,10 @@ import type { Redis } from '@upstash/redis'
 
 /**
  * Who has the app open, and what they are doing: one Redis key per person,
- * refreshed by the app every minute and gone a while after it stops.
+ * refreshed by the app every two minutes and gone a while after it stops.
  */
 
-export const PRESENCE_TTL_S = 150
+export const PRESENCE_TTL_S = 300
 const key = (userId: string) => `presence:{${userId}}`
 
 interface Stored {

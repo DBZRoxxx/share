@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { UserRow } from '@/db/schema'
 import {
   forgetCachedSession,
@@ -13,6 +13,7 @@ function fakeRedis() {
   const store = new Map<string, { value: string; ex: number }>()
   const redis: CacheRedis = {
     get: async (key) => store.get(key)?.value ?? null,
+    mget: async (...keys) => keys.map((k) => store.get(k)?.value ?? null),
     set: async (key, value, { ex }) => void store.set(key, { value, ex }),
     del: async (...keys) => keys.filter((k) => store.delete(k)).length,
   }
@@ -61,6 +62,30 @@ describe('session cache', () => {
 
     await writeCachedSession(redis, 'abc', session, user, now)
     expect(await readCachedSession(redis, 'abc', session.expiresAt)).toBeNull()
+  })
+
+  it('reads a session it has seen with one command, still noticing every change', async () => {
+    const { redis } = fakeRedis()
+    await writeCachedSession(redis, 'seen', session, user, now)
+    await readCachedSession(redis, 'seen', now)
+
+    const get = vi.spyOn(redis, 'get')
+    const mget = vi.spyOn(redis, 'mget')
+    expect(await readCachedSession(redis, 'seen', now)).toEqual({ session, user })
+    expect(mget).toHaveBeenCalledTimes(1)
+
+    const renamed = { ...user, nickname: 'Bia' }
+    await writeCachedSession(redis, 'seen', session, renamed, now)
+    expect((await readCachedSession(redis, 'seen', now))?.user.nickname).toBe('Bia')
+    expect(await readCachedSession(redis, 'seen', session.expiresAt)).toBeNull()
+
+    await forgetCachedUser(redis, user.id)
+    expect(await readCachedSession(redis, 'seen', now)).toBeNull()
+
+    await writeCachedSession(redis, 'seen', session, user, now)
+    await forgetCachedSession(redis, 'seen')
+    expect(await readCachedSession(redis, 'seen', now)).toBeNull()
+    expect(get).not.toHaveBeenCalled()
   })
 
   it('never keeps a session past its expiry', async () => {

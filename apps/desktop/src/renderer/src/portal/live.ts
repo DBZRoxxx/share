@@ -10,6 +10,7 @@ import {
 import type { TableNote } from '@share/shared/table'
 import { useEffect } from 'react'
 import { toast } from 'sonner'
+import { pollDue } from '@/lib/poll'
 import { RealtimeClient, realtimeHealthy } from '@/lib/realtime'
 import { playSound } from '@/lib/sounds'
 import { inBackground, notifyAttention, quiet } from '@/room/notify'
@@ -29,9 +30,8 @@ import { closeChannels, forEachLoadedChannel, loadedChannel } from './channel-ch
 import { usePortalUi } from './portal-ui'
 
 /**
- * Safety net for missed realtime events. It rests while the app is in the
- * background with the stream open: polling then would keep the server's
- * database from ever sleeping.
+ * Safety net for missed realtime events: this often while the stream is down,
+ * much less while it is open (see pollDue).
  */
 const POLL_MS = 90_000
 /** Typing signals older than this were replayed after a reconnect (some clock skew allowed). */
@@ -77,8 +77,12 @@ export function usePortalsLive() {
     const stopSubscribe = usePortals.subscribe((s, prev) => {
       if (s.portals !== prev.portals) subscribe()
     })
+    let lastPoll = Date.now()
     const poll = setInterval(() => {
-      if (!realtimeHealthy() || !inBackground()) refreshAll()
+      const sinceLastMs = Date.now() - lastPoll
+      if (!pollDue({ healthy: realtimeHealthy(), background: inBackground(), sinceLastMs })) return
+      lastPoll = Date.now()
+      refreshAll()
     }, POLL_MS)
 
     return () => {
