@@ -208,6 +208,8 @@ export const queueItemSchema = musicEntrySchema.extend({
   startS: z.number().min(0).optional(),
   addedBy: identitySchema,
   addedByName: z.string().max(64),
+  /** While shuffling: the song's place in the list people see (`queue` is the order they play). */
+  order: z.number().int().min(0).optional(),
 })
 
 export type QueueItem = z.infer<typeof queueItemSchema>
@@ -220,6 +222,11 @@ export const musicPlaybackSchema = z.object({
   playing: z.boolean(),
   /** Position of the current item, as the host saw it when sending. */
   positionS: z.number().min(0),
+  /**
+   * Songs play in a random order (missing from older apps: off). `queue` is
+   * then the order they play, and each item's `order` its place in the list.
+   */
+  shuffle: z.boolean().optional(),
 })
 
 export type MusicPlayback = z.infer<typeof musicPlaybackSchema>
@@ -261,8 +268,11 @@ export const musicCommandSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('prev'), from: itemIdSchema, positionS: z.number().min(0) }),
   z.object({ op: z.literal('jump'), itemId: itemIdSchema }),
   z.object({ op: z.literal('remove'), itemId: itemIdSchema }),
-  /** Mixes the songs still to come; the host draws the new order. */
-  z.object({ op: z.literal('shuffle') }),
+  /**
+   * Turns the random order on or off for the room; the host draws the order.
+   * Without `on` (apps before v0.36): on, with a new draw.
+   */
+  z.object({ op: z.literal('shuffle'), on: z.boolean().optional() }),
   z.object({ op: z.literal('clear') }),
 ])
 

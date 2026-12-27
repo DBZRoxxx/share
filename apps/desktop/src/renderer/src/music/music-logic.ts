@@ -29,14 +29,77 @@ function clampPosition(item: QueueItem, positionS: number): number {
   return Math.min(Math.max(0, positionS), max)
 }
 
-/** A random order (Fisher–Yates), never the same one: a press always shows. */
+/** A random order (Fisher–Yates), never the same one when there are two or more: it always shows. */
 function shuffled<T>(items: readonly T[], random: () => number): T[] {
   const out = [...items]
   for (let i = out.length - 1; i > 0; i--) {
     const j = Math.floor(random() * (i + 1))
     ;[out[i], out[j]] = [out[j]!, out[i]!]
   }
-  if (out.every((item, i) => item === items[i])) out.push(out.shift()!)
+  if (out.length > 1 && out.every((item, i) => item === items[i])) out.push(out.shift()!)
+  return out
+}
+
+function withoutOrder({ order: _order, ...item }: QueueItem): QueueItem {
+  return item
+}
+
+/** The queue as people see it: shuffling changes what plays next, never the list. */
+export function listedQueue(p: Pick<MusicPlayback, 'queue' | 'shuffle'>): QueueItem[] {
+  if (!p.shuffle) return p.queue
+  return [...p.queue].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+}
+
+/**
+ * Turns shuffle on (what is still to come plays in a random order) or off
+ * (the list goes on from the current song).
+ */
+function setShuffle(p: MusicPlayback, on: boolean, random: () => number): MusicPlayback {
+  if (on) {
+    const start = p.index + 1
+    // Already on, the list's order is known; otherwise it is the one now.
+    const queue = p.shuffle ? p.queue : p.queue.map((item, order) => ({ ...item, order }))
+    return {
+      ...p,
+      shuffle: true,
+      queue: [...queue.slice(0, start), ...shuffled(queue.slice(start), random)],
+    }
+  }
+  const current = currentItem(p)
+  const list = listedQueue(p)
+  return {
+    ...p,
+    shuffle: false,
+    queue: list.map(withoutOrder),
+    index: current ? list.indexOf(current) : list.length,
+  }
+}
+
+/** While shuffling: plays a song picked from the list next, leaving the others to come. */
+function pick(p: MusicPlayback, item: QueueItem): MusicPlayback {
+  const current = currentItem(p)
+  if (item === current) return goTo(p, p.index)
+  const queue = p.queue.filter((i) => i !== item)
+  const at = current ? queue.indexOf(current) + 1 : queue.length
+  queue.splice(at, 0, item)
+  return goTo({ ...p, queue }, at)
+}
+
+/** Adds songs at the end of the list; while shuffling, each plays at a random turn from `start` on. */
+function enqueue(
+  p: MusicPlayback,
+  queue: QueueItem[],
+  added: QueueItem[],
+  start: number,
+  random: () => number,
+): QueueItem[] {
+  if (!p.shuffle) return [...queue, ...added.map(withoutOrder)]
+  const out = [...queue]
+  const first = Math.max(-1, ...p.queue.map((i) => i.order ?? 0)) + 1
+  added.forEach((item, i) => {
+    const at = start + Math.floor(random() * (out.length - start + 1))
+    out.splice(at, 0, { ...item, order: first + i })
+  })
   return out
 }
 
@@ -61,18 +124,15 @@ export function applyCommand(
       const known = new Set(p.queue.map((i) => i.id))
       const added = cmd.items.filter((i) => !known.has(i.id))
       if (!added.length) return null
-      let queue = [...p.queue, ...added]
-      let next: MusicPlayback = current
-        ? { ...live, queue }
-        : goTo({ ...p, queue }, Math.min(p.index, p.queue.length))
+      const index = Math.min(p.index, p.queue.length)
       // Full: forget songs already played first, then the newest additions.
-      const overflow = queue.length - MUSIC_QUEUE_MAX
-      if (overflow > 0) {
-        const played = Math.min(overflow, next.index)
-        queue = queue.slice(played, played + MUSIC_QUEUE_MAX)
-        next = { ...next, queue, index: next.index - played }
-      }
-      return next
+      const overflow = p.queue.length + added.length - MUSIC_QUEUE_MAX
+      const played = Math.min(Math.max(0, overflow), index)
+      const kept = p.queue.slice(played)
+      const fits = added.slice(0, MUSIC_QUEUE_MAX - kept.length)
+      const at = index - played
+      const queue = enqueue(p, kept, fits, current ? at + 1 : at, random)
+      return current ? { ...live, queue, index: at } : goTo({ ...p, queue }, at)
     }
     case 'play':
       if (!current || p.playing) return null
@@ -94,7 +154,8 @@ export function applyCommand(
       return goTo(p, p.index - 1)
     case 'jump': {
       const index = p.queue.findIndex((i) => i.id === cmd.itemId)
-      return index < 0 ? null : goTo(p, index)
+      if (index < 0) return null
+      return p.shuffle ? pick(p, p.queue[index]!) : goTo(p, index)
     }
     case 'remove': {
       const index = p.queue.findIndex((i) => i.id === cmd.itemId)
@@ -111,11 +172,9 @@ export function applyCommand(
         positionS: next?.startS ?? 0,
       }
     }
-    case 'shuffle': {
-      const next = p.queue.slice(p.index + 1)
-      if (next.length < 2) return null
-      return { ...live, queue: [...p.queue.slice(0, p.index + 1), ...shuffled(next, random)] }
-    }
+    case 'shuffle':
+      if (!p.queue.length || cmd.on === !!p.shuffle) return null
+      return setShuffle(live, cmd.on ?? true, random)
     case 'clear':
       return p.queue.length ? EMPTY_PLAYBACK : null
   }

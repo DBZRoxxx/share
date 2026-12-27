@@ -16,6 +16,7 @@ import {
   electHost,
   expectedPosition,
   formatTime,
+  listedQueue,
   lostItems,
   needsSeek,
   songsToMatch,
@@ -62,12 +63,80 @@ describe('applyCommand', () => {
     expect(next).toMatchObject({ index: 1, positionS: 57, playing: true })
   })
 
-  it('always changes the order, and needs two songs to come', () => {
+  it('always changes the order when there are two songs to come', () => {
     // This draw leaves every song in its place.
     const same = applyCommand(playing(['1', '2', '3']), { op: 'shuffle' }, 0, () => 0.999)!
     expect(same.queue.map((i) => i.id)).toEqual(['1', '3', '2'])
-    expect(applyCommand(playing(['1', '2']), { op: 'shuffle' }, 0)).toBeNull()
-    expect(applyCommand(EMPTY_PLAYBACK, { op: 'shuffle' }, 0)).toBeNull()
+  })
+
+  it('turns shuffle on with few songs to come, but not without a queue', () => {
+    const on = applyCommand(playing(['1', '2']), { op: 'shuffle', on: true }, 0)!
+    expect(on.shuffle).toBe(true)
+    expect(on.queue.map((i) => i.id)).toEqual(['1', '2'])
+    expect(applyCommand(playing(['1']), { op: 'shuffle', on: true }, 0)!.queue).toHaveLength(1)
+    expect(applyCommand(EMPTY_PLAYBACK, { op: 'shuffle', on: true }, 0)).toBeNull()
+    // Two people pressing at once ask for the same thing.
+    expect(applyCommand(on, { op: 'shuffle', on: true }, 0)).toBeNull()
+  })
+
+  const ids = (queue: QueueItem[]) => queue.map((i) => i.id)
+  /** 1 is playing; then 3, 4 and 2 play, in that order. */
+  const shuffling = () =>
+    applyCommand(playing(['1', '2', '3', '4']), { op: 'shuffle', on: true }, 5, () => 0)!
+
+  it('plays in a random order without changing the list people see', () => {
+    let p = shuffling()
+    const played = [currentItem(p)!.id]
+    for (let n = 0; n < 3; n++) {
+      p = applyCommand(p, { op: 'next', from: currentItem(p)!.id }, 0)!
+      played.push(currentItem(p)!.id)
+      expect(ids(listedQueue(p))).toEqual(['1', '2', '3', '4'])
+    }
+    expect(played).toEqual(['1', '3', '4', '2'])
+    // "Previous" goes back to what really played before.
+    p = applyCommand(p, { op: 'prev', from: '2', positionS: 0 }, 0)!
+    expect(currentItem(p)?.id).toBe('4')
+  })
+
+  it('goes on from the current song in the list when shuffle is turned off', () => {
+    let p = applyCommand(shuffling(), { op: 'next', from: '1' }, 5)!
+    p = applyCommand(p, { op: 'shuffle', on: false }, 57)!
+    expect(ids(p.queue)).toEqual(['1', '2', '3', '4'])
+    expect(p).toMatchObject({ index: 2, positionS: 57, playing: true, shuffle: false })
+    expect(p.queue.some((i) => 'order' in i)).toBe(false)
+  })
+
+  it('lists new songs last, and plays them at a random turn while shuffling', () => {
+    const add = (random: () => number) =>
+      applyCommand(shuffling(), { op: 'add', items: [item('5')] }, 0, random)!
+    expect(ids(add(() => 0).queue)).toEqual(['1', '5', '3', '4', '2'])
+    expect(ids(add(() => 0.999).queue)).toEqual(['1', '3', '4', '2', '5'])
+    expect(ids(listedQueue(add(() => 0)))).toEqual(['1', '2', '3', '4', '5'])
+  })
+
+  it('picking a song while shuffling leaves the others to come', () => {
+    let p = applyCommand(shuffling(), { op: 'jump', itemId: '2' }, 0)!
+    expect(currentItem(p)?.id).toBe('2')
+    expect(ids(p.queue.slice(p.index + 1))).toEqual(['3', '4'])
+    // One that already played comes back without repeating what came after it.
+    p = applyCommand(p, { op: 'jump', itemId: '1' }, 0)!
+    expect(currentItem(p)?.id).toBe('1')
+    expect(ids(p.queue.slice(p.index + 1))).toEqual(['3', '4'])
+    expect(ids(listedQueue(p))).toEqual(['1', '2', '3', '4'])
+  })
+
+  it('picking a song after everything played plays it', () => {
+    let p = shuffling()
+    for (const from of ['1', '3', '4', '2']) p = applyCommand(p, { op: 'next', from }, 0)!
+    expect(currentItem(p)).toBeUndefined()
+    p = applyCommand(p, { op: 'jump', itemId: '3' }, 0)!
+    expect(currentItem(p)?.id).toBe('3')
+    expect(p).toMatchObject({ index: 3, playing: true })
+  })
+
+  it('stops shuffling when the queue is cleared', () => {
+    const on = applyCommand(playing(['1', '2', '3']), { op: 'shuffle', on: true }, 0)!
+    expect(applyCommand(on, { op: 'clear' }, 0)!.shuffle).toBeFalsy()
   })
 
   it('queues behind what is playing, from where it really is', () => {

@@ -154,6 +154,7 @@ export class MusicSync {
       index: s.index,
       playing: s.playing,
       positionS: s.positionS,
+      shuffle: s.shuffle,
     }
   }
 

@@ -1,7 +1,7 @@
-import type { MusicMatch, QueueItem } from '@share/shared/music'
+import { parseMusicMessage, type MusicMatch, type QueueItem } from '@share/shared/music'
 import type { Room } from 'livekit-client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { useMusic } from './music-store'
+import { takeMusicSnapshot, useMusic } from './music-store'
 import { MusicSync, type MatchSongs } from './music-sync'
 
 vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { error: vi.fn() }) }))
@@ -36,6 +36,27 @@ function fakeRoom() {
 
 const room = () => useMusic.getState().room!
 const flush = () => vi.advanceTimersByTimeAsync(0)
+
+describe('shuffle', () => {
+  it('tells the room whether it is on', () => {
+    useMusic.getState().reset()
+    const room = fakeRoom()
+    room.remoteParticipants.set('other', {} as never)
+    const sync = new MusicSync(room, find)
+    const sent = () => {
+      const calls = vi.mocked(room.localParticipant.sendText).mock.calls
+      return parseMusicMessage(calls.at(-1)![0])
+    }
+    const songs = [1, 2, 3].map((n) => ({ ...song(n), videoId: videoId(n) }))
+    sync.command({ op: 'add', items: songs })
+    sync.command({ op: 'shuffle', on: true })
+    expect(sent()).toMatchObject({ t: 'state', shuffle: true })
+    expect(takeMusicSnapshot()?.playback.shuffle).toBe(true)
+    sync.command({ op: 'shuffle', on: false })
+    expect(sent()).toMatchObject({ t: 'state', shuffle: false, queue: songs })
+    sync.dispose()
+  })
+})
 
 describe('looking up Spotify songs', () => {
   let sync: MusicSync

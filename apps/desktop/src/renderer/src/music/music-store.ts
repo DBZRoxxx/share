@@ -96,8 +96,11 @@ const SNAPSHOT_MAX_AGE_MS = 10 * 60_000
 
 export function takeMusicSnapshot(s = useMusic.getState()): MusicSnapshot | null {
   if (!s.room || !currentItem(s.room)) return null
-  const { queue, index, playing } = s.room
-  return { playback: { queue, index, playing, positionS: localPosition(s) }, savedAt: Date.now() }
+  const { queue, index, playing, shuffle } = s.room
+  return {
+    playback: { queue, index, playing, shuffle, positionS: localPosition(s) },
+    savedAt: Date.now(),
+  }
 }
 
 /** Validates a snapshot that went through JSON (an update's resume file). */
