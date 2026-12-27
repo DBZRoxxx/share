@@ -1,8 +1,9 @@
 import { P, sortClasses, type PortalClass } from '@share/shared/permissions'
 import type { PortalMember, PortalSummary } from '@share/shared/portal'
-import { Check, Crown, Plus, Search, UserX, X } from 'lucide-react'
+import { Ban, Check, Crown, Plus, Search, UserX, X } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
+import { confirmAction } from '@/components/confirm-dialog'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/primitives'
 import { portalApi } from '@/lib/portal-api'
@@ -10,6 +11,7 @@ import { NameAvatar } from '@/room/media-tile'
 import { useAuth } from '@/stores/auth'
 import { usePortals } from '@/stores/portals'
 import { ClassChip, ClassIcon } from '../class-ui'
+import { banMember } from '../moderation'
 import { usePortalPerms } from '../permissions'
 
 /** Runs a change, then reloads the members and the Portal (permissions may have changed). */
@@ -39,6 +41,14 @@ export function MembersSection({ portal }: { portal: PortalSummary }) {
   const active = members
     .filter((m) => !m.pending)
     .filter((m) => !q || m.nickname.toLocaleLowerCase().includes(q))
+  const kick = async (m: PortalMember) => {
+    const ok = await confirmAction({
+      title: `Expulsar ${m.nickname} do Portal?`,
+      description: 'A pessoa sai do Portal, mas pode voltar com um convite.',
+      action: 'Expulsar',
+    })
+    if (ok) act(() => portalApi.removeMember(portal.id, m.userId))
+  }
   const act = (fn: () => Promise<unknown>) => void memberAction(portal.id, fn)
 
   return (
@@ -84,20 +94,28 @@ export function MembersSection({ portal }: { portal: PortalSummary }) {
             ) : m.userId === me ? (
               <span className="text-muted text-xs">Você</span>
             ) : (
-              perms.canKick(m) && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="text-danger"
-                  onClick={() => {
-                    if (window.confirm(`Expulsar ${m.nickname} do Portal?`)) {
-                      act(() => portalApi.removeMember(portal.id, m.userId))
-                    }
-                  }}
-                >
-                  <UserX /> Expulsar
-                </Button>
-              )
+              <>
+                {perms.canKick(m) && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="text-danger"
+                    onClick={() => void kick(m)}
+                  >
+                    <UserX /> Expulsar
+                  </Button>
+                )}
+                {perms.canBan(m) && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="text-danger"
+                    onClick={() => void banMember(portal.id, m.userId, m.nickname)}
+                  >
+                    <Ban /> Banir
+                  </Button>
+                )}
+              </>
             )}
           </MemberRow>
         ))}

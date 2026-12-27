@@ -1,3 +1,4 @@
+import type { PortalChannel } from '@share/shared/portal'
 import type { ResumeState } from '@shared/ipc'
 import type { Room } from 'livekit-client'
 import { create } from 'zustand'
@@ -20,6 +21,8 @@ export interface CallTarget {
   peerId?: string
   /** A Portal call in a mesa (its own screen) rather than a voice channel. */
   channelKind?: 'voice' | 'table'
+  /** A channel the user does not see otherwise: someone moved them here for this call. */
+  guest?: PortalChannel
 }
 
 export type CallStatus =

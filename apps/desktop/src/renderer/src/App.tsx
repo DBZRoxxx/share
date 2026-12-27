@@ -4,6 +4,7 @@ import type { ResumeState } from '@shared/ipc'
 import { useEffect } from 'react'
 import { toast, Toaster } from 'sonner'
 import { CallHost } from '@/call/call-host'
+import { ConfirmDialog } from '@/components/confirm-dialog'
 import { ScreenErrorBoundary } from '@/components/error-boundary'
 import { Logo } from '@/components/logo'
 import { TitleBar } from '@/components/title-bar'
@@ -225,6 +226,7 @@ export function App() {
       </CallHost>
       <SettingsDialog />
       <AdminGamesDialog />
+      <ConfirmDialog />
       <Toaster
         theme="dark"
         position="top-center"

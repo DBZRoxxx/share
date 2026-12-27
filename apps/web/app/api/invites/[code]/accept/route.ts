@@ -18,6 +18,7 @@ type Params = { params: Promise<{ code: string }> }
 const REFUSED: Partial<Record<InviteState, string>> = {
   expired: 'Esse convite expirou. Peça um novo.',
   exhausted: 'Esse convite já foi usado o máximo de vezes. Peça um novo.',
+  banned: 'Você foi banido deste Portal.',
   revoked: 'Esse convite foi cancelado. Peça um novo.',
 }
 
@@ -51,6 +52,10 @@ export async function POST(request: Request, { params }: Params) {
         and not exists (
           select 1 from portal_members m
           where m.portal_id = portal_invites.portal_id and m.user_id = ${me.user.id}::uuid
+        )
+        and not exists (
+          select 1 from portal_bans b
+          where b.portal_id = portal_invites.portal_id and b.user_id = ${me.user.id}::uuid
         )
       returning portal_id
     ),

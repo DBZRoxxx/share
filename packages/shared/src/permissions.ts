@@ -3,8 +3,8 @@ import { z } from 'zod'
 /**
  * Classes: a Portal's roles, Discord-style. Each Class grants permission bits;
  * a member has the bits of @todos plus those of every Class they hold. Channels
- * can override the channel bits per Class (allow / deny). Pure rules, shared by
- * the web API (which enforces them) and the desktop app (which hides what the
+ * can override the channel bits per Class or per member (allow / deny). Pure
+ * rules, shared by the web API (which enforces them) and the desktop app (which hides what the
  * person cannot do).
  */
 
@@ -27,10 +27,12 @@ export const P = {
   UPLOAD_SOUNDS: 1 << 15,
   UPLOAD_ASSETS: 1 << 16,
   MANAGE_MEDIA: 1 << 17,
+  MOVE_MEMBERS: 1 << 18,
+  BAN_MEMBERS: 1 << 19,
 } as const
 export type PermissionKey = keyof typeof P
 
-export const ALL_PERMISSIONS = (1 << 18) - 1
+export const ALL_PERMISSIONS = (1 << 20) - 1
 
 /** Bits a channel can override. */
 export const CHANNEL_PERMISSIONS =
@@ -136,6 +138,21 @@ export const PERMISSION_INFO: PermissionInfo[] = [
       'Permite remover do Portal membros com classes abaixo da classe mais alta do membro.',
   },
   {
+    key: 'BAN_MEMBERS',
+    bit: P.BAN_MEMBERS,
+    group: 'Membros',
+    label: 'Banir membros',
+    description:
+      'Permite remover do Portal membros com classes abaixo da classe mais alta do membro e impedir que voltem, e desfazer banimentos.',
+  },
+  {
+    key: 'MOVE_MEMBERS',
+    bit: P.MOVE_MEMBERS,
+    group: 'Membros',
+    label: 'Mover membros',
+    description: 'Permite arrastar pessoas entre os canais de voz e desconectá-las da voz.',
+  },
+  {
     key: 'SEND_MESSAGES',
     bit: P.SEND_MESSAGES,
     group: 'Canais de texto',
@@ -239,6 +256,21 @@ export interface ChannelOverride {
   deny: number
 }
 
+/** Like a Class's override, for one member: it wins over their Classes'. */
+export interface MemberOverride {
+  userId: string
+  allow: number
+  deny: number
+}
+
+/** Everything a channel overrides. */
+export interface ChannelOverrides {
+  classes: ChannelOverride[]
+  members: MemberOverride[]
+}
+
+export const NO_OVERRIDES: ChannelOverrides = { classes: [], members: [] }
+
 export const classColorSchema = z
   .string()
   .regex(/^#[0-9a-fA-F]{6}$/, 'Cor inválida')
@@ -295,6 +327,8 @@ export type OverrideUpdate = z.infer<typeof overrideSchema>
 /** `GET /api/channels/<id>/overrides` */
 export interface OverridesResponse {
   overrides: ChannelOverride[]
+  /** Missing from older servers. */
+  members?: MemberOverride[]
 }
 
 // ── Computing permissions ────────────────────────────────────────────────────
@@ -321,7 +355,8 @@ function implied(p: number): number {
 
 /**
  * A member's bits in one channel: @todos' override first, then the union of the
- * overrides of the member's Classes (allow wins over deny between Classes).
+ * overrides of the member's Classes (allow wins over deny between Classes),
+ * then the member's own.
  */
 export function channelPermissions(
   base: number,
@@ -329,6 +364,8 @@ export function channelPermissions(
     defaultClassId: string
     memberClassIds: readonly string[]
     overrides: readonly ChannelOverride[]
+    /** The override for this very member, if there is one. */
+    own?: Pick<MemberOverride, 'allow' | 'deny'>
   },
 ): number {
   if (has(base, P.ADMINISTRATOR)) return ALL_PERMISSIONS
@@ -343,6 +380,7 @@ export function channelPermissions(
     deny |= o.deny
   }
   p = (p & ~deny) | allow
+  if (input.own) p = (p & ~input.own.deny) | input.own.allow
   return implied(p)
 }
 
@@ -350,11 +388,26 @@ export function channelPermissions(
 export function isOpenChannel(
   everyone: number,
   defaultClassId: string,
-  overrides: readonly ChannelOverride[],
+  overrides: ChannelOverrides,
 ): boolean {
-  if (overrides.some((o) => has(o.deny, P.VIEW_CHANNELS))) return false
-  return has(
-    channelPermissions(everyone, { defaultClassId, memberClassIds: [], overrides }),
+  const denied = [...overrides.classes, ...overrides.members].some((o) =>
+    has(o.deny, P.VIEW_CHANNELS),
+  )
+  return !denied && !isPrivateChannel(everyone, defaultClassId, overrides)
+}
+
+/** True when @todos does not see the channel: only the Classes and members let in do. */
+export function isPrivateChannel(
+  everyone: number,
+  defaultClassId: string,
+  overrides: Pick<ChannelOverrides, 'classes'>,
+): boolean {
+  return !has(
+    channelPermissions(everyone, {
+      defaultClassId,
+      memberClassIds: [],
+      overrides: overrides.classes,
+    }),
     P.VIEW_CHANNELS,
   )
 }
@@ -392,14 +445,23 @@ export function canManageClass(actor: Actor, cls: Pick<PortalClass, 'position' |
 export const canGrant = (actorPermissions: number, before: number, after: number) =>
   ((before ^ after) & ~actorPermissions) === 0
 
-/** Removes someone from the Portal: only below the actor's top Class. */
-export function canKick(
-  actor: Actor & { userId: string },
-  target: { userId: string; owner: boolean; rank: number },
-) {
+type Target = { userId: string; owner: boolean; rank: number }
+
+/** Acts on someone else: with the permission, and only below the actor's top Class. */
+const actsOn = (bit: number) => (actor: Actor & { userId: string }, target: Target) => {
   if (target.owner || target.userId === actor.userId) return false
   if (actor.owner) return true
-  return has(actor.permissions, P.KICK_MEMBERS) && target.rank > actor.rank
+  return has(actor.permissions, bit) && target.rank > actor.rank
+}
+
+/** Removes someone from the Portal. */
+export const canKick = actsOn(P.KICK_MEMBERS)
+/** Removes someone and keeps them from coming back. */
+export const canBan = actsOn(P.BAN_MEMBERS)
+
+/** Sets a member's own permissions in a channel: their own, or someone's below the actor. */
+export function canOverrideMember(actor: Actor & { userId: string }, target: Target) {
+  return target.userId === actor.userId || actsOn(P.MANAGE_CHANNELS)(actor, target)
 }
 
 /**

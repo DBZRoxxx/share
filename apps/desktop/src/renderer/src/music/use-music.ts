@@ -141,6 +141,7 @@ export const musicActions = {
 
   jump: (itemId: string) => command({ op: 'jump', itemId }),
   remove: (itemId: string) => command({ op: 'remove', itemId }),
+  shuffle: () => command({ op: 'shuffle' }),
   clear: () => command({ op: 'clear' }),
 
   /** Reports from the local player. */

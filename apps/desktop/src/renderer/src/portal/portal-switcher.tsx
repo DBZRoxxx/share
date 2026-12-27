@@ -1,4 +1,4 @@
-import { Hash, Search, Swords, Volume2 } from 'lucide-react'
+import { Search } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { PortalIcon } from '@/components/portal-icon'
 import { Dialog, DialogContent } from '@/components/ui/primitives'
@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils'
 import { useAuth } from '@/stores/auth'
 import { useNav } from '@/stores/nav'
 import { usePortals } from '@/stores/portals'
+import { ChannelIcon } from './channel-icon'
 import { usePortalUi } from './portal-ui'
 
 interface Hit {
@@ -15,6 +16,7 @@ interface Hit {
   label: string
   sub: string
   kind: 'portal' | 'text' | 'voice' | 'table'
+  private?: boolean
 }
 
 const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
@@ -58,6 +60,7 @@ export function PortalSwitcher() {
           portalId: p.id,
           channelId: c.id,
           label: c.name,
+          private: c.private,
           sub: p.name,
           kind: c.kind,
         })
@@ -136,12 +139,13 @@ export function PortalSwitcher() {
                         hue={portal.iconHue}
                         size="sm"
                       />
-                    ) : hit.kind === 'table' ? (
-                      <Swords className="text-muted size-4" />
-                    ) : hit.kind === 'text' ? (
-                      <Hash className="text-muted size-4" />
                     ) : (
-                      <Volume2 className="text-muted size-4" />
+                      hit.kind !== 'portal' && (
+                        <ChannelIcon
+                          channel={{ kind: hit.kind, private: hit.private }}
+                          className="text-muted"
+                        />
+                      )
                     )}
                     <span className="min-w-0 flex-1 truncate font-medium">{hit.label}</span>
                     <span className="text-muted truncate text-xs">{hit.sub}</span>

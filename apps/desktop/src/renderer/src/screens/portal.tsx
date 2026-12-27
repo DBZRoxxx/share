@@ -7,7 +7,6 @@ import {
   ChevronDown,
   Crown,
   Eye,
-  Hash,
   HeadphoneOff,
   LogOut,
   MessageCircle,
@@ -18,7 +17,6 @@ import {
   Swords,
   UserPlus,
   Video,
-  Volume2,
   VolumeX,
 } from 'lucide-react'
 import { useEffect, useMemo } from 'react'
@@ -46,13 +44,15 @@ import {
 } from '@/components/ui/primitives'
 import { portalApi } from '@/lib/portal-api'
 import { cn } from '@/lib/utils'
+import { ChannelIcon } from '@/portal/channel-icon'
 import { ChannelDialog } from '@/portal/channel-dialog'
 import { InviteDialog } from '@/portal/invite-dialog'
-import { openChannelRow } from '@/portal/join-channel'
+import { openChannelRow, useWithGuestChannel } from '@/portal/join-channel'
 import { MembersPanel } from '@/portal/members-panel'
 import { PortalSettingsDialog } from '@/portal/portal-settings'
 import { usePortalPerms } from '@/portal/permissions'
 import { usePortalUi } from '@/portal/portal-ui'
+import { VoiceDropZone, voiceDragProps } from '@/portal/voice-drag'
 import { TextChannelView } from '@/portal/text-channel'
 import { sessionWhen } from '@/table/format'
 import { NewTableDialog } from '@/table/new-table-dialog'
@@ -77,7 +77,8 @@ export function PortalScreen({
   portalId: string
   channelId: string | null
 }) {
-  const portal = usePortals((s) => s.portals.find((p) => p.id === portalId) ?? null)
+  const own = usePortals((s) => s.portals.find((p) => p.id === portalId) ?? null)
+  const portal = useWithGuestChannel(own)
   const status = usePortals((s) => s.status)
   const membersOpen = usePortalUi((s) => s.membersOpen)
 
@@ -129,7 +130,7 @@ export function PortalScreen({
       </div>
       <InviteDialog portal={portal} />
       <PortalSettingsDialog portal={portal} />
-      <ChannelDialog portal={portal} />
+      <ChannelDialog portal={own ?? portal} />
       <NewTableDialog portal={portal} />
     </div>
   )
@@ -140,6 +141,7 @@ function Sidebar({ portal, channelId }: { portal: PortalSummary; channelId: stri
   const perms = usePortalPerms(portal)
   const canManage = perms.has(P.MANAGE_CHANNELS)
   const canInvite = perms.has(P.CREATE_INVITES)
+  const canMove = perms.has(P.MOVE_MEMBERS)
   const canCreateTables = perms.has(P.CREATE_TABLES)
   const voice = usePortals((s) => s.voice)
   const texts = portal.channels.filter((c) => c.kind === 'text')
@@ -227,10 +229,10 @@ function Sidebar({ portal, channelId }: { portal: PortalSummary; channelId: stri
             <p className="text-muted px-2 py-1 text-xs">Nenhum canal de voz.</p>
           )}
           {voices.map((c) => (
-            <div key={c.id}>
+            <VoiceDropZone key={c.id} portal={portal} channel={c}>
               <ChannelRow portal={portal} channel={c} active={c.id === channelId} unread={false} />
-              <VoicePeople channel={c} people={voice[c.id] ?? NOBODY} />
-            </div>
+              <VoicePeople channel={c} people={voice[c.id] ?? NOBODY} canMove={canMove} />
+            </VoiceDropZone>
           ))}
         </Section>
         <Section
@@ -253,7 +255,7 @@ function Sidebar({ portal, channelId }: { portal: PortalSummary; channelId: stri
             </button>
           )}
           {tables.map((c) => (
-            <div key={c.id}>
+            <VoiceDropZone key={c.id} portal={portal} channel={c}>
               <ChannelRow
                 portal={portal}
                 channel={c}
@@ -261,8 +263,8 @@ function Sidebar({ portal, channelId }: { portal: PortalSummary; channelId: stri
                 unread={isUnread(portal, c)}
                 hint={tableHint(c)}
               />
-              <VoicePeople channel={c} people={voice[c.id] ?? NOBODY} />
-            </div>
+              <VoicePeople channel={c} people={voice[c.id] ?? NOBODY} canMove={canMove} />
+            </VoiceDropZone>
           ))}
         </Section>
       </nav>
@@ -277,6 +279,7 @@ function defaultSettingsTab(perms: ReturnType<typeof usePortalPerms>) {
   if (perms.has(P.MANAGE_PORTAL)) return 'general' as const
   if (perms.has(P.MANAGE_CLASSES)) return 'classes' as const
   if (perms.has(P.KICK_MEMBERS) || perms.has(P.APPROVE_MEMBERS)) return 'members' as const
+  if (perms.has(P.BAN_MEMBERS)) return 'bans' as const
   if (perms.has(P.MANAGE_INVITES)) return 'invites' as const
   return 'danger' as const
 }
@@ -351,7 +354,6 @@ function ChannelRow({
   /** Second line (a mesa's next session). */
   hint?: string | null
 }) {
-  const Icon = channel.kind === 'text' ? Hash : channel.kind === 'table' ? Swords : Volume2
   const isTable = channel.kind === 'table'
   const inCall = useCall((s) => s.target?.channelId === channel.id)
   const mentions = unreadMentions(portal, channel.id)
@@ -388,7 +390,7 @@ function ChannelRow({
         }
         className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left text-sm"
       >
-        <Icon className={cn('size-4 shrink-0', inCall && 'text-success')} />
+        <ChannelIcon channel={channel} className={cn(inCall && 'text-success')} />
         <span className="min-w-0 flex-1">
           <span className="block truncate">{channel.name}</span>
           {hint && (
@@ -499,7 +501,16 @@ const NO_TAGS = new Map<string, TableTag>()
  * LiveKit's participants, with who is speaking measured here (call/speaking.ts);
  * the others show what the server last told (microphone, camera and screen).
  */
-function VoicePeople({ channel, people }: { channel: PortalChannel; people: VoiceParticipant[] }) {
+function VoicePeople({
+  channel,
+  people,
+  canMove,
+}: {
+  channel: PortalChannel
+  people: VoiceParticipant[]
+  /** The user may drag people to another voice channel. */
+  canMove: boolean
+}) {
   const state = useCall((s) =>
     s.target?.channelId === channel.id
       ? s.status.state
@@ -515,7 +526,8 @@ function VoicePeople({ channel, people }: { channel: PortalChannel; people: Voic
     () => (members ? new Map(members.map((m) => [m.userId, m.tag])) : NO_TAGS),
     [members],
   )
-  if (state === 'connected') return <LiveVoicePeople tags={tags} />
+  if (state === 'connected')
+    return <LiveVoicePeople channel={channel} tags={tags} canMove={canMove} />
 
   // The server's list lags behind a join, a switch or a leave: while
   // connecting, the user is already shown here (as they will join), and no
@@ -534,10 +546,23 @@ function VoicePeople({ channel, people }: { channel: PortalChannel; people: Voic
         }
       : null
   const list = self ? [self, ...others] : state === 'elsewhere' ? others : people
-  return <PeopleList people={list.map((p) => ({ ...p, speaking: false }))} tags={tags} />
+  return (
+    <PeopleList
+      channel={channel}
+      people={list.map((p) => ({ ...p, speaking: false }))}
+      tags={tags}
+      canMove={canMove}
+    />
+  )
 }
 
-function LiveVoicePeople({ tags }: { tags: Map<string, TableTag> }) {
+interface PeopleProps {
+  channel: PortalChannel
+  tags: Map<string, TableTag>
+  canMove: boolean
+}
+
+function LiveVoicePeople({ channel, tags, canMove }: PeopleProps) {
   const participants = useParticipants()
   const speaking = useSpeakingIds()
   const people = participants.map((p) => ({
@@ -550,14 +575,17 @@ function LiveVoicePeople({ tags }: { tags: Map<string, TableTag> }) {
     screen: p.isScreenShareEnabled,
     speaking: speaking.has(p.identity),
   }))
-  return <PeopleList people={people} tags={tags} />
+  return <PeopleList channel={channel} people={people} tags={tags} canMove={canMove} />
 }
 
 type VoiceRow = VoiceParticipant & { speaking: boolean }
 const TAG_ORDER: Record<TableTag, number> = { mestre: 0, jogador: 1, espectador: 2 }
 
-/** Right-click on someone: their volume and a mute, just for this computer. */
-function PeopleList({ people, tags }: { people: VoiceRow[]; tags: Map<string, TableTag> }) {
+/**
+ * Right-click on someone: their volume and a mute, just for this computer, and
+ * moderation for those who may. With Mover membros, dragging moves them.
+ */
+function PeopleList({ channel, people, tags, canMove }: PeopleProps & { people: VoiceRow[] }) {
   const me = useAuth((s) => s.profile?.id)
   const peerAudio = usePrefs((s) => s.peerAudio)
   if (!people.length) return null
@@ -579,9 +607,11 @@ function PeopleList({ people, tags }: { people: VoiceRow[]; tags: Map<string, Ta
             identity={p.identity}
             name={p.name}
             self={p.identity === me}
+            place={{ portalId: channel.portalId, channelId: channel.id }}
           >
             <UserHoverCard userId={p.identity}>
               <li
+                {...(canMove && voiceDragProps(channel.portalId, channel.id, p.identity))}
                 className={cn(
                   'data-[state=open]:bg-surface-2 flex items-center gap-2 rounded-md px-2 py-1 text-[13px]',
                   p.speaking ? 'text-fg' : 'text-muted',

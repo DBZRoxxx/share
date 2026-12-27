@@ -52,6 +52,24 @@ describe('applyCommand', () => {
     expect(p.positionS).toBe(42)
   })
 
+  it('shuffles only what is still to come, without touching the song playing', () => {
+    const p = playing(['1', '2', '3', '4', '5'], 1)
+    const next = applyCommand(p, { op: 'shuffle' }, 57, () => 0)!
+    const ids = next.queue.map((i) => i.id)
+    expect(ids.slice(0, 2)).toEqual(['1', '2'])
+    expect(ids.slice(2)).not.toEqual(['3', '4', '5'])
+    expect([...ids].sort()).toEqual(['1', '2', '3', '4', '5'])
+    expect(next).toMatchObject({ index: 1, positionS: 57, playing: true })
+  })
+
+  it('always changes the order, and needs two songs to come', () => {
+    // This draw leaves every song in its place.
+    const same = applyCommand(playing(['1', '2', '3']), { op: 'shuffle' }, 0, () => 0.999)!
+    expect(same.queue.map((i) => i.id)).toEqual(['1', '3', '2'])
+    expect(applyCommand(playing(['1', '2']), { op: 'shuffle' }, 0)).toBeNull()
+    expect(applyCommand(EMPTY_PLAYBACK, { op: 'shuffle' }, 0)).toBeNull()
+  })
+
   it('queues behind what is playing, from where it really is', () => {
     const p = applyCommand(playing(['1']), { op: 'add', items: [item('2')] }, 57)!
     expect(p.queue.map((i) => i.id)).toEqual(['1', '2'])

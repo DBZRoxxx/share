@@ -18,7 +18,11 @@ type Params = { params: Promise<{ cid: string }> }
 export async function POST(request: Request, { params }: Params) {
   const limited = kit.limit(request)
   if (limited) return limited
-  const ctx = await requireChannel(request, (await params).cid, kit.CORS, canView, { dm: true })
+  const ctx = await requireChannel(request, (await params).cid, kit.CORS, canView, {
+    dm: true,
+    // Someone moved here for one call may not see the channel anymore: still tell the others.
+    guest: async (channel) => !!channel.roomId,
+  })
   if (ctx instanceof Response) return ctx
   await publishVoice(ctx)
   return new Response(null, { status: 204, headers: kit.CORS })

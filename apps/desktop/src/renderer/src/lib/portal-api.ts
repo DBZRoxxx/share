@@ -7,6 +7,7 @@ import type {
 import type { ErrorResponse } from '@share/shared'
 import type { LiveBackgroundResponse, LiveLayout, LiveLayoutSave } from '@share/shared/live-layout'
 import type {
+  BansResponse,
   ChannelCreate,
   ChannelUpdate,
   InviteAcceptResponse,
@@ -105,6 +106,11 @@ export const portalApi = {
     apiCall<void>(`/api/portals/${id}/members/${userId}`, send('DELETE')),
   approve: (id: string, userId: string) =>
     apiCall<void>(`/api/portals/${id}/members/${userId}/approve`, send('POST')),
+  bans: (id: string) => apiCall<BansResponse>(`/api/portals/${id}/bans`),
+  ban: (id: string, userId: string) =>
+    apiCall<void>(`/api/portals/${id}/bans/${userId}`, send('PUT')),
+  unban: (id: string, userId: string) =>
+    apiCall<void>(`/api/portals/${id}/bans/${userId}`, send('DELETE')),
 
   createChannel: (id: string, input: ChannelCreate) =>
     apiCall<PortalChannel>(`/api/portals/${id}/channels`, send('POST', input)),
@@ -126,6 +132,8 @@ export const portalApi = {
     apiCall<OverridesResponse>(`/api/channels/${channelId}/overrides`),
   setOverride: (channelId: string, classId: string, input: OverrideUpdate) =>
     apiCall<void>(`/api/channels/${channelId}/overrides/${classId}`, send('PUT', input)),
+  setMemberOverride: (channelId: string, userId: string, input: OverrideUpdate) =>
+    apiCall<void>(`/api/channels/${channelId}/overrides/members/${userId}`, send('PUT', input)),
 
   invites: (id: string) => apiCall<InvitesResponse>(`/api/portals/${id}/invites`),
   createInvite: (id: string, input: InviteCreate) =>
@@ -143,6 +151,12 @@ export const portalApi = {
       send('POST'),
     ),
   leftVoice: (channelId: string) => apiCall<void>(`/api/channels/${channelId}/left`, send('POST')),
+  /** Takes someone out of a voice channel. */
+  disconnectVoice: (channelId: string, userId: string) =>
+    apiCall<void>(`/api/channels/${channelId}/voice/${userId}`, send('DELETE')),
+  /** Moves someone in a voice channel to another one (their app switches calls). */
+  moveVoice: (channelId: string, userId: string, toChannelId: string) =>
+    apiCall<void>(`/api/channels/${channelId}/voice/${userId}/move`, send('POST', { toChannelId })),
   /** The user's microphone, camera or screen changed: the Portal's lists show it. */
   voiceState: (channelId: string) =>
     apiCall<void>(`/api/channels/${channelId}/voice-state`, send('POST')),

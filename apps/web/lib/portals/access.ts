@@ -1,5 +1,5 @@
 import type { ErrorResponse } from '@share/shared'
-import { has, P, type ChannelOverride } from '@share/shared/permissions'
+import { has, NO_OVERRIDES, P, type ChannelOverrides } from '@share/shared/permissions'
 import { eq } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Db } from '@/db'
@@ -57,7 +57,7 @@ export type ChannelContext =
       kind: 'portal'
       channel: ChannelRow
       /** The channel's overrides. */
-      overrides: ChannelOverride[]
+      overrides: ChannelOverrides
       /** The caller's bits in the channel. */
       perms: number
     })
@@ -70,13 +70,19 @@ export type ChannelContext =
  * through `allow` like {@link requirePortal}, which also gets the caller's bits
  * in the channel; a Sussurro (only with `opts.dm`) is for its two people, and
  * not across a block.
+ *
+ * `opts.guest` is asked about a member who may not see or enter the channel:
+ * true lets them in as someone moved there for one call.
  */
 export async function requireChannel(
   request: Request,
   channelId: string,
   cors: Record<string, string>,
   allow: (membership: Membership | null, portal: PortalRow, perms: number) => boolean,
-  opts: { dm?: boolean } = {},
+  opts: {
+    dm?: boolean
+    guest?: (channel: ChannelRow, userId: string) => Promise<boolean>
+  } = {},
 ): Promise<ChannelContext | Response> {
   const me = await requireUser(request, cors)
   if (me instanceof Response) return me
@@ -105,11 +111,14 @@ export async function requireChannel(
 
   const [found, overrides] = await Promise.all([
     loadPortal(me.db, channel.portalId, me.user.id),
-    overridesOf(me.db, [channel.id]).then((m) => m.get(channel.id) ?? []),
+    overridesOf(me.db, [channel.id]).then((m) => m.get(channel.id) ?? NO_OVERRIDES),
   ])
   const membership = found?.membership
   if (!found || !membership || membership.pending) return missing()
-  const perms = channelPermsOf(found.authz, membership, overrides)
+  let perms = channelPermsOf(found.authz, membership, overrides)
+  if (!has(perms, P.VIEW_CHANNELS | P.CONNECT) && (await opts.guest?.(channel, me.user.id))) {
+    perms |= P.VIEW_CHANNELS | P.CONNECT | (membership.permissions & P.SPEAK)
+  }
   if (!has(perms, P.VIEW_CHANNELS)) return missing()
   if (!allow(membership, found.portal, perms)) return forbidden(cors)
   return {

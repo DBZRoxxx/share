@@ -6,17 +6,21 @@ import {
   P,
   PERMISSION_INFO,
   basePermissions,
+  canBan,
   canGrant,
   canKick,
   canManageClass,
+  canOverrideMember,
   channelPermissions,
   hoistGroup,
   isOpenChannel,
+  isPrivateChannel,
   nameColor,
   overrideSchema,
   rankOf,
   sortClasses,
   validClassReorder,
+  type ChannelOverride,
   type PortalClass,
 } from './permissions'
 
@@ -100,6 +104,22 @@ describe('channelPermissions', () => {
     expect(view(['jogador'], overrides) & P.SEND_MESSAGES).toBe(0)
   })
 
+  it("applies the member's own override last, over their Classes'", () => {
+    const own = (memberClassIds: string[], o: { allow: number; deny: number }) =>
+      channelPermissions(DEFAULT_EVERYONE, {
+        defaultClassId: PORTAL,
+        memberClassIds,
+        overrides: [
+          { classId: PORTAL, allow: 0, deny: P.VIEW_CHANNELS },
+          { classId: 'mestre', allow: P.VIEW_CHANNELS, deny: 0 },
+        ],
+        own: o,
+      })
+    expect(own([], { allow: P.VIEW_CHANNELS, deny: 0 }) & P.CONNECT).toBe(P.CONNECT)
+    expect(own(['mestre'], { allow: 0, deny: P.VIEW_CHANNELS }) & CHANNEL_PERMISSIONS).toBe(0)
+    expect(own(['mestre'], { allow: 0, deny: P.SPEAK }) & (P.CONNECT | P.SPEAK)).toBe(P.CONNECT)
+  })
+
   it('ignores overrides of Classes the member does not have', () => {
     const overrides = [{ classId: 'mestre', allow: 0, deny: P.SEND_MESSAGES }]
     expect(view(['jogador'], overrides) & P.SEND_MESSAGES).toBe(P.SEND_MESSAGES)
@@ -123,31 +143,63 @@ describe('channelPermissions', () => {
 })
 
 describe('isOpenChannel', () => {
+  const open = (everyone: number, classes: ChannelOverride[]) =>
+    isOpenChannel(everyone, PORTAL, { classes, members: [] })
+
   it('is open when @todos sees it and nobody is denied', () => {
-    expect(isOpenChannel(DEFAULT_EVERYONE, PORTAL, [])).toBe(true)
-    expect(
-      isOpenChannel(DEFAULT_EVERYONE, PORTAL, [
-        { classId: PORTAL, allow: 0, deny: P.SEND_MESSAGES },
-      ]),
-    ).toBe(true)
+    expect(open(DEFAULT_EVERYONE, [])).toBe(true)
+    expect(open(DEFAULT_EVERYONE, [{ classId: PORTAL, allow: 0, deny: P.SEND_MESSAGES }])).toBe(
+      true,
+    )
   })
 
   it('is closed when @todos cannot see it or a Class is denied', () => {
-    expect(
-      isOpenChannel(DEFAULT_EVERYONE, PORTAL, [
-        { classId: PORTAL, allow: 0, deny: P.VIEW_CHANNELS },
-      ]),
-    ).toBe(false)
-    expect(
-      isOpenChannel(DEFAULT_EVERYONE, PORTAL, [
-        { classId: 'jogador', allow: 0, deny: P.VIEW_CHANNELS },
-      ]),
-    ).toBe(false)
-    expect(isOpenChannel(0, PORTAL, [])).toBe(false)
+    expect(open(DEFAULT_EVERYONE, [{ classId: PORTAL, allow: 0, deny: P.VIEW_CHANNELS }])).toBe(
+      false,
+    )
+    expect(open(DEFAULT_EVERYONE, [{ classId: 'jogador', allow: 0, deny: P.VIEW_CHANNELS }])).toBe(
+      false,
+    )
+    expect(open(0, [])).toBe(false)
+  })
+})
+
+describe('private channels', () => {
+  const hidden = [{ classId: PORTAL, allow: 0, deny: P.VIEW_CHANNELS }]
+  it('are those @todos cannot see', () => {
+    expect(isPrivateChannel(DEFAULT_EVERYONE, PORTAL, { classes: [] })).toBe(false)
+    expect(isPrivateChannel(DEFAULT_EVERYONE, PORTAL, { classes: hidden })).toBe(true)
+    expect(isPrivateChannel(0, PORTAL, { classes: [] })).toBe(true)
+  })
+
+  it('one member kept out closes the channel without making it private', () => {
+    const overrides = {
+      classes: [],
+      members: [{ userId: 'u', allow: 0, deny: P.VIEW_CHANNELS }],
+    }
+    expect(isOpenChannel(DEFAULT_EVERYONE, PORTAL, overrides)).toBe(false)
+    expect(isPrivateChannel(DEFAULT_EVERYONE, PORTAL, overrides)).toBe(false)
   })
 })
 
 describe('hierarchy', () => {
+  it('bans with its own permission, only below the top Class', () => {
+    const actor = { userId: 'a', owner: false, permissions: P.BAN_MEMBERS, rank: 1 }
+    expect(canBan(actor, { userId: 'b', owner: false, rank: 2 })).toBe(true)
+    expect(canBan(actor, { userId: 'b', owner: false, rank: 1 })).toBe(false)
+    expect(canBan(actor, { userId: 'b', owner: true, rank: -1 })).toBe(false)
+    expect(
+      canBan({ ...actor, permissions: P.KICK_MEMBERS }, { userId: 'b', owner: false, rank: 2 }),
+    ).toBe(false)
+  })
+
+  it('sets the permissions of oneself and of those below', () => {
+    const actor = { userId: 'a', owner: false, permissions: P.MANAGE_CHANNELS, rank: 1 }
+    expect(canOverrideMember(actor, { userId: 'a', owner: false, rank: 1 })).toBe(true)
+    expect(canOverrideMember(actor, { userId: 'b', owner: false, rank: 2 })).toBe(true)
+    expect(canOverrideMember(actor, { userId: 'b', owner: false, rank: 0 })).toBe(false)
+  })
+
   it('ranks by the top Class', () => {
     expect(rankOf(true, [], classes)).toBe(-1)
     expect(rankOf(false, ['jogador', 'mestre'], classes)).toBe(1)

@@ -36,7 +36,7 @@ export async function PATCH(request: Request, { params }: Params) {
     .where(eq(channels.id, ctx.channel.id))
     .returning()
   void publishPortal(ctx.portal.id, { type: 'channels' })
-  return kit.json<PortalChannel>(toChannel(row ?? ctx.channel, ctx.perms))
+  return kit.json<PortalChannel>(toChannel(row ?? ctx.channel, ctx.perms, ctx.authz, ctx.overrides))
 }
 
 /** Deletes a channel with its messages and files. A Portal keeps at least one text channel. */

@@ -5,12 +5,14 @@ import {
   P,
   rankOf,
   sortClasses,
-  type ChannelOverride,
+  NO_OVERRIDES,
+  type ChannelOverrides,
   type PortalClass,
 } from '@share/shared/permissions'
 import { and, eq, inArray } from 'drizzle-orm'
 import type { Db } from '@/db'
 import {
+  channelMemberOverrides,
   channelOverrides,
   portalClasses,
   portalMemberClasses,
@@ -90,16 +92,26 @@ export async function classIdsByMember(db: Db, portalId: string): Promise<Map<st
 export async function overridesOf(
   db: Db,
   channelIds: string[],
-): Promise<Map<string, ChannelOverride[]>> {
-  const out = new Map<string, ChannelOverride[]>()
+): Promise<Map<string, ChannelOverrides>> {
+  const out = new Map<string, ChannelOverrides>()
   if (!channelIds.length) return out
-  const rows = await db
-    .select()
-    .from(channelOverrides)
-    .where(inArray(channelOverrides.channelId, channelIds))
-  for (const r of rows) {
-    const o = { classId: r.classId, allow: r.allow, deny: r.deny }
-    out.set(r.channelId, [...(out.get(r.channelId) ?? []), o])
+  const [classRows, memberRows] = await Promise.all([
+    db.select().from(channelOverrides).where(inArray(channelOverrides.channelId, channelIds)),
+    db
+      .select()
+      .from(channelMemberOverrides)
+      .where(inArray(channelMemberOverrides.channelId, channelIds)),
+  ])
+  const of = (channelId: string) => {
+    let entry = out.get(channelId)
+    if (!entry) out.set(channelId, (entry = { classes: [], members: [] }))
+    return entry
+  }
+  for (const r of classRows) {
+    of(r.channelId).classes.push({ classId: r.classId, allow: r.allow, deny: r.deny })
+  }
+  for (const r of memberRows) {
+    of(r.channelId).members.push({ userId: r.userId, allow: r.allow, deny: r.deny })
   }
   return out
 }
@@ -124,13 +136,14 @@ export function membershipOf(
 /** A member's bits in one channel of the Portal. */
 export function channelPermsOf(
   authz: PortalAuthz,
-  membership: Pick<Membership, 'permissions' | 'classIds'>,
-  overrides: readonly ChannelOverride[],
+  membership: Pick<Membership, 'userId' | 'permissions' | 'classIds'>,
+  overrides: ChannelOverrides,
 ): number {
   return channelPermissions(membership.permissions, {
     defaultClassId: authz.defaultClassId,
     memberClassIds: membership.classIds,
-    overrides,
+    overrides: overrides.classes,
+    own: overrides.members.find((o) => o.userId === membership.userId),
   })
 }
 
@@ -163,7 +176,7 @@ export async function activeMemberships(
 export function viewersOf(
   authz: PortalAuthz,
   members: Membership[],
-  overrides: readonly ChannelOverride[],
+  overrides: ChannelOverrides,
 ): Membership[] {
   return members.filter((m) => has(channelPermsOf(authz, m, overrides), P.VIEW_CHANNELS))
 }
@@ -172,13 +185,13 @@ export function viewersOf(
 export async function visibleChannelIds(
   db: Db,
   authz: PortalAuthz,
-  membership: Pick<Membership, 'permissions' | 'classIds'>,
+  membership: Pick<Membership, 'userId' | 'permissions' | 'classIds'>,
   channelIds: string[],
 ): Promise<Set<string>> {
   const overrides = await overridesOf(db, channelIds)
   return new Set(
     channelIds.filter((id) =>
-      has(channelPermsOf(authz, membership, overrides.get(id) ?? []), P.VIEW_CHANNELS),
+      has(channelPermsOf(authz, membership, overrides.get(id) ?? NO_OVERRIDES), P.VIEW_CHANNELS),
     ),
   )
 }

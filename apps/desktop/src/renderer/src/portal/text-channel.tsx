@@ -1,6 +1,6 @@
 import { has, P } from '@share/shared/permissions'
 import type { PortalChannel, PortalSummary } from '@share/shared/portal'
-import { Hash, UserPlus, Users } from 'lucide-react'
+import { UserPlus, Users } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Tooltip } from '@/components/ui/primitives'
 import { channelApi } from '@/lib/portal-api'
@@ -15,6 +15,7 @@ import { ChatPanel } from '@/room/chat-panel'
 import { useAuth } from '@/stores/auth'
 import { findChannel, usePortals } from '@/stores/portals'
 import { openChannel } from './channel-chat'
+import { ChannelIcon } from './channel-icon'
 import { viewingChannel } from './live'
 import { useNameColors } from './permissions'
 import { usePortalUi } from './portal-ui'
@@ -70,7 +71,7 @@ export function TextChannelView({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <header className="border-border flex h-12 shrink-0 items-center gap-2 border-b px-4">
-        <Hash className="text-muted size-5 shrink-0" />
+        <ChannelIcon channel={channel} className="text-muted size-5" />
         <h1 className="font-display truncate font-bold">{channel.name}</h1>
         {channel.topic && (
           <p className="text-muted border-border min-w-0 truncate border-l pl-3 text-sm">

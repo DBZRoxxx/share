@@ -28,4 +28,8 @@ describe('invites', () => {
     expect(inviteState(used, { pending: true }, NOW)).toBe('pending')
     expect(inviteState(used, null, NOW)).toBe('exhausted')
   })
+
+  it('refuses whoever is banned, even with a good invite', () => {
+    expect(inviteState(base, null, NOW, true)).toBe('banned')
+  })
 })

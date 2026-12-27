@@ -1,5 +1,5 @@
 import { parseMusicLink, type QueueItem } from '@share/shared/music'
-import { Loader2, Music, Play, Trash2 } from 'lucide-react'
+import { Loader2, Music, Play, Shuffle, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -104,15 +104,28 @@ export function MusicPanel() {
               <h3 className="text-muted text-xs font-semibold tracking-wide uppercase">
                 Fila {upcoming > 0 && <span className="font-normal">· {upcoming} a seguir</span>}
               </h3>
-              <Tooltip content="Para a música para todos e esvazia a fila">
-                <button
-                  type="button"
-                  onClick={musicActions.clear}
-                  className="text-muted hover:text-danger text-xs"
-                >
-                  Limpar
-                </button>
-              </Tooltip>
+              <div className="flex items-center gap-2">
+                <Tooltip content="Embaralha as próximas da fila, para todos">
+                  <button
+                    type="button"
+                    aria-label="Reprodução aleatória"
+                    onClick={musicActions.shuffle}
+                    disabled={upcoming < 2}
+                    className="text-muted hover:bg-surface-2 hover:text-fg rounded-lg p-1.5 disabled:pointer-events-none disabled:opacity-40"
+                  >
+                    <Shuffle className="size-4" />
+                  </button>
+                </Tooltip>
+                <Tooltip content="Para a música para todos e esvazia a fila">
+                  <button
+                    type="button"
+                    onClick={musicActions.clear}
+                    className="text-muted hover:text-danger text-xs"
+                  >
+                    Limpar
+                  </button>
+                </Tooltip>
+              </div>
             </div>
             <ul aria-label="Fila de músicas" className="flex flex-col">
               {queue.map((q, i) => (

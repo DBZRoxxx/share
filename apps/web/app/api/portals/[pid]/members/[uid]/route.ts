@@ -6,6 +6,7 @@ import { forbidden, requirePortal } from '@/lib/portals/access'
 import { forgetMemberPortals } from '@/lib/portals/member-cache'
 import { canRemove, canView } from '@/lib/portals/permissions'
 import { memberOf } from '@/lib/portals/store'
+import { removeFromPortalVoice } from '@/lib/portals/voice-moderation'
 import { publishPortal, publishUser } from '@/lib/realtime'
 import { routeKit } from '@/lib/route-kit'
 
@@ -51,6 +52,9 @@ export async function DELETE(request: Request, { params }: Params) {
       and(eq(portalMembers.portalId, ctx.portal.id), eq(portalMembers.userId, ctx.member.userId)),
     )
   await forgetMemberPortals([ctx.member.userId])
+  if (!ctx.member.pending) {
+    await removeFromPortalVoice(ctx.db, ctx.portal.id, ctx.member.userId)
+  }
   await publishPortal(ctx.portal.id, { type: 'members' })
   await publishUser(ctx.member.userId, { type: 'portals' })
   return new Response(null, { status: 204, headers: kit.CORS })

@@ -1,7 +1,7 @@
 import type { ChannelKind, PortalChannel } from '@share/shared/portal'
 import { create } from 'zustand'
 
-export type SettingsTab = 'general' | 'classes' | 'members' | 'invites' | 'danger'
+export type SettingsTab = 'general' | 'classes' | 'members' | 'bans' | 'invites' | 'danger'
 export type ChannelDialogTab = 'general' | 'permissions'
 
 /** Panels and dialogs of the open Portal. */

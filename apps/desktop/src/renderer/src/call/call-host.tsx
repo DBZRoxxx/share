@@ -128,6 +128,12 @@ export function CallHost({ children }: { children: ReactNode }) {
 
     room.on(RoomEvent.Disconnected, (reason) => {
       if (!isCurrent()) return
+      // Someone with Mover membros took them out (or they left the Portal): the call is over.
+      if (reason === DisconnectReason.PARTICIPANT_REMOVED && current.kind === 'portal') {
+        useCall.getState().leave()
+        toast(`Você foi desconectado de ${current.name}.`)
+        return
+      }
       const message = disconnectMessage(reason)
       if (message) {
         playSelfPresence(false)
