@@ -4,6 +4,8 @@ import {
   currentItem,
   parseMusicMessage,
   type MusicCommand,
+  type MusicMatch,
+  type MusicMatchRequest,
   type MusicMessage,
   type MusicPlayback,
 } from '@share/shared/music'
@@ -15,13 +17,22 @@ import {
   acceptsTick,
   advance,
   applyCommand,
+  applyMatches,
   electHost,
   lostItems,
+  songsToMatch,
 } from './music-logic'
 import { localPosition, useMusic, type MusicSnapshot, type RoomMusic } from './music-store'
 
 type WithoutVersion<M> = M extends unknown ? Omit<M, 'v'> : never
 type Outgoing = WithoutVersion<MusicMessage>
+
+/** Between tries when the videos of the next songs can't be looked up. */
+const MATCH_RETRY_MS = 15_000
+/** After this many failures in a row the room pauses instead of waiting in silence. */
+const MATCH_TRIES = 3
+
+export type MatchSongs = (songs: MusicMatchRequest['songs']) => Promise<MusicMatch[]>
 
 /**
  * Keeps the room's music in step over LiveKit (topic `share.music`).
@@ -32,12 +43,21 @@ type Outgoing = WithoutVersion<MusicMessage>
  * hello and the host answers. When the host leaves, the participant with the
  * smallest identity takes over from its own copy, so the music never stops
  * because one person left.
+ *
+ * Songs from Spotify join the queue without a video. The host has them looked
+ * up as their turn comes near, and tells the room with the state it sends.
  */
 export class MusicSync {
   private readonly cleanup: (() => void)[] = []
   private disposed = false
+  private matching = false
+  private matchFailures = 0
+  private matchRetryAt = 0
 
-  constructor(private readonly room: Room) {}
+  constructor(
+    private readonly room: Room,
+    private readonly matchSongs: MatchSongs,
+  ) {}
 
   private get me() {
     return this.room.localParticipant.identity
@@ -108,7 +128,7 @@ export class MusicSync {
   /** The local player can't play `videoId`: say so, and the host moves on. */
   failed(videoId: string | null, message: string) {
     const item = this.state ? currentItem(this.state) : undefined
-    if (!item || (videoId && item.videoId !== videoId)) return
+    if (!item?.videoId || (videoId && item.videoId !== videoId)) return
     this.ensureHost()
     toast.error(message, { id: `music-error-${item.id}`, description: item.title })
     if (this.isHost()) this.applyAsHost({ op: 'next', from: item.id })
@@ -141,7 +161,11 @@ export class MusicSync {
     const known = this.state
     const base: RoomMusic = known ?? { ...EMPTY_PLAYBACK, rev: 0, host: this.me }
     const next = applyCommand(base, cmd, localPosition())
-    if (next) this.publish(next, base.rev + 1)
+    if (!next) return
+    // Someone acted: try again now if the last searches had failed.
+    this.matchFailures = 0
+    this.matchRetryAt = 0
+    this.publish(next, base.rev + 1)
   }
 
   /** Becomes (or stays) host with `playback` and tells the room. */
@@ -149,6 +173,58 @@ export class MusicSync {
     const s: RoomMusic = { ...playback, rev, host: this.me }
     this.adopt(s)
     this.send(this.stateMessage(s))
+    void this.matchNext()
+  }
+
+  /** Host only: finds the videos of the current song and the next ones. */
+  private async matchNext() {
+    if (this.disposed || this.matching || Date.now() < this.matchRetryAt) return
+    const s = this.state
+    if (!s || !this.isHost()) return
+    const items = songsToMatch(s)
+    if (!items.length || (this.matchFailures >= MATCH_TRIES && !s.playing)) return
+
+    this.matching = true
+    const found = new Map<string, MusicMatch>()
+    try {
+      const matches = await this.matchSongs(
+        items.map(({ title, channel, durationS, spotifyId }) => ({
+          title,
+          channel,
+          durationS,
+          ...(spotifyId ? { spotifyId } : {}),
+        })),
+      )
+      items.forEach((item, i) => {
+        const match = matches[i]
+        if (match) found.set(item.id, match)
+      })
+    } catch (error) {
+      console.warn('[music] match failed', error)
+    } finally {
+      this.matching = false
+    }
+
+    // The room may have moved on, or have another host, by now.
+    const now = this.state
+    if (this.disposed || !now || !this.isHost()) return
+    const current = currentItem(now)
+    if (current && found.get(current.id)?.status === 'missing') {
+      toast.error('Não achamos essa música no YouTube', { description: current.title })
+    }
+    if ([...found.values()].some((m) => m.status !== 'retry')) this.matchFailures = 0
+    else {
+      this.matchFailures++
+      this.matchRetryAt = Date.now() + MATCH_RETRY_MS
+    }
+    const next = applyMatches(now, found, localPosition())
+    if (next) this.publish(next, now.rev + 1)
+    else if (this.matchFailures >= MATCH_TRIES && current && !current.videoId && now.playing) {
+      toast.error('Não foi possível procurar a próxima música no YouTube', {
+        description: 'A música foi pausada. Aperte tocar para tentar de novo.',
+      })
+      this.publish({ ...now, playing: false }, now.rev + 1)
+    } else void this.matchNext()
   }
 
   private adopt(s: RoomMusic) {
@@ -207,9 +283,11 @@ export class MusicSync {
 
   private tick() {
     this.ensureHost()
+    void this.matchNext()
     const s = this.state
     const item = s ? currentItem(s) : undefined
-    if (!s || !item || !s.playing || !this.isHost()) return
+    // Without its video yet, there is no position to tell.
+    if (!s || !item?.videoId || !s.playing || !this.isHost()) return
     const positionS = localPosition()
     // A player that never reported the end (it didn't load, say) mustn't stall the queue.
     if (item.durationS > 0 && positionS > item.durationS + 5) {

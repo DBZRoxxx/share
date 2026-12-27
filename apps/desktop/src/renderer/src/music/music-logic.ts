@@ -1,8 +1,10 @@
 import {
   MUSIC_DRIFT_MAX_S,
+  MUSIC_MATCH_BATCH,
   MUSIC_QUEUE_MAX,
   currentItem,
   type MusicCommand,
+  type MusicMatch,
   type MusicPlayback,
   type QueueItem,
 } from '@share/shared/music'
@@ -102,6 +104,42 @@ export function applyCommand(
   }
 }
 
+/** The current song and the next ones that still have no video. */
+export function songsToMatch(p: MusicPlayback): QueueItem[] {
+  return p.queue.slice(p.index, p.index + MUSIC_MATCH_BATCH).filter((i) => !i.videoId)
+}
+
+/**
+ * Puts the videos found (by queue item) in the queue and takes out the songs
+ * YouTube doesn't have. Null when nothing changed.
+ */
+export function applyMatches(
+  p: MusicPlayback,
+  matches: ReadonlyMap<string, MusicMatch>,
+  nowS: number,
+): MusicPlayback | null {
+  let changed = false
+  const queue = p.queue.map((item) => {
+    const match = matches.get(item.id)
+    if (item.videoId || match?.status !== 'found') return item
+    changed = true
+    return { ...item, videoId: match.video.videoId, durationS: match.video.durationS }
+  })
+  const current = currentItem(p)
+  // A song that is playing goes on from where it is, not from the last tick.
+  let next: MusicPlayback = {
+    ...p,
+    queue,
+    positionS: current?.videoId && p.playing ? clampPosition(current, nowS) : p.positionS,
+  }
+  for (const item of p.queue) {
+    if (item.videoId || matches.get(item.id)?.status !== 'missing') continue
+    changed = true
+    next = applyCommand(next, { op: 'remove', itemId: item.id }, next.positionS) ?? next
+  }
+  return changed ? next : null
+}
+
 /** Everyone picks the same host from the same list: the smallest identity. */
 export function electHost(identities: Iterable<string>): string | null {
   let best: string | null = null
@@ -162,7 +200,7 @@ export function formatTime(totalS: number): string {
  * would have ended in the meantime are skipped, like the host would have.
  */
 export function advance(p: MusicPlayback, elapsedS: number): MusicPlayback {
-  if (!p.playing || elapsedS <= 0) return p
+  if (!p.playing || elapsedS <= 0 || !currentItem(p)?.videoId) return p
   let next: MusicPlayback = { ...p, positionS: p.positionS + elapsedS }
   for (;;) {
     const item = currentItem(next)

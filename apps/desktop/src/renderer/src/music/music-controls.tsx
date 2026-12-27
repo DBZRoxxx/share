@@ -1,7 +1,9 @@
-import { currentItem, type MusicMode } from '@share/shared/music'
+import { currentItem, youtubeThumb, type MusicEntry, type MusicMode } from '@share/shared/music'
 import {
   Headphones,
+  Loader2,
   MonitorPlay,
+  Music,
   Pause,
   Play,
   SkipBack,
@@ -34,6 +36,60 @@ export function ModeIcon({ mode, className }: { mode: MusicMode; className?: str
       className={cn('shrink-0', className)}
       aria-label={mode === 'video' ? 'Áudio e vídeo' : 'Só áudio'}
     />
+  )
+}
+
+/** The video's thumbnail, or a placeholder while a Spotify song has no video yet. */
+export function Cover({ item, className }: { item: MusicEntry; className?: string }) {
+  if (item.videoId) {
+    return (
+      <img
+        src={youtubeThumb(item.videoId)}
+        alt=""
+        loading="lazy"
+        className={cn('object-cover', className)}
+      />
+    )
+  }
+  return (
+    <span
+      aria-hidden
+      className={cn('bg-surface-3 text-muted flex items-center justify-center', className)}
+    >
+      <Music className="size-1/3 max-h-8" />
+    </span>
+  )
+}
+
+/** Covers the player while the current song's video is being looked up. */
+export function SearchingVideo() {
+  return (
+    <div
+      role="status"
+      className="absolute inset-0 flex items-center justify-center gap-2 bg-black text-sm text-white/70"
+    >
+      <Loader2 className="size-4 animate-spin" />
+      Procurando a música…
+    </div>
+  )
+}
+
+/** Marks a song that came from a Spotify link (YouTube plays it). */
+export function SpotifyIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      role="img"
+      aria-label="Do Spotify"
+      className={cn('inline-block shrink-0', className)}
+    >
+      <circle cx="12" cy="12" r="12" fill="#1ed760" />
+      <g fill="none" stroke="#000" strokeLinecap="round">
+        <path d="M5.2 8.6c4.6-1.4 9.8-.9 13.6 1.4" strokeWidth="2.1" />
+        <path d="M6 12.3c3.9-1.1 8.2-.7 11.4 1.2" strokeWidth="1.8" />
+        <path d="M6.7 15.8c3.2-.9 6.7-.6 9.4 1" strokeWidth="1.5" />
+      </g>
+    </svg>
   )
 }
 

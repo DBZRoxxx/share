@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { parseMusicMessage, parseYoutubeLink, type QueueItem } from './music'
+import {
+  parseMusicLink,
+  parseMusicMessage,
+  parseSpotifyLink,
+  parseYoutubeLink,
+  type QueueItem,
+} from './music'
 
 const ID = 'dQw4w9WgXcQ'
 
@@ -56,6 +62,54 @@ describe('parseYoutubeLink', () => {
   })
 })
 
+const SONG = '4uLU6hMCjMI75M1A2tKUQC'
+
+describe('parseSpotifyLink', () => {
+  it('reads songs, albums and playlists', () => {
+    for (const url of [
+      `https://open.spotify.com/track/${SONG}`,
+      `open.spotify.com/track/${SONG}?si=abc123`,
+      `https://open.spotify.com/intl-pt/track/${SONG}?si=abc`,
+      `https://open.spotify.com/embed/track/${SONG}`,
+      ` spotify:track:${SONG} `,
+    ]) {
+      expect(parseSpotifyLink(url), url).toEqual({ type: 'track', id: SONG })
+    }
+    expect(parseSpotifyLink(`https://open.spotify.com/album/${SONG}`)?.type).toBe('album')
+    expect(parseSpotifyLink(`https://open.spotify.com/playlist/${SONG}`)?.type).toBe('playlist')
+  })
+
+  it('rejects everything else', () => {
+    for (const url of [
+      '',
+      `https://open.spotify.com/episode/${SONG}`,
+      `https://open.spotify.com/artist/${SONG}`,
+      'https://open.spotify.com/track/short',
+      'https://open.spotify.com/',
+      `https://open.spotify.com.evil.com/track/${SONG}`,
+      `javascript://open.spotify.com/track/${SONG}`,
+    ]) {
+      expect(parseSpotifyLink(url), url).toBeNull()
+    }
+  })
+})
+
+describe('parseMusicLink', () => {
+  it('says where the link is from', () => {
+    expect(parseMusicLink(`https://youtu.be/${ID}?t=5`)).toEqual({
+      source: 'youtube',
+      videoId: ID,
+      startS: 5,
+    })
+    expect(parseMusicLink(`https://open.spotify.com/track/${SONG}`)).toEqual({
+      source: 'spotify',
+      type: 'track',
+      id: SONG,
+    })
+    expect(parseMusicLink('https://example.com')).toBeNull()
+  })
+})
+
 describe('parseMusicMessage', () => {
   const item: QueueItem = {
     id: 'item1',
@@ -83,6 +137,12 @@ describe('parseMusicMessage', () => {
     const cmd = { v: 1, t: 'cmd', cmd: { op: 'next', from: 'item1' } }
     expect(parseMusicMessage(JSON.stringify(cmd))).toEqual(cmd)
     expect(parseMusicMessage('{"v":1,"t":"hello"}')).toEqual({ v: 1, t: 'hello' })
+  })
+
+  it('accepts Spotify songs that have no video yet', () => {
+    const { videoId: _, ...pending } = { ...item, spotifyId: SONG }
+    const cmd = { v: 1, t: 'cmd', cmd: { op: 'add', items: [pending] } }
+    expect(parseMusicMessage(JSON.stringify(cmd))).toEqual(cmd)
   })
 
   it('rejects malformed ones', () => {

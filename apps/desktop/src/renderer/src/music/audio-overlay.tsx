@@ -1,10 +1,16 @@
-import { youtubeThumb } from '@share/shared/music'
 import { ListMusic, Maximize2, Minimize2, Pause, Play } from 'lucide-react'
 import { Tooltip } from '@/components/ui/primitives'
 import { cn } from '@/lib/utils'
 import { useRoomUi } from '@/room/room-ui'
 import { usePrefs } from '@/stores/prefs'
-import { ModeIcon, ProgressBar, TransportButtons, VolumeControl } from './music-controls'
+import {
+  Cover,
+  ModeIcon,
+  ProgressBar,
+  SpotifyIcon,
+  TransportButtons,
+  VolumeControl,
+} from './music-controls'
 import { useCurrentItem, useMusic } from './music-store'
 import { musicActions } from './use-music'
 import { YtPlayerSlot } from './yt-player'
@@ -43,14 +49,14 @@ export function AudioOverlay() {
 
       {minimized ? (
         <div className="flex items-center gap-2 py-1.5 pr-2 pl-1.5">
-          <img
-            src={youtubeThumb(item.videoId)}
-            alt=""
+          <Cover
+            item={item}
             className={cn(
-              'size-8 rounded-full object-cover',
+              'size-8 shrink-0 rounded-full',
               playing && 'animate-[spin_8s_linear_infinite]',
             )}
           />
+          {item.spotifyId && <SpotifyIcon className="size-3.5" />}
           <span className="max-w-40 truncate text-xs font-medium">{item.title}</span>
           <button
             type="button"
@@ -74,18 +80,16 @@ export function AudioOverlay() {
       ) : (
         <div className="flex flex-col gap-2 p-3">
           <div className="flex items-start gap-3">
-            <img
-              src={youtubeThumb(item.videoId)}
-              alt=""
-              className="aspect-video w-24 shrink-0 rounded-lg object-cover"
-            />
+            <Cover item={item} className="aspect-video w-24 shrink-0 rounded-lg" />
             <div className="min-w-0 flex-1">
               <p className="line-clamp-2 text-sm leading-snug font-medium" title={item.title}>
+                {item.spotifyId && <SpotifyIcon className="mr-1.5 size-3.5 align-[-2px]" />}
                 {item.title}
               </p>
               <p className="text-muted mt-0.5 flex items-center gap-1 truncate text-xs">
                 <ModeIcon mode="audio" className="size-3" />
                 <span className="truncate">
+                  {!item.videoId && 'Procurando… · '}
                   {item.channel ? `${item.channel} · ` : ''}por {item.addedByName}
                 </span>
               </p>

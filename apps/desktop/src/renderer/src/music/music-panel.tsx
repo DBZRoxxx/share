@@ -1,4 +1,4 @@
-import { parseYoutubeLink, youtubeThumb, type QueueItem } from '@share/shared/music'
+import { parseMusicLink, type QueueItem } from '@share/shared/music'
 import { Loader2, Music, Play, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
@@ -6,7 +6,14 @@ import { Button } from '@/components/ui/button'
 import { Input, Tooltip } from '@/components/ui/primitives'
 import { cn } from '@/lib/utils'
 import { AddMediaDialog, type PendingMedia } from './add-media-dialog'
-import { ModeIcon, ProgressBar, TransportButtons, VolumeControl } from './music-controls'
+import {
+  Cover,
+  ModeIcon,
+  ProgressBar,
+  SpotifyIcon,
+  TransportButtons,
+  VolumeControl,
+} from './music-controls'
 import { formatTime } from './music-logic'
 import { useCurrentItem, useMusic } from './music-store'
 import { musicActions } from './use-music'
@@ -30,15 +37,15 @@ export function MusicPanel() {
     e.preventDefault()
     const text = url.trim()
     if (!text || loading) return
-    const link = parseYoutubeLink(text)
+    const link = parseMusicLink(text)
     if (!link) {
-      toast.error('Cole um link do YouTube (vídeo ou playlist).')
+      toast.error('Cole um link do YouTube ou do Spotify (música, álbum ou playlist).')
       return
     }
     setLoading(true)
     try {
       const res = await musicActions.resolve(text)
-      setPending({ res, startS: link.startS })
+      setPending({ res, startS: link.source === 'youtube' ? link.startS : undefined })
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Não foi possível ler esse link.')
     } finally {
@@ -55,8 +62,8 @@ export function MusicPanel() {
           ref={inputRef}
           value={url}
           onChange={(e) => setUrl(e.target.value)}
-          placeholder="Cole um link do YouTube"
-          aria-label="Link do YouTube"
+          placeholder="Link do YouTube ou Spotify"
+          aria-label="Link do YouTube ou do Spotify"
           disabled={!available}
           spellCheck={false}
         />
@@ -65,6 +72,12 @@ export function MusicPanel() {
           Tocar
         </Button>
       </form>
+
+      {loading && (
+        <p role="status" className="text-muted px-4 pb-3 text-xs">
+          Procurando as músicas…
+        </p>
+      )}
 
       <div className="flex-1 overflow-y-auto px-3 pb-3">
         {!available ? (
@@ -76,7 +89,10 @@ export function MusicPanel() {
             <span className="bg-surface-2 flex size-12 items-center justify-center rounded-2xl">
               <Music className="size-6" />
             </span>
-            <p>Cole o link de um vídeo ou de uma playlist do YouTube para tocar para todos.</p>
+            <p>
+              Cole o link de um vídeo ou playlist do YouTube, ou de uma música, álbum ou playlist do
+              Spotify, para tocar para todos.
+            </p>
             <p className="text-xs">
               Só áudio mostra um player no canto da tela; com vídeo, abre uma watch party no palco.
             </p>
@@ -127,15 +143,15 @@ export function MusicPanel() {
 function NowPlaying({ item }: { item: QueueItem }) {
   return (
     <section aria-label="Tocando agora" className="bg-surface-2 rounded-2xl p-3">
-      <img
-        src={youtubeThumb(item.videoId)}
-        alt=""
-        className="mb-3 aspect-video w-full rounded-xl object-cover"
-      />
-      <p className="line-clamp-2 text-sm font-medium">{item.title}</p>
+      <Cover item={item} className="mb-3 aspect-video w-full rounded-xl" />
+      <p className="line-clamp-2 text-sm font-medium">
+        {item.spotifyId && <SpotifyIcon className="mr-1.5 size-3.5 align-[-2px]" />}
+        {item.title}
+      </p>
       <p className="text-muted mt-0.5 flex items-center gap-1 text-xs">
         <ModeIcon mode={item.mode} className="size-3" />
         <span className="truncate">
+          {!item.videoId && 'Procurando… · '}
           {item.mode === 'video' ? 'Watch party' : 'Só áudio'} · {item.channel} · por{' '}
           {item.addedByName}
         </span>
@@ -160,20 +176,17 @@ function QueueRow({ item, state }: { item: QueueItem; state: 'played' | 'current
         state === 'played' && 'opacity-50 hover:opacity-100',
       )}
     >
-      <img
-        src={youtubeThumb(item.videoId)}
-        alt=""
-        loading="lazy"
-        className="aspect-video w-16 shrink-0 rounded-md object-cover"
-      />
+      <Cover item={item} className="aspect-video w-16 shrink-0 rounded-md" />
       <div className="min-w-0 flex-1">
         <p className={cn('truncate text-sm', state === 'current' && 'text-accent font-medium')}>
+          {item.spotifyId && <SpotifyIcon className="mr-1.5 size-3 align-[-1px]" />}
           {item.title}
         </p>
         <p className="text-muted flex items-center gap-1 truncate text-xs">
           <ModeIcon mode={item.mode} className="size-3" />
           <span className="truncate">
-            {item.durationS > 0 ? formatTime(item.durationS) : 'ao vivo'} · {item.addedByName}
+            {item.durationS > 0 ? formatTime(item.durationS) : 'ao vivo'}
+            {item.spotifyId && ` · ${item.channel}`} · {item.addedByName}
           </span>
         </p>
       </div>

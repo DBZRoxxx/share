@@ -1,6 +1,7 @@
 import {
   MUSIC_QUEUE_MAX,
   currentItem,
+  type MusicMatch,
   type MusicPlayback,
   type QueueItem,
 } from '@share/shared/music'
@@ -11,11 +12,13 @@ import {
   acceptsTick,
   advance,
   applyCommand,
+  applyMatches,
   electHost,
   expectedPosition,
   formatTime,
   lostItems,
   needsSeek,
+  songsToMatch,
 } from './music-logic'
 
 const item = (id: string, extra: Partial<QueueItem> = {}): QueueItem => ({
@@ -137,6 +140,48 @@ describe('applyCommand', () => {
   it('clears everything', () => {
     expect(applyCommand(playing(['1', '2']), { op: 'clear' }, 0)).toEqual(EMPTY_PLAYBACK)
     expect(applyCommand(EMPTY_PLAYBACK, { op: 'clear' }, 0)).toBeNull()
+  })
+})
+
+describe('songs without a video yet', () => {
+  const pending = (id: string) => item(id, { videoId: undefined })
+  const found = (id: string): MusicMatch => ({
+    status: 'found',
+    video: { videoId: `found${id.padStart(6, '0')}`, title: 'x', channel: 'x', durationS: 180 },
+  })
+
+  it('looks up only the current song and the next two', () => {
+    const p = { ...playing([]), queue: ['1', '2', '3', '4', '5'].map(pending), index: 1 }
+    expect(songsToMatch(p).map((i) => i.id)).toEqual(['2', '3', '4'])
+    expect(songsToMatch(playing(['1', '2']))).toEqual([])
+  })
+
+  it('fills the videos in without moving the song that is playing', () => {
+    const p = { ...playing(['1']), queue: [item('1'), pending('2'), pending('3')] }
+    const next = applyMatches(p, new Map([['2', found('2')]]), 33)!
+    expect(next.queue.map((i) => i.videoId)).toEqual(['video000001', 'found000002', undefined])
+    expect(next.queue[1]).toMatchObject({ title: 'Song 2', durationS: 180 })
+    expect(next).toMatchObject({ index: 0, playing: true, positionS: 33 })
+  })
+
+  it('takes out the songs YouTube does not have, even the current one', () => {
+    const p = { ...playing([], 0, 0), queue: ['1', '2', '3'].map(pending) }
+    const next = applyMatches(
+      p,
+      new Map<string, MusicMatch>([
+        ['1', { status: 'missing' }],
+        ['2', found('2')],
+        ['3', { status: 'missing' }],
+      ]),
+      0,
+    )!
+    expect(next.queue.map((i) => i.id)).toEqual(['2'])
+    expect(next).toMatchObject({ index: 0, playing: true, positionS: 0 })
+  })
+
+  it('changes nothing when the search has to be tried later', () => {
+    const p = { ...playing([]), queue: [pending('1')] }
+    expect(applyMatches(p, new Map([['1', { status: 'retry' }]]), 0)).toBeNull()
   })
 })
 

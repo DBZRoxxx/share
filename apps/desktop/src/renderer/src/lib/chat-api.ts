@@ -12,7 +12,11 @@ import type {
   ChatFileUrlResponse,
   ChatPostResponse,
 } from '@share/shared/chat'
-import type { MusicResolveResponse } from '@share/shared/music'
+import type {
+  MusicMatchRequest,
+  MusicMatchResponse,
+  MusicResolveResponse,
+} from '@share/shared/music'
 import { upload } from '@vercel/blob/client'
 import { WEB_URL } from './config'
 import { withServerTime } from './server-clock'
@@ -142,6 +146,11 @@ export const musicApi = {
       roomId,
       `/api/music/${roomId}/resolve?url=${encodeURIComponent(url)}`,
     ),
+  match: (roomId: string, songs: MusicMatchRequest['songs']) =>
+    request<MusicMatchResponse>(roomId, `/api/music/${roomId}/match`, {
+      method: 'POST',
+      body: JSON.stringify({ songs }),
+    }),
 }
 
 export class RoomApiError extends Error {

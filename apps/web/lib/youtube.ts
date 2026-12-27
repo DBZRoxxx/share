@@ -19,7 +19,7 @@ type FetchFn = typeof fetch
 
 export class YoutubeApiError extends Error {}
 
-async function get<T>(
+export async function youtubeGet<T>(
   key: string,
   path: string,
   params: Record<string, string>,
@@ -76,7 +76,7 @@ export async function fetchVideos(
 ): Promise<{ items: MusicVideo[]; skipped: number }> {
   const found = new Map<string, MusicVideo>()
   for (let i = 0; i < ids.length; i += PAGE) {
-    const page = await get<{ items?: RawVideo[] }>(
+    const page = await youtubeGet<{ items?: RawVideo[] }>(
       key,
       'videos',
       { part: 'snippet,contentDetails,status', id: ids.slice(i, i + PAGE).join(',') },
@@ -98,7 +98,7 @@ export async function fetchPlaylist(
   fetchFn: FetchFn = fetch,
 ): Promise<{ title?: string; ids: string[] } | null> {
   const [info, ids] = await Promise.all([
-    get<{ items?: { snippet?: { title?: string } }[] }>(
+    youtubeGet<{ items?: { snippet?: { title?: string } }[] }>(
       key,
       'playlists',
       { part: 'snippet', id: listId },
@@ -108,7 +108,7 @@ export async function fetchPlaylist(
       const ids: string[] = []
       let pageToken: string | undefined
       do {
-        const page = await get<{
+        const page = await youtubeGet<{
           items?: { contentDetails?: { videoId?: string } }[]
           nextPageToken?: string
         }>(
