@@ -1,7 +1,7 @@
 import type { Hotkey, PttBinding } from '@shared/ipc'
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
-import type { PipPosition } from '@/music/pip-position'
+import type { CardPosition } from '@/music/card-position'
 import { updatePeerAudio, type PeerAudio, type PeerAudioMap } from './peer-audio'
 
 export type ScreenQuality = 'motion' | 'detail'
@@ -159,7 +159,9 @@ interface PrefsState {
   /** Music muted on this computer only (it keeps playing for everyone else). */
   musicMuted: boolean
   /** Where the user dragged the corner watch party; null: the bottom-right corner. */
-  watchPip: PipPosition | null
+  watchPip: CardPosition | null
+  /** The same for the audio-only music card. */
+  musicCard: CardPosition | null
   dice: DicePrefs
   soundboard: SoundboardPrefs
   audio: AudioPrefs
@@ -230,6 +232,7 @@ export const usePrefs = create<PrefsState>()(
       musicVolume: 0.7,
       musicMuted: false,
       watchPip: null,
+      musicCard: null,
       dice: DEFAULT_DICE,
       soundboard: DEFAULT_SOUNDBOARD,
       audio: DEFAULT_AUDIO,

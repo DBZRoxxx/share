@@ -12,11 +12,13 @@ import {
   VolumeControl,
 } from './music-controls'
 import { useCurrentItem, useMusic } from './music-store'
+import { useCardDrag } from './use-card-drag'
 import { musicActions } from './use-music'
 import { YtPlayerSlot } from './yt-player'
 
 /**
- * Player in the bottom-right corner while the room listens to audio only.
+ * Floating player while the room listens to audio only. It starts in the
+ * bottom-right corner and can be dragged anywhere in the window.
  * The call's YouTube player sits invisible underneath the card (in view, so
  * the browser doesn't throttle it).
  */
@@ -29,21 +31,25 @@ export function AudioOverlay() {
   const chatWidth = usePrefs((s) => s.chatWidth)
   const musicOpen = useRoomUi((s) => s.musicOpen)
   const toggleMusic = useRoomUi((s) => s.toggleMusic)
+  const drag = useCardDrag('musicCard')
 
   if (!item || item.mode !== 'audio') return null
 
-  // Clear of the chat and of the music panel, so it never covers them.
+  // Clear of the chat and of the music panel, so it never covers them (until the user
+  // picks a place for it).
   const right = 16 + (chatOpen ? chatWidth : 0) + (musicOpen ? 336 : 0)
 
   return (
     <div
       role="region"
       aria-label="Música tocando"
+      {...drag.handlers}
       className={cn(
-        'animate-scale-in border-border bg-surface/95 fixed bottom-24 isolate z-30 overflow-hidden border shadow-2xl shadow-black/50 backdrop-blur',
+        'animate-scale-in border-border bg-surface/95 fixed bottom-24 isolate z-30 touch-none overflow-hidden border shadow-2xl shadow-black/50 backdrop-blur select-none',
         minimized ? 'rounded-full' : 'w-80 rounded-2xl',
+        drag.dragging ? 'cursor-grabbing' : 'cursor-grab',
       )}
-      style={{ right }}
+      style={drag.style ?? { right }}
     >
       <YtPlayerSlot className="absolute inset-0 -z-10 size-full opacity-0" />
 
@@ -105,9 +111,13 @@ export function AudioOverlay() {
               </button>
             </Tooltip>
           </div>
-          <ProgressBar compact />
+          <div data-no-drag className="cursor-default">
+            <ProgressBar compact />
+          </div>
           <div className="flex items-center justify-between">
-            <VolumeControl />
+            <div data-no-drag className="cursor-default">
+              <VolumeControl />
+            </div>
             <TransportButtons />
             <Tooltip content="Fila">
               <button
