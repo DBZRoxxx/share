@@ -29,6 +29,17 @@ function clampPosition(item: QueueItem, positionS: number): number {
   return Math.min(Math.max(0, positionS), max)
 }
 
+/** A random order (Fisher–Yates), never the same one: a press always shows. */
+function shuffled<T>(items: readonly T[], random: () => number): T[] {
+  const out = [...items]
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1))
+    ;[out[i], out[j]] = [out[j]!, out[i]!]
+  }
+  if (out.every((item, i) => item === items[i])) out.push(out.shift()!)
+  return out
+}
+
 /**
  * The host applies every command here. `nowS` is where the host's own player
  * is on the current item. Returns null when the command changes nothing
@@ -38,6 +49,7 @@ export function applyCommand(
   p: MusicPlayback,
   cmd: MusicCommand,
   nowS: number,
+  random: () => number = Math.random,
 ): MusicPlayback | null {
   const current = currentItem(p)
   // The host's position only moves on ticks: a change that keeps the song
@@ -98,6 +110,11 @@ export function applyCommand(
         playing: !!next && p.playing,
         positionS: next?.startS ?? 0,
       }
+    }
+    case 'shuffle': {
+      const next = p.queue.slice(p.index + 1)
+      if (next.length < 2) return null
+      return { ...live, queue: [...p.queue.slice(0, p.index + 1), ...shuffled(next, random)] }
     }
     case 'clear':
       return p.queue.length ? EMPTY_PLAYBACK : null

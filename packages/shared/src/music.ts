@@ -261,6 +261,8 @@ export const musicCommandSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('prev'), from: itemIdSchema, positionS: z.number().min(0) }),
   z.object({ op: z.literal('jump'), itemId: itemIdSchema }),
   z.object({ op: z.literal('remove'), itemId: itemIdSchema }),
+  /** Mixes the songs still to come; the host draws the new order. */
+  z.object({ op: z.literal('shuffle') }),
   z.object({ op: z.literal('clear') }),
 ])
 
