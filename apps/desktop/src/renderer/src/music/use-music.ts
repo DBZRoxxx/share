@@ -30,6 +30,10 @@ export const PLAYER_ORIGIN = WEB_URL ? new URL(WEB_URL).origin : ''
 /** Time to hear back from a host before picking the music up from our own snapshot. */
 const RESTORE_WAIT_MS = 2000
 
+/** Time for the host to turn shuffle on or off before saying it didn't work. */
+const SHUFFLE_ANSWER_MS = 3000
+let shuffleCheck: ReturnType<typeof setTimeout> | undefined
+
 /**
  * Keeps the room's music in step while mounted. `seed` is the music this
  * app had before (an update's resume state, or the last connection to this
@@ -56,6 +60,7 @@ export function useMusicTransport(
       : null
     return () => {
       if (restore) clearTimeout(restore)
+      clearTimeout(shuffleCheck)
       onCarry?.(takeMusicSnapshot())
       s.dispose()
       if (sync === s) {
@@ -141,7 +146,26 @@ export const musicActions = {
 
   jump: (itemId: string) => command({ op: 'jump', itemId }),
   remove: (itemId: string) => command({ op: 'remove', itemId }),
-  shuffle: () => command({ op: 'shuffle' }),
+
+  /** Turns the random order on or off, for everyone. */
+  toggleShuffle() {
+    const s = useMusic.getState().room
+    if (!s) return
+    const on = !s.shuffle
+    command({ op: 'shuffle', on })
+    // Older apps don't know the mode: when one of them hosts, nothing comes back.
+    clearTimeout(shuffleCheck)
+    shuffleCheck = setTimeout(() => {
+      const now = useMusic.getState().room
+      if (!now?.queue.length || now.host !== s.host || !!now.shuffle === on) return
+      const host = current?.room.remoteParticipants.get(now.host)
+      if (!host) return
+      toast.error('Não foi possível mudar a reprodução aleatória', {
+        description: `${displayName(host)} controla a música e pode estar com o app desatualizado.`,
+      })
+    }, SHUFFLE_ANSWER_MS)
+  },
+
   clear: () => command({ op: 'clear' }),
 
   /** Reports from the local player. */
