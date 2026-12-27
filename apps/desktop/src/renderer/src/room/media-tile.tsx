@@ -29,6 +29,7 @@ import { useSoundFx } from '@/soundboard/sound-store'
 import { useAvatarUrl } from '@/stores/avatars'
 import { peerGain, toggleMutePatch } from '@/stores/peer-audio'
 import { usePrefs } from '@/stores/prefs'
+import { useCall } from '@/stores/call'
 import { ParticipantMenu } from './participant-menu'
 import { PopoutWindow } from './popout'
 import { tileKey, useRoomUi } from './room-ui'
@@ -286,6 +287,8 @@ export function MediaTile({
   const stats = useVideoStats(track, showStats && hasVideo && !poppedOut)
 
   const name = displayName(participant)
+  const callPortalId = useCall((s) => s.target?.portalId)
+  const callChannelId = useCall((s) => s.target?.channelId)
   const label = isScreen
     ? isLocal
       ? 'Sua tela'
@@ -448,7 +451,14 @@ export function MediaTile({
   return isScreen ? (
     tile
   ) : (
-    <ParticipantMenu identity={participant.identity} name={name} self={participant.isLocal}>
+    <ParticipantMenu
+      identity={participant.identity}
+      name={name}
+      self={participant.isLocal}
+      place={
+        callPortalId && callChannelId ? { portalId: callPortalId, channelId: callChannelId } : null
+      }
+    >
       {tile}
     </ParticipantMenu>
   )

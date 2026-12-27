@@ -1,6 +1,8 @@
 import {
+  canBan,
   canKick,
   canManageClass,
+  canOverrideMember,
   has,
   hoistGroup,
   nameColor,
@@ -25,6 +27,9 @@ export interface PortalPerms {
   channel: (channelId: string) => number
   canManageClass: (cls: PortalClass) => boolean
   canKick: (member: PortalMember) => boolean
+  canBan: (member: PortalMember) => boolean
+  /** Sets the member's own permissions in a channel. */
+  canOverrideMember: (member: PortalMember) => boolean
   /** Any of the sections of the Portal settings. */
   canOpenSettings: boolean
 }
@@ -46,6 +51,10 @@ export function portalPerms(portal: PortalSummary, userId: string | undefined): 
   const permissions = portal.permissions
   const rank = rankOfMember({ owner, classIds: portal.classIds }, portal.classes)
   const actor = { owner, permissions, rank, userId: userId ?? '' }
+  const target = (member: PortalMember) => ({
+    ...member,
+    rank: rankOfMember(member, portal.classes),
+  })
   return {
     owner,
     permissions,
@@ -53,13 +62,16 @@ export function portalPerms(portal: PortalSummary, userId: string | undefined): 
     has: (bit) => has(permissions, bit),
     channel: (channelId) => portal.channels.find((c) => c.id === channelId)?.permissions ?? 0,
     canManageClass: (cls) => canManageClass(actor, cls),
-    canKick: (member) => canKick(actor, { ...member, rank: rankOfMember(member, portal.classes) }),
+    canKick: (member) => canKick(actor, target(member)),
+    canBan: (member) => canBan(actor, target(member)),
+    canOverrideMember: (member) => canOverrideMember(actor, target(member)),
     canOpenSettings:
       owner ||
       (permissions &
         (P.MANAGE_PORTAL |
           P.MANAGE_CLASSES |
           P.KICK_MEMBERS |
+          P.BAN_MEMBERS |
           P.APPROVE_MEMBERS |
           P.MANAGE_INVITES)) !==
         0,
@@ -70,6 +82,16 @@ export function usePortalPerms(portal: PortalSummary): PortalPerms {
   const me = useAuth((s) => s.profile?.id)
   return portalPerms(portal, me)
 }
+
+/** Sees every channel whatever its permissions: choosing them for one does nothing. */
+export const isAdministrator = (
+  member: Pick<PortalMember, 'owner' | 'classIds'>,
+  classes: readonly PortalClass[],
+) =>
+  member.owner ||
+  classes.some(
+    (c) => (c.isDefault || member.classIds.includes(c.id)) && has(c.permissions, P.ADMINISTRATOR),
+  )
 
 /** The Classes' color for each member's name (their top Class with a color). */
 export function useNameColors(

@@ -12,7 +12,7 @@ export const OPTIONS = kit.OPTIONS
 
 type Params = { params: Promise<{ cid: string }> }
 
-/** A channel's permission overrides, per Class. Needs Gerenciar canais. */
+/** A channel's permission overrides, per Class and per member. Needs Gerenciar canais. */
 export async function GET(request: Request, { params }: Params) {
   const limited = kit.limit(request)
   if (limited) return limited
@@ -21,5 +21,8 @@ export async function GET(request: Request, { params }: Params) {
   if (ctx.kind !== 'portal') {
     return kit.json<ErrorResponse>({ error: 'Canal não encontrado.', code: 'not_found' }, 404)
   }
-  return kit.json<OverridesResponse>({ overrides: ctx.overrides })
+  return kit.json<OverridesResponse>({
+    overrides: ctx.overrides.classes,
+    members: ctx.overrides.members,
+  })
 }

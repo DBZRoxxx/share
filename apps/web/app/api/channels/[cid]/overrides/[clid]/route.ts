@@ -36,7 +36,7 @@ export async function PUT(request: Request, { params }: Params) {
   if (!canManageClass(ctx.membership!, cls) && !cls.isDefault) {
     return forbidden(kit.CORS, 'Você só pode mudar classes abaixo da sua classe mais alta.')
   }
-  const old = ctx.overrides.find((o) => o.classId === clid) ?? { allow: 0, deny: 0 }
+  const old = ctx.overrides.classes.find((o) => o.classId === clid) ?? { allow: 0, deny: 0 }
   if (!canGrant(ctx.perms, old.allow, body.allow) || !canGrant(ctx.perms, old.deny, body.deny)) {
     return forbidden(kit.CORS, 'Você não pode mexer em permissões que não tem neste canal.')
   }

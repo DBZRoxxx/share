@@ -8,18 +8,21 @@ import {
   ContextMenuTrigger,
   Slider,
 } from '@/components/ui/primitives'
+import { ModerationItems, type MemberPlace } from '@/portal/moderation'
 import { PEER_VOLUME_MAX, peerAudioOf } from '@/stores/peer-audio'
 import { usePrefs } from '@/stores/prefs'
 
 /**
  * Right-click menu on a person (who is in a voice channel in the Portal's
  * sidebar, camera/avatar tile): their volume up to 200% and a mute, both for
- * this computer only and remembered. Your own entries get no menu.
+ * this computer only and remembered; and, for those who may, disconnecting or
+ * banning them. Your own entries get no menu.
  */
 export function ParticipantMenu({
   identity,
   name,
   self,
+  place = null,
   children,
 }: {
   /** LiveKit identity, which is the user id. */
@@ -27,6 +30,8 @@ export function ParticipantMenu({
   name: string
   /** The user themself: no menu. */
   self: boolean
+  /** The Portal and voice channel they are in (none in a Sussurro). */
+  place?: MemberPlace | null
   /** The element to right-click; it must accept a ref and props (asChild). */
   children: ReactNode
 }) {
@@ -39,6 +44,7 @@ export function ParticipantMenu({
         <PeerVolume identity={identity} />
         <ContextMenuSeparator />
         <PeerMute identity={identity} />
+        <ModerationItems place={place} userId={identity} name={name} />
       </ContextMenuContent>
     </ContextMenu>
   )

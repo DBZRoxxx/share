@@ -2,6 +2,7 @@ import { isChatAction, type ChatEnvelope } from '@share/shared/chat'
 import {
   portalRealtimeChannel,
   userRealtimeChannel,
+  VOICE_MOVE_TTL_S,
   type ChannelMessages,
   type PortalEvent,
   type TypingSignal,
@@ -12,6 +13,7 @@ import { useEffect } from 'react'
 import { toast } from 'sonner'
 import { pollDue } from '@/lib/poll'
 import { RealtimeClient, realtimeHealthy } from '@/lib/realtime'
+import { serverNow } from '@/lib/server-clock'
 import { playSound } from '@/lib/sounds'
 import { inBackground, notifyAttention, quiet } from '@/room/notify'
 import { chatNotice } from '@/room/notify-rules'
@@ -27,6 +29,7 @@ import { useSheets } from '@/stores/sheets'
 import { useTables } from '@/stores/tables'
 import { useVtt } from '@/stores/vtt'
 import { closeChannels, forEachLoadedChannel, loadedChannel } from './channel-chat'
+import { callTarget } from './join-channel'
 import { usePortalUi } from './portal-ui'
 
 /**
@@ -189,6 +192,9 @@ function onUserEvent(event: UserEvent) {
     case 'typing':
       onTyping(event)
       return
+    case 'voice-move':
+      onVoiceMove(event)
+      return
     case 'sheet-published':
       void useSheets.getState().loadTableSheets(event.channelId)
       if (quiet()) return
@@ -231,6 +237,29 @@ function onVoiceMention(event: Extract<UserEvent, { type: 'voice-mention' }>) {
       useNav.getState().openPortal(found.portal.id)
     },
   })
+}
+
+/**
+ * Someone moved the user to another voice channel: switch calls, unless they
+ * already left the first one or this is an old event replayed by a reconnect.
+ */
+function onVoiceMove(event: Extract<UserEvent, { type: 'voice-move' }>) {
+  const { channel } = event
+  if (useCall.getState().target?.channelId !== event.from || !channel.roomId) return
+  if (serverNow() - event.ts > VOICE_MOVE_TTL_S * 1000) return
+  const portal = usePortals.getState().portals.find((p) => p.id === event.portalId)
+  if (!portal) return
+  const sees = portal.channels.some((c) => c.id === channel.id)
+  useCall.getState().join({
+    ...callTarget(portal, channel, channel.roomId),
+    ...(!sees && { guest: channel }),
+  })
+  // The screen follows only if the user was looking at the call.
+  const { view } = useNav.getState()
+  if (view.name === 'portal' && view.channelId === event.from) {
+    useNav.getState().openPortal(portal.id, channel.id)
+  }
+  toast(`${event.by} moveu você para ${channel.name}.`, { id: 'voice-move' })
 }
 
 /** A note passed at a mesa: kept for the mesa screen, announced when it isn't on screen. */

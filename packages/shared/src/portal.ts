@@ -5,7 +5,7 @@ import type { RingEndReason } from './social'
 import type { TableNote, TableSummary } from './table'
 import type { RollResult } from './chat-protocol'
 import { PROTOCOL, ROOM_ID_ALPHABET } from './room'
-import type { PortalClass } from './permissions'
+import { PORTAL_CLASSES_MAX, type PortalClass } from './permissions'
 
 /**
  * Portais: a group's place with text channels and voice channels (and, later,
@@ -118,10 +118,17 @@ export const portalUpdateSchema = z
   .partial()
 export type PortalUpdate = z.infer<typeof portalUpdateSchema>
 
+/** Members a private channel can be created with; more can be added later. */
+export const PRIVATE_CHANNEL_MEMBERS_MAX = 100
+
 export const channelCreateSchema = z.object({
   kind: channelKindSchema,
   name: channelNameSchema,
   topic: channelTopicSchema.default(''),
+  /** Only the Classes and members below (and whoever creates it) see it. */
+  private: z.boolean().default(false),
+  classIds: z.array(z.string().uuid()).max(PORTAL_CLASSES_MAX).default([]),
+  userIds: z.array(z.string().uuid()).max(PRIVATE_CHANNEL_MEMBERS_MAX).default([]),
 })
 export type ChannelCreate = z.input<typeof channelCreateSchema>
 
@@ -228,6 +235,8 @@ export interface PortalChannel {
   table?: TableSummary
   /** The caller's permission bits in this channel (see @share/shared/permissions). */
   permissions: number
+  /** Hidden from @todos (missing from older servers). */
+  private?: boolean
 }
 
 export interface Portal {
@@ -284,6 +293,19 @@ export interface MembersResponse {
   members: PortalMember[]
 }
 
+/** `GET /api/portals/<id>/bans` */
+export interface BansResponse {
+  bans: PortalBan[]
+}
+
+export interface PortalBan {
+  userId: string
+  nickname: string
+  avatarUrl: string | null
+  bannedBy: string | null
+  createdAt: string
+}
+
 export interface PortalInvite {
   code: string
   createdBy: { id: string; nickname: string } | null
@@ -297,7 +319,8 @@ export interface InvitesResponse {
   invites: PortalInvite[]
 }
 
-export type InviteState = 'ok' | 'expired' | 'exhausted' | 'revoked' | 'member' | 'pending'
+export type InviteState =
+  'ok' | 'expired' | 'exhausted' | 'revoked' | 'member' | 'pending' | 'banned'
 
 /** `GET /api/invites/<code>`: what the person who received the invite sees. */
 export interface InvitePreview {
@@ -342,6 +365,10 @@ export interface VoiceParticipant {
   /** Sharing their screen ("AO VIVO"). */
   screen: boolean
 }
+
+export const voiceMoveSchema = z.object({ toChannelId: z.string().uuid() })
+/** How long a move waits for the person's app to follow it. */
+export const VOICE_MOVE_TTL_S = 60
 
 /** `GET /api/portals/<id>/voice`: who is in each voice channel (by channel id). */
 export interface VoiceResponse {
@@ -453,6 +480,18 @@ export type UserEvent =
       from: { id: string; nickname: string; avatarUrl: string | null }
     }
   | { type: 'ring-end'; channelId: string; reason: RingEndReason }
+  /** Someone moved the person to another voice channel: their app switches calls. */
+  | {
+      type: 'voice-move'
+      portalId: string
+      /** The channel they were in; an app that is no longer there does nothing. */
+      from: string
+      /** Where to: they may not see it otherwise, then it is for this call only. */
+      channel: PortalChannel
+      by: string
+      /** Server time (ms): events are replayed after a reconnect. */
+      ts: number
+    }
   /** A note (whisper at a mesa) sent to or by the person. */
   | { type: 'table-note'; note: TableNote }
   /** A Mestre rolled in secret (to the mesa's Mestres only). */

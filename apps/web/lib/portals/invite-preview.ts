@@ -1,7 +1,7 @@
 import type { InvitePreview } from '@share/shared/portal'
 import { and, count, eq } from 'drizzle-orm'
 import type { Db } from '@/db'
-import { portalInvites, portalMembers, portals, users } from '@/db/schema'
+import { portalBans, portalInvites, portalMembers, portals, users } from '@/db/schema'
 import { inviteState } from './invites'
 
 /**
@@ -27,7 +27,7 @@ export async function invitePreview(
     .limit(1)
   if (!row) return null
 
-  const [members, membership] = await Promise.all([
+  const [members, membership, ban] = await Promise.all([
     db
       .select({ n: count() })
       .from(portalMembers)
@@ -39,10 +39,17 @@ export async function invitePreview(
           .where(and(eq(portalMembers.portalId, row.portal.id), eq(portalMembers.userId, userId)))
           .limit(1)
       : Promise.resolve([]),
+    userId
+      ? db
+          .select({ userId: portalBans.userId })
+          .from(portalBans)
+          .where(and(eq(portalBans.portalId, row.portal.id), eq(portalBans.userId, userId)))
+          .limit(1)
+      : Promise.resolve([]),
   ])
   return {
     code,
-    state: inviteState(row.invite, membership[0] ?? null),
+    state: inviteState(row.invite, membership[0] ?? null, Date.now(), ban.length > 0),
     portal: {
       id: row.portal.id,
       name: row.portal.name,

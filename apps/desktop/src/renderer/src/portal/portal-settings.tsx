@@ -1,6 +1,6 @@
 import { P } from '@share/shared/permissions'
 import type { PortalSummary } from '@share/shared/portal'
-import { Mail, Shield, Trash2, UserRound, Users, X, type LucideIcon } from 'lucide-react'
+import { Ban, Mail, Shield, Trash2, UserRound, Users, X, type LucideIcon } from 'lucide-react'
 import {
   Dialog,
   DialogClose,
@@ -13,6 +13,7 @@ import {
 import { cn } from '@/lib/utils'
 import { usePortalPerms, type PortalPerms } from './permissions'
 import { usePortalUi, type SettingsTab } from './portal-ui'
+import { BansSection } from './settings/bans-section'
 import { ClassesSection } from './settings/classes-section'
 import { DangerSection } from './settings/danger-section'
 import { GeneralSection } from './settings/general-section'
@@ -43,7 +44,11 @@ const SECTIONS: SectionDef[] = [
     icon: Users,
     group: 'Pessoas',
     allowed: (p) =>
-      p.owner || p.has(P.KICK_MEMBERS) || p.has(P.APPROVE_MEMBERS) || p.has(P.MANAGE_CLASSES),
+      p.owner ||
+      p.has(P.KICK_MEMBERS) ||
+      p.has(P.BAN_MEMBERS) ||
+      p.has(P.APPROVE_MEMBERS) ||
+      p.has(P.MANAGE_CLASSES),
   },
   {
     value: 'classes',
@@ -51,6 +56,13 @@ const SECTIONS: SectionDef[] = [
     icon: Shield,
     group: 'Pessoas',
     allowed: (p) => p.has(P.MANAGE_CLASSES),
+  },
+  {
+    value: 'bans',
+    label: 'Banidos',
+    icon: Ban,
+    group: 'Pessoas',
+    allowed: (p) => p.has(P.BAN_MEMBERS),
   },
   {
     value: 'invites',
@@ -143,6 +155,9 @@ export function PortalSettingsDialog({ portal }: { portal: PortalSummary }) {
                   </TabsContent>
                   <TabsContent value="members" className="outline-none">
                     <MembersSection portal={portal} />
+                  </TabsContent>
+                  <TabsContent value="bans" className="outline-none">
+                    <BansSection portal={portal} />
                   </TabsContent>
                   <TabsContent value="invites" className="outline-none">
                     <InvitesSection portal={portal} />

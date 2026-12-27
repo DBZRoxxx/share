@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  channelCreateSchema,
   channelNameSchema,
   formatInviteCode,
   inviteCreateSchema,
@@ -81,5 +82,15 @@ describe('invites', () => {
     expect(inviteCreateSchema.parse({})).toEqual({ expiresInMinutes: 10080, maxUses: null })
     expect(inviteCreateSchema.safeParse({ expiresInMinutes: 5 }).success).toBe(false)
     expect(inviteCreateSchema.safeParse({ maxUses: 3 }).success).toBe(false)
+  })
+})
+
+describe('creating channels', () => {
+  it('are public unless asked (older apps do not send it)', () => {
+    expect(channelCreateSchema.parse({ kind: 'voice', name: 'Saguão' })).toMatchObject({
+      private: false,
+      classIds: [],
+      userIds: [],
+    })
   })
 })

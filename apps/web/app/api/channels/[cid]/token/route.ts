@@ -4,6 +4,8 @@ import type { VoiceTokenResponse } from '@share/shared/portal'
 import { TABLE_TAG_ATTR, type TableTag } from '@share/shared/table'
 import { AccessToken } from 'livekit-server-sdk'
 import { tableMembers } from '@/db/schema'
+import { inRoom } from '@/lib/livekit'
+import { takeVoicePass } from '@/lib/portals/voice-moderation'
 import { seatOf } from '@/lib/tables/store'
 import { requireChannel } from '@/lib/portals/access'
 import { canView } from '@/lib/portals/permissions'
@@ -27,6 +29,9 @@ type Params = { params: Promise<{ cid: string }> }
  *
  * `?refresh=1` renews the token of someone already in the channel; only a join
  * tells the Portal that someone entered.
+ *
+ * Someone moved to a channel they may not enter gets one token with the pass
+ * the move left, and renews it only while still in the call.
  */
 export async function POST(request: Request, { params }: Params) {
   const { LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET } = process.env
@@ -35,7 +40,13 @@ export async function POST(request: Request, { params }: Params) {
   }
   const limited = kit.limit(request)
   if (limited) return limited
-  const ctx = await requireChannel(request, (await params).cid, kit.CORS, canView, { dm: true })
+  const refresh = new URL(request.url).searchParams.get('refresh') === '1'
+  const ctx = await requireChannel(request, (await params).cid, kit.CORS, canView, {
+    dm: true,
+    guest: async (channel, userId) =>
+      !!channel.roomId &&
+      (refresh ? inRoom(channel.roomId, userId) : takeVoicePass(channel.id, userId)),
+  })
   if (ctx instanceof Response) return ctx
   const roomId = ctx.channel.roomId
   if (ctx.channel.kind === 'text' || !roomId) {
@@ -88,8 +99,6 @@ export async function POST(request: Request, { params }: Params) {
     canUpdateOwnMetadata: true,
   })
 
-  if (new URL(request.url).searchParams.get('refresh') !== '1') {
-    void publishVoice(ctx)
-  }
+  if (!refresh) void publishVoice(ctx)
   return kit.json<VoiceTokenResponse>({ token: await at.toJwt(), url: LIVEKIT_URL, roomId })
 }

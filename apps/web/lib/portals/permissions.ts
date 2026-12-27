@@ -1,4 +1,4 @@
-import { canKick as kickRule, has, P } from '@share/shared/permissions'
+import { canBan as banRule, canKick as kickRule, has, P } from '@share/shared/permissions'
 
 /** Someone's place in a Portal, as the permission rules need it. */
 export interface Membership {
@@ -38,6 +38,14 @@ export const canUploadSounds = can(P.UPLOAD_SOUNDS)
 export const canUploadAssets = can(P.UPLOAD_ASSETS)
 /** Edits or deletes sounds, assets and sheet templates others made. */
 export const canManageMedia = can(P.MANAGE_MEDIA)
+
+/** Moves people between voice channels and disconnects them. */
+export const canMoveMembers = can(P.MOVE_MEMBERS)
+/** Sees who is banned and lifts bans. */
+export const canManageBans = can(P.BAN_MEMBERS)
+
+export const canBanMember = (actor: Membership | null, target: Membership) =>
+  active(actor) && banRule(actor, target)
 
 export const canRevokeInvite = (m: Membership | null, createdBy: string | null) =>
   active(m) && (has(m.permissions, P.MANAGE_INVITES) || createdBy === m.userId)

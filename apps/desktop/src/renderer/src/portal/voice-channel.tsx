@@ -1,6 +1,6 @@
 import { has, P } from '@share/shared/permissions'
 import type { PortalChannel, PortalSummary, VoiceParticipant } from '@share/shared/portal'
-import { Loader2, RotateCw, Volume2, WifiOff } from 'lucide-react'
+import { Loader2, RotateCw, WifiOff } from 'lucide-react'
 import { InCall } from '@/call/in-call'
 import { Button } from '@/components/ui/button'
 import { UserHoverCard } from '@/components/user-hover-card'
@@ -8,6 +8,7 @@ import { NameAvatar } from '@/room/media-tile'
 import { useAuth } from '@/stores/auth'
 import { useCall, type CallTarget } from '@/stores/call'
 import { usePortals } from '@/stores/portals'
+import { ChannelIcon } from './channel-icon'
 
 const NOBODY: VoiceParticipant[] = []
 
@@ -79,7 +80,7 @@ function JoinVoice({
   return (
     <Centered>
       <span className="bg-surface-2 text-accent flex size-16 items-center justify-center rounded-2xl">
-        <Volume2 className="size-8" />
+        <ChannelIcon channel={channel} className="size-8" />
       </span>
       <div>
         <h1 className="font-display text-2xl font-bold">{channel.name}</h1>

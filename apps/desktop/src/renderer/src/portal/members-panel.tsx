@@ -10,6 +10,7 @@ import { useAuth } from '@/stores/auth'
 import { useAvatars } from '@/stores/avatars'
 import { useCall } from '@/stores/call'
 import { usePortals } from '@/stores/portals'
+import { MemberMenu } from './moderation'
 import { groupMembers } from './permissions'
 
 /**
@@ -30,13 +31,13 @@ export function MembersPanel({ portal }: { portal: PortalSummary }) {
   useFillAvatars(members)
 
   const inVoice = useMemo(() => {
-    const ids = new Set<string>()
-    for (const c of portal.channels) for (const p of voice[c.id] ?? []) ids.add(p.identity)
+    const where = new Map<string, string>()
+    for (const c of portal.channels) for (const p of voice[c.id] ?? []) where.set(p.identity, c.id)
     if (myId) {
-      if (meInVoice) ids.add(myId)
-      else ids.delete(myId)
+      if (meInVoice) where.set(myId, '')
+      else where.delete(myId)
     }
-    return ids
+    return where
   }, [portal.channels, voice, myId, meInVoice])
 
   const groups = useMemo(
@@ -79,7 +80,8 @@ function Group({
   label: string
   members: PortalMember[]
   portal: PortalSummary
-  inVoice: Set<string>
+  /** The voice channel each person is in. */
+  inVoice: Map<string, string>
 }) {
   if (!members.length) return null
   return (
@@ -89,36 +91,42 @@ function Group({
       </h2>
       <ul className="flex flex-col gap-px">
         {members.map((m) => (
-          <UserHoverCard key={m.userId} userId={m.userId} side="left">
-            <li
-              className="hover:bg-surface-2 flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5"
-              title={m.owner ? 'Criou este Portal' : undefined}
-              onClick={() => openUserCard(m.userId)}
-            >
-              <span className="relative">
-                <NameAvatar seed={m.userId} name={m.nickname} size="sm" src={m.avatarUrl} />
-                <span className="absolute -right-0.5 -bottom-0.5">
-                  <StatusDot status={m.status} />
-                </span>
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="flex items-center gap-1 truncate text-sm font-medium">
-                  <span
-                    className="truncate"
-                    style={{ color: nameColor(m.classIds, portal.classes) ?? undefined }}
-                  >
-                    {m.nickname}
+          <MemberMenu
+            key={m.userId}
+            member={m}
+            place={{ portalId: portal.id, channelId: inVoice.get(m.userId) ?? null }}
+          >
+            <UserHoverCard userId={m.userId} side="left">
+              <li
+                className="hover:bg-surface-2 flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5"
+                title={m.owner ? 'Criou este Portal' : undefined}
+                onClick={() => openUserCard(m.userId)}
+              >
+                <span className="relative">
+                  <NameAvatar seed={m.userId} name={m.nickname} size="sm" src={m.avatarUrl} />
+                  <span className="absolute -right-0.5 -bottom-0.5">
+                    <StatusDot status={m.status} />
                   </span>
-                  {m.userId === portal.ownerId && (
-                    <Crown className="text-accent size-3.5 shrink-0" aria-label="Dono" />
-                  )}
                 </span>
-              </span>
-              {inVoice.has(m.userId) && (
-                <Volume2 className="text-success size-3.5 shrink-0" aria-label="Na voz" />
-              )}
-            </li>
-          </UserHoverCard>
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center gap-1 truncate text-sm font-medium">
+                    <span
+                      className="truncate"
+                      style={{ color: nameColor(m.classIds, portal.classes) ?? undefined }}
+                    >
+                      {m.nickname}
+                    </span>
+                    {m.userId === portal.ownerId && (
+                      <Crown className="text-accent size-3.5 shrink-0" aria-label="Dono" />
+                    )}
+                  </span>
+                </span>
+                {inVoice.has(m.userId) && (
+                  <Volume2 className="text-success size-3.5 shrink-0" aria-label="Na voz" />
+                )}
+              </li>
+            </UserHoverCard>
+          </MemberMenu>
         ))}
       </ul>
     </section>

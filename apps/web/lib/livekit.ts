@@ -54,6 +54,30 @@ export async function roomParticipants(
   return result
 }
 
+/** Whether someone is in this room right now. */
+export async function inRoom(roomId: string, identity: string): Promise<boolean> {
+  const svc = roomService()
+  if (!svc) return false
+  return svc.getParticipant(roomId, identity).then(
+    () => true,
+    () => false,
+  )
+}
+
+/** Takes someone out of a room; false when they were not in it. */
+export async function removeFromRoom(roomId: string, identity: string): Promise<boolean> {
+  if (!(await inRoom(roomId, identity))) return false
+  await roomService()!.removeParticipant(roomId, identity)
+  return true
+}
+
+/** Which of these rooms have someone in them. */
+export async function liveRooms(roomIds: string[]): Promise<string[]> {
+  const svc = roomService()
+  if (!svc || !roomIds.length) return []
+  return (await svc.listRooms(roomIds)).filter((r) => r.numParticipants > 0).map((r) => r.name)
+}
+
 /**
  * A mesa tag changed for someone who may be in the call right now: update
  * their tag attribute and whether they may publish (spectators only watch).

@@ -4,7 +4,9 @@ import {
   type PortalChannel,
   type PortalTemplate,
 } from '@share/shared/portal'
+import { isPrivateChannel, type ChannelOverrides } from '@share/shared/permissions'
 import type { ChannelRow } from '@/db/schema'
+import type { PortalAuthz } from './classes'
 
 export interface NewChannel {
   kind: ChannelKind
@@ -51,7 +53,12 @@ export function reorder(
 }
 
 /** `permissions`: the caller's bits in the channel. */
-export function toChannel(row: ChannelRow, permissions: number): PortalChannel {
+export function toChannel(
+  row: ChannelRow,
+  permissions: number,
+  authz: PortalAuthz,
+  overrides: ChannelOverrides,
+): PortalChannel {
   return {
     id: row.id,
     // Portal channels always have a Portal and are text or voice (dm: Sussurros).
@@ -63,6 +70,7 @@ export function toChannel(row: ChannelRow, permissions: number): PortalChannel {
     roomId: row.roomId,
     lastSeq: row.lastSeq,
     permissions,
+    private: isPrivateChannel(authz.everyone, authz.defaultClassId, overrides),
   }
 }
 

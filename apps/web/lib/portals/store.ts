@@ -1,4 +1,4 @@
-import { has, P, type ChannelOverride } from '@share/shared/permissions'
+import { has, NO_OVERRIDES, P, type ChannelOverrides } from '@share/shared/permissions'
 import type { Portal, PortalMember, PortalsResponse, PortalSummary } from '@share/shared/portal'
 import { and, count, eq, inArray, sql } from 'drizzle-orm'
 import { effectivePresence } from '@share/shared/social'
@@ -225,7 +225,7 @@ function summary(
   memberCount: number,
   data: {
     channelRows: ChannelRow[]
-    overrides: Map<string, ChannelOverride[]>
+    overrides: Map<string, ChannelOverrides>
     reads: Record<string, number>
     tableMap: Map<string, TableSummary>
     mentions: Record<string, number[]>
@@ -236,7 +236,10 @@ function summary(
   const own = data.channelRows
     .filter((c) => c.portalId === portal.id)
     .sort(byPosition)
-    .map((c) => toChannel(c, channelPermsOf(authz, membership, data.overrides.get(c.id) ?? [])))
+    .map((c) => {
+      const overrides = data.overrides.get(c.id) ?? NO_OVERRIDES
+      return toChannel(c, channelPermsOf(authz, membership, overrides), authz, overrides)
+    })
     .filter((c) => has(c.permissions, P.VIEW_CHANNELS))
   return {
     ...toPortal(portal, memberCount),

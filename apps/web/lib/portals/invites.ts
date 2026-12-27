@@ -24,7 +24,7 @@ export interface InviteFacts {
 export function inviteUsable(
   invite: InviteFacts,
   now = Date.now(),
-): Exclude<InviteState, 'member' | 'pending'> {
+): Exclude<InviteState, 'member' | 'pending' | 'banned'> {
   if (invite.revokedAt) return 'revoked'
   if (invite.expiresAt && invite.expiresAt.getTime() <= now) return 'expired'
   if (invite.maxUses !== null && invite.uses >= invite.maxUses) return 'exhausted'
@@ -36,7 +36,9 @@ export function inviteState(
   invite: InviteFacts,
   membership: { pending: boolean } | null,
   now = Date.now(),
+  banned = false,
 ): InviteState {
+  if (banned) return 'banned'
   if (membership) return membership.pending ? 'pending' : 'member'
   return inviteUsable(invite, now)
 }

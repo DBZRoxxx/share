@@ -15,6 +15,7 @@ import { usePortals } from '@/stores/portals'
 const REFUSED: Partial<Record<InvitePreview['state'], string>> = {
   expired: 'Este convite expirou. Peça um novo para quem te chamou.',
   exhausted: 'Este convite já foi usado o máximo de vezes. Peça um novo.',
+  banned: 'Você foi banido deste Portal e não pode entrar.',
   revoked: 'Este convite foi cancelado. Peça um novo.',
 }
 

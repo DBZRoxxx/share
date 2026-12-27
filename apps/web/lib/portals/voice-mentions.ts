@@ -1,5 +1,5 @@
 import type { ChatEnvelope } from '@share/shared/chat'
-import { has, P } from '@share/shared/permissions'
+import { has, NO_OVERRIDES, P } from '@share/shared/permissions'
 import { eq } from 'drizzle-orm'
 import { getDb } from '@/db'
 import { channels } from '@/db/schema'
@@ -31,7 +31,7 @@ export async function recordVoiceMentions(
 
   const [found, overrides] = await Promise.all([
     loadPortal(db, channel.portalId, authorId),
-    overridesOf(db, [channel.id]).then((m) => m.get(channel.id) ?? []),
+    overridesOf(db, [channel.id]).then((m) => m.get(channel.id) ?? NO_OVERRIDES),
   ])
   if (!found?.membership || found.membership.pending) return
   const { portal, authz, membership } = found

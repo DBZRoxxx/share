@@ -6,7 +6,7 @@ import {
   type PortalChannel,
   type PortalSummary,
 } from '@share/shared/portal'
-import { ArrowDown, ArrowUp, Hash, Loader2, Trash2, Volume2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Hash, Loader2, Lock, Trash2, Volume2 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -15,6 +15,7 @@ import {
   DialogContent,
   Field,
   Input,
+  Switch,
   Tabs,
   TabsList,
   TabsTrigger,
@@ -23,6 +24,7 @@ import { portalApi } from '@/lib/portal-api'
 import { cn } from '@/lib/utils'
 import { useNav } from '@/stores/nav'
 import { usePortals } from '@/stores/portals'
+import { ChannelAccess, type Access } from './channel-access'
 import { ChannelPermissions } from './channel-permissions'
 import { usePortalUi, type ChannelDialogTab } from './portal-ui'
 
@@ -108,6 +110,8 @@ function ChannelForm({
   const [kind, setKind] = useState<ChannelKind>(initialKind)
   const [name, setName] = useState(editing?.name ?? '')
   const [topic, setTopic] = useState(editing?.topic ?? '')
+  const [isPrivate, setPrivate] = useState(false)
+  const [access, setAccess] = useState<Access>({ classIds: [], userIds: [] })
   const [busy, setBusy] = useState(false)
   const parsed = channelNameSchema.safeParse(name)
   const error = name && !parsed.success ? parsed.error.issues[0]?.message : null
@@ -132,7 +136,12 @@ function ChannelForm({
       void run(() => portalApi.updateChannel(editing.id, { name: parsed.data, topic }))
     } else {
       void run(async () => {
-        const channel = await portalApi.createChannel(portal.id, { kind, name: parsed.data, topic })
+        const channel = await portalApi.createChannel(portal.id, {
+          kind,
+          name: parsed.data,
+          topic,
+          ...(isPrivate && { private: true, ...access }),
+        })
         await usePortals.getState().refreshPortal(portal.id)
         useNav.getState().openPortal(portal.id, channel.id)
       })
@@ -157,7 +166,7 @@ function ChannelForm({
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-4 px-6 pb-6">
+    <form onSubmit={submit} className="flex flex-col gap-4 overflow-y-auto px-6 pb-6">
       {!editing && (
         <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Tipo de canal">
           {(['text', 'voice'] as const).map((k) => (
@@ -206,6 +215,21 @@ function ChannelForm({
           maxLength={CHANNEL_TOPIC_MAX + 10}
         />
       </Field>
+      {!editing && (
+        <div className="border-border bg-surface-2/50 flex items-center gap-3 rounded-xl border p-3">
+          <Lock className="text-muted size-4 shrink-0" />
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-medium">Canal privado</p>
+            <p className="text-muted text-xs">
+              Só quem você escolher (e os administradores) vai ver o canal.
+            </p>
+          </div>
+          <Switch checked={isPrivate} aria-label="Canal privado" onCheckedChange={setPrivate} />
+        </div>
+      )}
+      {!editing && isPrivate && (
+        <ChannelAccess portal={portal} value={access} onChange={setAccess} />
+      )}
       <div className="flex items-center gap-2 pt-1">
         {editing && (
           <>

@@ -353,6 +353,46 @@ export const channelOverrides = pgTable(
   ],
 )
 
+/** A channel's permission overrides for one member; gone when they leave the Portal. */
+export const channelMemberOverrides = pgTable(
+  'channel_member_overrides',
+  {
+    channelId: uuid('channel_id')
+      .notNull()
+      .references(() => channels.id, { onDelete: 'cascade' }),
+    portalId: uuid('portal_id').notNull(),
+    userId: uuid('user_id').notNull(),
+    allow: integer('allow').notNull().default(0),
+    deny: integer('deny').notNull().default(0),
+  },
+  (t) => [
+    primaryKey({ columns: [t.channelId, t.userId] }),
+    index('channel_member_overrides_member').on(t.portalId, t.userId),
+    foreignKey({
+      name: 'channel_member_overrides_member_fk',
+      columns: [t.portalId, t.userId],
+      foreignColumns: [portalMembers.portalId, portalMembers.userId],
+    }).onDelete('cascade'),
+    check('channel_member_overrides_disjoint', sql`(${t.allow} & ${t.deny}) = 0`),
+  ],
+)
+
+/** People who cannot join a Portal again, whatever the invite. */
+export const portalBans = pgTable(
+  'portal_bans',
+  {
+    portalId: uuid('portal_id')
+      .notNull()
+      .references(() => portals.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    bannedBy: uuid('banned_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.portalId, t.userId] })],
+)
+
 export type PortalClassRow = typeof portalClasses.$inferSelect
 export type PortalRow = typeof portals.$inferSelect
 export type ChannelRow = typeof channels.$inferSelect
