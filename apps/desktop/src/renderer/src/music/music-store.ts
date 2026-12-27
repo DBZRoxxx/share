@@ -63,7 +63,10 @@ export function useCurrentItem(): QueueItem | undefined {
 
 /** Where the room's current song should be right now. */
 export function roomPosition(s = useMusic.getState()): number {
-  return s.room ? expectedPosition(s.room, Date.now() - s.syncedAt) : 0
+  if (!s.room) return 0
+  // Still looking for its video: time doesn't run until it can play.
+  if (currentItem(s.room)?.videoId === undefined) return s.room.positionS
+  return expectedPosition(s.room, Date.now() - s.syncedAt)
 }
 
 /**

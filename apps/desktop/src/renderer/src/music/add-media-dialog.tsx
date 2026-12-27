@@ -1,13 +1,30 @@
-import { youtubeThumb, type MusicMode, type MusicResolveResponse } from '@share/shared/music'
+import { type MusicMode, type MusicResolveResponse } from '@share/shared/music'
 import { Headphones, ListMusic, MonitorPlay } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Dialog, DialogContent } from '@/components/ui/primitives'
 import { formatTime } from './music-logic'
+import { Cover, SpotifyIcon } from './music-controls'
 import { useCurrentItem } from './music-store'
 
 export interface PendingMedia {
   res: MusicResolveResponse
   startS?: number
+}
+
+function countLabel(count: number, spotify: boolean): string {
+  if (spotify) return count === 1 ? 'música' : 'músicas'
+  return count === 1 ? 'vídeo' : 'vídeos'
+}
+
+function skippedText(count: number, spotify: boolean): string {
+  if (spotify) {
+    return count === 1
+      ? '1 música ficou de fora (não achamos no YouTube).'
+      : `${count} músicas ficaram de fora (não achamos no YouTube).`
+  }
+  return count === 1
+    ? '1 vídeo ficou de fora (privado ou bloqueado fora do YouTube).'
+    : `${count} vídeos ficaram de fora (privados ou bloqueados fora do YouTube).`
 }
 
 function ModeOption({
@@ -52,6 +69,7 @@ export function AddMediaDialog({
   const playingNow = useCurrentItem()
   const res = pending?.res
   const first = res?.items[0]
+  const spotify = res?.source === 'spotify'
   const total = res?.items.reduce((sum, v) => sum + v.durationS, 0) ?? 0
 
   return (
@@ -68,26 +86,29 @@ export function AddMediaDialog({
         >
           <div className="flex flex-col gap-4 px-6 pb-6">
             <div className="bg-surface-2 flex items-center gap-3 rounded-2xl p-3">
-              <img
-                src={youtubeThumb(first.videoId)}
-                alt=""
-                className="aspect-video w-28 shrink-0 rounded-lg object-cover"
-              />
+              <Cover item={first} className="aspect-video w-28 shrink-0 rounded-lg" />
               <div className="min-w-0">
                 {res.playlistTitle ? (
                   <>
                     <p className="flex items-center gap-1.5 truncate font-medium">
-                      <ListMusic className="size-4 shrink-0" />
+                      {spotify ? (
+                        <SpotifyIcon className="size-4" />
+                      ) : (
+                        <ListMusic className="size-4 shrink-0" />
+                      )}
                       <span className="truncate">{res.playlistTitle}</span>
                     </p>
                     <p className="text-muted text-sm">
-                      {res.items.length} {res.items.length === 1 ? 'vídeo' : 'vídeos'}
+                      {res.items.length} {countLabel(res.items.length, spotify)}
                       {total > 0 && ` · ${formatTime(total)}`}
                     </p>
                   </>
                 ) : (
                   <>
-                    <p className="line-clamp-2 font-medium">{first.title}</p>
+                    <p className="line-clamp-2 font-medium">
+                      {spotify && <SpotifyIcon className="mr-1.5 size-4 align-[-3px]" />}
+                      {first.title}
+                    </p>
                     <p className="text-muted truncate text-sm">
                       {first.channel}
                       {first.durationS > 0 ? ` · ${formatTime(first.durationS)}` : ' · ao vivo'}
@@ -95,10 +116,16 @@ export function AddMediaDialog({
                   </>
                 )}
                 {res.skipped > 0 && (
+                  <p className="text-warning mt-0.5 text-xs">{skippedText(res.skipped, spotify)}</p>
+                )}
+                {res.truncated && (
                   <p className="text-warning mt-0.5 text-xs">
-                    {res.skipped === 1
-                      ? '1 vídeo ficou de fora (privado ou bloqueado fora do YouTube).'
-                      : `${res.skipped} vídeos ficaram de fora (privados ou bloqueados fora do YouTube).`}
+                    Só dá para ler as 100 primeiras músicas de uma lista do Spotify.
+                  </p>
+                )}
+                {spotify && (
+                  <p className="text-muted mt-0.5 text-xs">
+                    Toca a versão do YouTube, que pode ser um pouco diferente.
                   </p>
                 )}
               </div>

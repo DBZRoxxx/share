@@ -3,7 +3,9 @@ import { z } from 'zod'
 /**
  * Music and watch party: everyone plays the same YouTube video in the official
  * embedded player, kept in step over LiveKit. Nothing is downloaded or
- * re-streamed; the room only shares the queue and where playback is.
+ * re-streamed; the room only shares the queue and where playback is. Spotify
+ * links are turned into the matching YouTube videos by the server, a few songs
+ * at a time: queued songs wait without a video until their turn is near.
  *
  * Import it as `@share/shared/music`. Like `./chat`, it stays out of the
  * package index so changing it never touches the desktop app's shell hash.
@@ -18,9 +20,12 @@ export const MUSIC_DRIFT_MAX_S = 1.5
 export const MUSIC_TICK_MS = 5000
 export const MUSIC_TITLE_MAX = 200
 export const MUSIC_CHANNEL_MAX = 100
+/** Songs that have their video looked up at once: the current one and the next. */
+export const MUSIC_MATCH_BATCH = 3
 
 const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/
 const LIST_ID = /^[A-Za-z0-9_-]{2,64}$/
+const SPOTIFY_ID = /^[A-Za-z0-9]{22}$/
 
 /* ------------------------------- Links ---------------------------------- */
 
@@ -49,8 +54,8 @@ function parseStart(value: string | null): number | undefined {
   return Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0)
 }
 
-/** Reads a YouTube video and/or playlist link. Null when it isn't one. */
-export function parseYoutubeLink(input: string): YoutubeLink | null {
+/** A pasted web address, with or without `https://`. Null when it isn't one. */
+function parseWebUrl(input: string): URL | null {
   const text = input.trim()
   if (!text || text.length > 2000) return null
   let url: URL
@@ -59,7 +64,13 @@ export function parseYoutubeLink(input: string): YoutubeLink | null {
   } catch {
     return null
   }
-  if (url.protocol !== 'https:' && url.protocol !== 'http:') return null
+  return url.protocol === 'https:' || url.protocol === 'http:' ? url : null
+}
+
+/** Reads a YouTube video and/or playlist link. Null when it isn't one. */
+export function parseYoutubeLink(input: string): YoutubeLink | null {
+  const url = parseWebUrl(input)
+  if (!url) return null
   const host = url.hostname.toLowerCase()
   const params = url.searchParams
   const segments = url.pathname.split('/').filter(Boolean)
@@ -84,6 +95,41 @@ export function parseYoutubeLink(input: string): YoutubeLink | null {
   return link.videoId || link.listId ? link : null
 }
 
+export interface SpotifyLink {
+  type: 'track' | 'album' | 'playlist'
+  id: string
+}
+
+/** Reads a Spotify song, album or playlist link (or `spotify:` URI). Null when it isn't one. */
+export function parseSpotifyLink(input: string): SpotifyLink | null {
+  const uri = /^spotify:([a-z]+):([A-Za-z0-9]+)$/.exec(input.trim())
+  let type = uri?.[1]
+  let id = uri?.[2]
+  if (!uri) {
+    const url = parseWebUrl(input)
+    if (url?.hostname.toLowerCase() !== 'open.spotify.com') return null
+    const segments = url.pathname.split('/').filter(Boolean)
+    // Shared links may carry the language: /intl-pt/track/…
+    if (/^intl-[a-z-]+$/i.test(segments[0] ?? '')) segments.shift()
+    if (segments[0] === 'embed') segments.shift()
+    ;[type, id] = segments
+  }
+  if (type !== 'track' && type !== 'album' && type !== 'playlist') return null
+  return id && SPOTIFY_ID.test(id) ? { type, id } : null
+}
+
+export type MusicSource = 'youtube' | 'spotify'
+export type MusicLink =
+  ({ source: 'youtube' } & YoutubeLink) | ({ source: 'spotify' } & SpotifyLink)
+
+/** Reads any link the room can play. */
+export function parseMusicLink(input: string): MusicLink | null {
+  const youtube = parseYoutubeLink(input)
+  if (youtube) return { source: 'youtube', ...youtube }
+  const spotify = parseSpotifyLink(input)
+  return spotify && { source: 'spotify', ...spotify }
+}
+
 export function youtubeThumb(videoId: string): string {
   return `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`
 }
@@ -104,16 +150,47 @@ export const musicVideoSchema = z.object({
     .int()
     .min(0)
     .max(7 * 24 * 3600),
+  /** The Spotify song this video stands for; title and channel are then Spotify's. */
+  spotifyId: z.string().regex(SPOTIFY_ID).optional(),
 })
 
 export type MusicVideo = z.infer<typeof musicVideoSchema>
 
+/** What goes in the queue: without `videoId`, a Spotify song still to be found on YouTube. */
+export const musicEntrySchema = musicVideoSchema.partial({ videoId: true })
+export type MusicEntry = z.infer<typeof musicEntrySchema>
+
+/** POST /api/music/[room]/match: the YouTube videos for queued Spotify songs. */
+export const musicMatchRequestSchema = z.object({
+  songs: z
+    .array(musicVideoSchema.omit({ videoId: true }))
+    .min(1)
+    .max(MUSIC_MATCH_BATCH),
+})
+export type MusicMatchRequest = z.infer<typeof musicMatchRequestSchema>
+
+export type MusicMatch =
+  | { status: 'found'; video: MusicVideo }
+  /** YouTube has no acceptable version of it. */
+  | { status: 'missing' }
+  /** Couldn't search now: ask again later. */
+  | { status: 'retry' }
+
+export interface MusicMatchResponse {
+  /** One per song asked, in the same order. */
+  matches: MusicMatch[]
+}
+
 /** GET /api/music/[room]/resolve?url= */
 export interface MusicResolveResponse {
-  items: MusicVideo[]
-  /** Videos left out: private, removed or not allowed in other sites. */
+  items: MusicEntry[]
+  /** Left out: private, removed or not allowed in other sites, or no match on YouTube. */
   skipped: number
   playlistTitle?: string
+  /** Missing means YouTube. */
+  source?: MusicSource
+  /** The Spotify list may go on: only its first songs can be read. */
+  truncated?: boolean
 }
 
 /* ------------------------------- Room state ----------------------------- */
@@ -124,7 +201,7 @@ export type MusicMode = z.infer<typeof musicModeSchema>
 const itemIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/)
 const identitySchema = z.string().min(1).max(64)
 
-export const queueItemSchema = musicVideoSchema.extend({
+export const queueItemSchema = musicEntrySchema.extend({
   id: itemIdSchema,
   mode: musicModeSchema,
   /** Where the video starts the first time it plays (the link's `t=`). */

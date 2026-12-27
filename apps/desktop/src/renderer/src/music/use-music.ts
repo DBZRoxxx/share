@@ -45,7 +45,7 @@ export function useMusicTransport(
 ) {
   useEffect(() => {
     useMusic.getState().reset()
-    const s = new MusicSync(room)
+    const s = new MusicSync(room, async (songs) => (await musicApi.match(roomId, songs)).matches)
     sync = s
     current = { room, roomId }
     s.start()

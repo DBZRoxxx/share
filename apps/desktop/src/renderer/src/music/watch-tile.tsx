@@ -4,7 +4,13 @@ import { Tooltip } from '@/components/ui/primitives'
 import { cn } from '@/lib/utils'
 import { WATCH_KEY, useRoomUi } from '@/room/room-ui'
 import { stopTileClick, useTileClick } from '@/room/tile-click'
-import { ProgressBar, TransportButtons, VolumeControl } from './music-controls'
+import {
+  ProgressBar,
+  SearchingVideo,
+  SpotifyIcon,
+  TransportButtons,
+  VolumeControl,
+} from './music-controls'
 import { useCurrentItem } from './music-store'
 import { YtPlayerSlot } from './yt-player'
 
@@ -86,10 +92,12 @@ export function WatchTile({
       )}
     >
       <YtPlayerSlot className="absolute inset-0 size-full" />
+      {!item.videoId && <SearchingVideo />}
 
       {/* Name label */}
       <div className="pointer-events-none absolute bottom-2 left-2 flex max-w-[calc(100%-1rem)] items-center gap-1.5 rounded-lg bg-black/60 px-2 py-1 text-xs font-medium text-white backdrop-blur transition-opacity group-hover:opacity-0">
         <MonitorPlay className="size-3.5 shrink-0" />
+        {item.spotifyId && <SpotifyIcon className="size-3.5" />}
         <span className="truncate">
           Watch party · {item.title}
           <span className="text-white/60"> · por {item.addedByName}</span>
@@ -121,6 +129,7 @@ export function WatchTile({
           className="absolute inset-x-0 bottom-0 flex cursor-default flex-col gap-1 bg-gradient-to-t from-black/85 to-transparent px-3 pt-8 pb-2 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100"
         >
           <p className="truncate text-sm font-medium text-white">
+            {item.spotifyId && <SpotifyIcon className="mr-1.5 size-3.5 align-[-2px]" />}
             {item.title}
             <span className="text-white/60"> · {item.channel}</span>
           </p>

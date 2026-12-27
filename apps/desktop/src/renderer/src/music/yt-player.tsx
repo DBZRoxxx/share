@@ -181,7 +181,7 @@ export function YtPlayerHost() {
 
   // A new song: load it at the room's position.
   useEffect(() => {
-    if (!ready || !item || loaded.current === item.id) return
+    if (!ready || !item?.videoId || loaded.current === item.id) return
     loaded.current = item.id
     settledAt.current = Date.now()
     const s = useMusic.getState()
@@ -193,16 +193,17 @@ export function YtPlayerHost() {
     })
   }, [ready, item])
 
-  // Nothing left to play (the queue ended or was cleared): stay quiet, and
-  // load the next song afresh, even if it is the same one again.
+  // Nothing to play (the queue ended or was cleared, or the song's video is
+  // still being looked up): stay quiet, and load the next song afresh, even if
+  // it is the same one again.
   useEffect(() => {
-    if (!ready || item) return
+    if (!ready || item?.videoId) return
     loaded.current = null
     postToPlayer({ cmd: 'pause' })
   }, [ready, item])
 
   useEffect(() => {
-    if (ready && item) postToPlayer({ cmd: playing ? 'play' : 'pause' })
+    if (ready && item?.videoId) postToPlayer({ cmd: playing ? 'play' : 'pause' })
     // Only on play/pause changes; loads carry their own autoplay.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, playing])
