@@ -1,5 +1,9 @@
 import { has, P, sortClasses } from '@share/shared/permissions'
-import { PRIVATE_CHANNEL_MEMBERS_MAX, type PortalSummary } from '@share/shared/portal'
+import {
+  PRIVATE_CHANNEL_MEMBERS_MAX,
+  type PortalMember,
+  type PortalSummary,
+} from '@share/shared/portal'
 import { Check } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Input } from '@/components/ui/primitives'
@@ -18,7 +22,10 @@ export interface Access {
 const toggled = (ids: string[], id: string) =>
   ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]
 
-/** Who gets into a new private channel: Classes and members the user may choose. */
+/**
+ * Who gets into a new private channel: the Classes the user may choose, and every
+ * member (locked, with the reason, when there is nothing to choose for them).
+ */
 export function ChannelAccess({
   portal,
   value,
@@ -34,7 +41,14 @@ export function ChannelAccess({
   const [query, setQuery] = useState('')
   const q = query.trim().toLocaleLowerCase()
   const matches = (name: string) => !q || name.toLocaleLowerCase().includes(q)
-  // Administrators see every channel: nothing to choose for them.
+  /** Why a member's access is not up to the user, and what it is; null when it is. */
+  const lockOf = (m: PortalMember): { note: string; sees: boolean } | null => {
+    if (m.userId === me) return { note: 'Você', sees: true }
+    if (isAdministrator(m, portal.classes)) return { note: 'Administrador', sees: true }
+    if (!perms.canOverrideMember(m)) return { note: 'Acima do seu alcance', sees: false }
+    return null
+  }
+  // Administrator Classes see every channel: nothing to choose for them.
   const classes = sortClasses(portal.classes).filter(
     (c) =>
       !c.isDefault &&
@@ -42,14 +56,11 @@ export function ChannelAccess({
       perms.canManageClass(c) &&
       matches(c.name),
   )
-  const people = (members ?? []).filter(
-    (m) =>
-      !m.pending &&
-      m.userId !== me &&
-      !isAdministrator(m, portal.classes) &&
-      perms.canOverrideMember(m) &&
-      matches(m.nickname),
-  )
+  const people = (members ?? [])
+    .filter((m) => !m.pending && matches(m.nickname))
+    .map((member) => ({ member, lock: lockOf(member) }))
+    // Who can be chosen comes first.
+    .sort((a, b) => Number(!!a.lock) - Number(!!b.lock))
   const full = value.userIds.length >= PRIVATE_CHANNEL_MEMBERS_MAX
 
   return (
@@ -74,13 +85,14 @@ export function ChannelAccess({
           </Option>
         ))}
         {people.length > 0 && <Heading>Membros</Heading>}
-        {people.map((m) => {
-          const checked = value.userIds.includes(m.userId)
+        {people.map(({ member: m, lock }) => {
+          const checked = lock ? lock.sees : value.userIds.includes(m.userId)
           return (
             <Option
               key={m.userId}
               checked={checked}
-              disabled={full && !checked}
+              disabled={!!lock || (full && !checked)}
+              note={lock?.note}
               onToggle={() => onChange({ ...value, userIds: toggled(value.userIds, m.userId) })}
             >
               <NameAvatar seed={m.userId} name={m.nickname} size="xs" src={m.avatarUrl} />
@@ -110,11 +122,14 @@ function Heading({ children }: { children: ReactNode }) {
 function Option({
   checked,
   disabled,
+  note,
   onToggle,
   children,
 }: {
   checked: boolean
   disabled?: boolean
+  /** Short text by the box, such as why it is locked. */
+  note?: string
   onToggle: () => void
   children: ReactNode
 }) {
@@ -128,6 +143,7 @@ function Option({
       className="hover:bg-surface-2 flex shrink-0 items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm disabled:opacity-40"
     >
       {children}
+      {note && <span className="text-muted shrink-0 text-xs">{note}</span>}
       <span
         className={cn(
           'border-border flex size-4 shrink-0 items-center justify-center rounded border',
