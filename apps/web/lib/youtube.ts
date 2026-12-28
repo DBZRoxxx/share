@@ -1,6 +1,6 @@
 import {
   MUSIC_CHANNEL_MAX,
-  MUSIC_QUEUE_MAX,
+  MUSIC_QUEUE_MAX_OLD,
   MUSIC_TITLE_MAX,
   type MusicResolveResponse,
   type MusicVideo,
@@ -10,7 +10,7 @@ import {
 /**
  * YouTube Data API v3, used only to read titles, durations and playlists.
  * Every call here costs 1 quota unit (10 000 free per day); a full playlist
- * of 200 videos costs about 9.
+ * of 500 videos costs about 21.
  */
 const API = 'https://www.googleapis.com/youtube/v3'
 const PAGE = 50
@@ -91,11 +91,12 @@ export async function fetchVideos(
   return { items, skipped: ids.length - items.length }
 }
 
-/** Video ids of a playlist, in order (up to the queue limit). Null when not found. */
+/** Video ids of a playlist, in order (the first `max`). Null when not found. */
 export async function fetchPlaylist(
   key: string,
   listId: string,
   fetchFn: FetchFn = fetch,
+  max = MUSIC_QUEUE_MAX_OLD,
 ): Promise<{ title?: string; ids: string[] } | null> {
   const [info, ids] = await Promise.all([
     youtubeGet<{ items?: { snippet?: { title?: string } }[] }>(
@@ -128,8 +129,8 @@ export async function fetchPlaylist(
           if (id && !ids.includes(id)) ids.push(id)
         }
         pageToken = page.nextPageToken
-      } while (pageToken && ids.length < MUSIC_QUEUE_MAX)
-      return ids.slice(0, MUSIC_QUEUE_MAX)
+      } while (pageToken && ids.length < max)
+      return ids.slice(0, max)
     })(),
   ])
   if (!ids) return null
@@ -145,9 +146,10 @@ export async function resolveLink(
   key: string,
   link: YoutubeLink,
   fetchFn: FetchFn = fetch,
+  max = MUSIC_QUEUE_MAX_OLD,
 ): Promise<MusicResolveResponse> {
   if (link.listId) {
-    const playlist = await fetchPlaylist(key, link.listId, fetchFn)
+    const playlist = await fetchPlaylist(key, link.listId, fetchFn, max)
     if (playlist?.ids.length) {
       const from = link.videoId ? Math.max(0, playlist.ids.indexOf(link.videoId)) : 0
       const { items, skipped } = await fetchVideos(key, playlist.ids.slice(from), fetchFn)

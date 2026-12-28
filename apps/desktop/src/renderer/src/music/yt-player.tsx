@@ -218,13 +218,28 @@ export function YtPlayerHost() {
     const s = useMusic.getState()
     const song = s.room ? currentItem(s.room) : undefined
     if (!song || s.player.videoId !== song.videoId) return
-    if (Date.now() - settledAt.current < SETTLE_MS) return
+    // Over here, but the room is elsewhere on it (a queue of one song repeating).
+    const ended = s.player.state === YT_STATE.ended
+    if (!ended && Date.now() - settledAt.current < SETTLE_MS) return
     // seekTo on a cued video would start it: wait for play.
     if (s.player.state === YT_STATE.cued || s.player.state === YT_STATE.unstarted) return
     const expected = roomPosition(s)
     if (!needsSeek(localPosition(s), expected)) return
     settledAt.current = Date.now()
     postToPlayer({ cmd: 'seek', t: expected })
+    if (ended && s.room?.playing) {
+      postToPlayer({ cmd: 'play' })
+      // Until the player reports, it isn't at the end anymore: a tick sent now
+      // would take everyone back there.
+      useMusic.setState({
+        player: {
+          ...s.player,
+          positionS: expected,
+          at: Date.now(),
+          state: YT_STATE.buffering,
+        },
+      })
+    }
   }, [ready, syncSeq])
 
   return null

@@ -131,7 +131,11 @@ export class MusicSync {
     if (!item?.videoId || (videoId && item.videoId !== videoId)) return
     this.ensureHost()
     toast.error(message, { id: `music-error-${item.id}`, description: item.title })
-    if (this.isHost()) this.applyAsHost({ op: 'next', from: item.id })
+    if (!this.isHost()) return
+    // Repeating, it would fail again every round (and forever, with nothing else to play).
+    this.applyAsHost(
+      this.state?.repeat ? { op: 'remove', itemId: item.id } : { op: 'next', from: item.id },
+    )
   }
 
   private send(msg: Outgoing, to?: string[]) {
@@ -155,6 +159,7 @@ export class MusicSync {
       playing: s.playing,
       positionS: s.positionS,
       shuffle: s.shuffle,
+      repeat: s.repeat,
     }
   }
 

@@ -12,10 +12,11 @@ import type {
   ChatFileUrlResponse,
   ChatPostResponse,
 } from '@share/shared/chat'
-import type {
-  MusicMatchRequest,
-  MusicMatchResponse,
-  MusicResolveResponse,
+import {
+  MUSIC_QUEUE_MAX,
+  type MusicMatchRequest,
+  type MusicMatchResponse,
+  type MusicResolveResponse,
 } from '@share/shared/music'
 import { upload } from '@vercel/blob/client'
 import { WEB_URL } from './config'
@@ -144,7 +145,7 @@ export const musicApi = {
   resolve: (roomId: string, url: string) =>
     request<MusicResolveResponse>(
       roomId,
-      `/api/music/${roomId}/resolve?url=${encodeURIComponent(url)}`,
+      `/api/music/${roomId}/resolve?max=${MUSIC_QUEUE_MAX}&url=${encodeURIComponent(url)}`,
     ),
   match: (roomId: string, songs: MusicMatchRequest['songs']) =>
     request<MusicMatchResponse>(roomId, `/api/music/${roomId}/match`, {

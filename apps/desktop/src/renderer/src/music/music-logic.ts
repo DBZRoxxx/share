@@ -85,6 +85,15 @@ function pick(p: MusicPlayback, item: QueueItem): MusicPlayback {
   return goTo({ ...p, queue }, at)
 }
 
+/** Repeating: a new round of the queue, in a new random order while shuffling. */
+function startOver(p: MusicPlayback, random: () => number): MusicPlayback {
+  if (!p.shuffle) return goTo(p, 0)
+  const queue = shuffled(p.queue, random)
+  // Not the song that just played again, if there is another.
+  if (queue.length > 1 && queue[0] === p.queue.at(-1)) queue.push(queue.shift()!)
+  return goTo({ ...p, queue }, 0)
+}
+
 /** Adds songs at the end of the list; while shuffling, each plays at a random turn from `start` on. */
 function enqueue(
   p: MusicPlayback,
@@ -125,11 +134,13 @@ export function applyCommand(
       const added = cmd.items.filter((i) => !known.has(i.id))
       if (!added.length) return null
       const index = Math.min(p.index, p.queue.length)
-      // Full: forget songs already played first, then the newest additions.
+      // Full: forget songs already played first (repeating, they are still to
+      // play again), then the newest additions.
       const overflow = p.queue.length + added.length - MUSIC_QUEUE_MAX
-      const played = Math.min(Math.max(0, overflow), index)
+      const played = p.repeat ? 0 : Math.min(Math.max(0, overflow), index)
       const kept = p.queue.slice(played)
       const fits = added.slice(0, MUSIC_QUEUE_MAX - kept.length)
+      if (!fits.length) return null
       const at = index - played
       const queue = enqueue(p, kept, fits, current ? at + 1 : at, random)
       return current ? { ...live, queue, index: at } : goTo({ ...p, queue }, at)
@@ -145,6 +156,7 @@ export function applyCommand(
       return { ...p, positionS: clampPosition(current, cmd.positionS) }
     case 'next':
       if (current?.id !== cmd.from) return null
+      if (p.repeat && p.index + 1 >= p.queue.length) return startOver(p, random)
       return goTo(p, p.index + 1)
     case 'prev':
       if (current?.id !== cmd.from) return null
@@ -165,6 +177,9 @@ export function applyCommand(
       if (index > p.index) return { ...live, queue }
       // The current song: the next one takes its place, keeping play/pause.
       const next = queue[index]
+      if (!next && p.repeat && queue.length) {
+        return { ...startOver({ ...p, queue }, random), playing: p.playing }
+      }
       return {
         ...p,
         queue,
@@ -175,6 +190,12 @@ export function applyCommand(
     case 'shuffle':
       if (!p.queue.length || cmd.on === !!p.shuffle) return null
       return setShuffle(live, cmd.on ?? true, random)
+    case 'repeat': {
+      if (!p.queue.length || cmd.on === !!p.repeat) return null
+      const next = { ...live, repeat: cmd.on }
+      // Turned on after the end: that's asking for another round.
+      return cmd.on && !current ? startOver(next, random) : next
+    }
     case 'clear':
       return p.queue.length ? EMPTY_PLAYBACK : null
   }
@@ -275,12 +296,21 @@ export function formatTime(totalS: number): string {
  * Where the room would be `elapsedS` later if nobody touched it: songs that
  * would have ended in the meantime are skipped, like the host would have.
  */
-export function advance(p: MusicPlayback, elapsedS: number): MusicPlayback {
+export function advance(
+  p: MusicPlayback,
+  elapsedS: number,
+  random: () => number = Math.random,
+): MusicPlayback {
   if (!p.playing || elapsedS <= 0 || !currentItem(p)?.videoId) return p
   let next: MusicPlayback = { ...p, positionS: p.positionS + elapsedS }
   for (;;) {
     const item = currentItem(next)
-    if (!item) return { ...next, playing: false, positionS: 0 }
+    if (!item) {
+      if (!p.repeat) return { ...next, playing: false, positionS: 0 }
+      const round = startOver(next, random)
+      next = { ...round, positionS: round.positionS + next.positionS }
+      continue
+    }
     if (item.durationS <= 0 || next.positionS < item.durationS) return next
     const rest = next.positionS - item.durationS
     next = {

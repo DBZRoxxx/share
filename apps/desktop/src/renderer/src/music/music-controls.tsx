@@ -173,7 +173,9 @@ function RoundButton({
 export function TransportButtons() {
   const playing = useMusic((s) => !!s.room?.playing)
   const hasCurrent = useMusic((s) => !!(s.room && currentItem(s.room)))
-  const hasNext = useMusic((s) => !!s.room && s.room.index + 1 < s.room.queue.length)
+  const hasNext = useMusic(
+    (s) => !!s.room && (!!s.room.repeat || s.room.index + 1 < s.room.queue.length),
+  )
   const hasQueue = useMusic((s) => !!s.room?.queue.length)
   return (
     <div className="flex items-center gap-1">

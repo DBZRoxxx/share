@@ -139,6 +139,60 @@ describe('applyCommand', () => {
     expect(applyCommand(on, { op: 'clear' }, 0)!.shuffle).toBeFalsy()
   })
 
+  const repeating = (list: string[], index = 0) =>
+    applyCommand(playing(list, index), { op: 'repeat', on: true }, 5)!
+
+  it('starts over after the last song while repeating', () => {
+    const p = repeating(['1', '2'], 1)
+    expect(p).toMatchObject({ index: 1, positionS: 5, playing: true, repeat: true })
+    const next = applyCommand(p, { op: 'next', from: '2' }, 200)!
+    expect(next).toMatchObject({ index: 0, positionS: 0, playing: true })
+    const off = applyCommand(p, { op: 'repeat', on: false }, 5)!
+    expect(applyCommand(off, { op: 'next', from: '2' }, 200)!.playing).toBe(false)
+    expect(applyCommand(p, { op: 'repeat', on: true }, 5)).toBeNull()
+    expect(applyCommand(EMPTY_PLAYBACK, { op: 'repeat', on: true }, 0)).toBeNull()
+    expect(applyCommand(p, { op: 'clear' }, 0)!.repeat).toBeFalsy()
+  })
+
+  it('repeats a queue of one song', () => {
+    const next = applyCommand(repeating(['1']), { op: 'next', from: '1' }, 200)!
+    expect(next).toMatchObject({ index: 0, positionS: 0, playing: true })
+  })
+
+  it('draws a new order each round while shuffling, without repeating a song in a row', () => {
+    for (const random of [() => 0, () => 0.3, () => 0.6, () => 0.999]) {
+      let p = applyCommand(shuffling(), { op: 'repeat', on: true }, 0)!
+      for (const from of ['1', '3', '4', '2']) p = applyCommand(p, { op: 'next', from }, 0, random)!
+      expect(p).toMatchObject({ index: 0, playing: true })
+      expect(currentItem(p)?.id).not.toBe('2')
+      expect(ids(p.queue).sort()).toEqual(['1', '2', '3', '4'])
+      expect(ids(listedQueue(p))).toEqual(['1', '2', '3', '4'])
+    }
+  })
+
+  it('turning repeat on after the end starts the queue again', () => {
+    const over = applyCommand(playing(['1', '2'], 1), { op: 'next', from: '2' }, 0)!
+    const p = applyCommand(over, { op: 'repeat', on: true }, 0)!
+    expect(p).toMatchObject({ index: 0, playing: true })
+  })
+
+  it('goes back to the first song when the last one is removed while repeating', () => {
+    const p = applyCommand(repeating(['1', '2'], 1), { op: 'remove', itemId: '2' }, 5)!
+    expect(p).toMatchObject({ index: 0, playing: true, positionS: 0 })
+    const none = applyCommand(repeating(['1']), { op: 'remove', itemId: '1' }, 5)!
+    expect(none).toMatchObject({ queue: [], playing: false })
+  })
+
+  it('keeps played songs in a full queue while repeating', () => {
+    const list = Array.from({ length: MUSIC_QUEUE_MAX - 1 }, (_, i) => `q${i}`)
+    const p = repeating(list, 5)
+    const next = applyCommand(p, { op: 'add', items: [item('x'), item('y')] }, 0)!
+    expect(next.queue).toHaveLength(MUSIC_QUEUE_MAX)
+    expect(next.queue[0]!.id).toBe('q0')
+    expect(next.queue.at(-1)!.id).toBe('x')
+    expect(applyCommand(next, { op: 'add', items: [item('z')] }, 0)).toBeNull()
+  })
+
   it('queues behind what is playing, from where it really is', () => {
     const p = applyCommand(playing(['1']), { op: 'add', items: [item('2')] }, 57)!
     expect(p.queue.map((i) => i.id)).toEqual(['1', '2'])
@@ -325,6 +379,15 @@ describe('timing', () => {
 })
 
 describe('advance', () => {
+  it('goes round the queue while repeating', () => {
+    const p = { ...playing(['1', '2'], 1, 190), repeat: true }
+    expect(advance(p, 30)).toMatchObject({ index: 0, playing: true, positionS: 20 })
+    expect(advance({ ...playing(['1'], 0, 0), repeat: true }, 450)).toMatchObject({
+      index: 0,
+      positionS: 50,
+    })
+  })
+
   it('moves the position along the queue as the host would have', () => {
     const p = playing(['1', '2', '3'], 0, 190)
     expect(advance(p, 5)).toMatchObject({ index: 0, positionS: 195 })

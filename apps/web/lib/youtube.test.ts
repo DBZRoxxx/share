@@ -104,6 +104,8 @@ describe('resolveLink', () => {
     const { fetchFn } = fakeApi(list, Object.fromEntries(list.map((id) => [id, raw(id)])))
     const res = await resolveLink('key', { listId: 'PLx' }, fetchFn)
     expect(res.items).toHaveLength(200)
+    const more = await resolveLink('key', { listId: 'PLx' }, fetchFn, 420)
+    expect(more.items).toHaveLength(420)
   })
 
   it('starts a playlist at the linked video', async () => {
