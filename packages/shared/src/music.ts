@@ -13,7 +13,9 @@ import { z } from 'zod'
 
 export const TOPIC_MUSIC = 'share.music'
 /** Items kept in a room's queue (already played ones included, for "previous"). */
-export const MUSIC_QUEUE_MAX = 200
+export const MUSIC_QUEUE_MAX = 500
+/** The same in apps before v0.37, which refuse anything longer. */
+export const MUSIC_QUEUE_MAX_OLD = 200
 /** How far (seconds) a player may drift from the room before it seeks back. */
 export const MUSIC_DRIFT_MAX_S = 1.5
 /** How often the host tells the room where playback is, while playing. */
@@ -181,7 +183,7 @@ export interface MusicMatchResponse {
   matches: MusicMatch[]
 }
 
-/** GET /api/music/[room]/resolve?url= */
+/** GET /api/music/[room]/resolve?url=&max= (`max`: how many songs the app takes) */
 export interface MusicResolveResponse {
   items: MusicEntry[]
   /** Left out: private, removed or not allowed in other sites, or no match on YouTube. */
@@ -189,7 +191,7 @@ export interface MusicResolveResponse {
   playlistTitle?: string
   /** Missing means YouTube. */
   source?: MusicSource
-  /** The Spotify list may go on: only its first songs can be read. */
+  /** The Spotify list goes on, or may: only its first songs are here. */
   truncated?: boolean
 }
 
@@ -227,6 +229,8 @@ export const musicPlaybackSchema = z.object({
    * then the order they play, and each item's `order` its place in the list.
    */
   shuffle: z.boolean().optional(),
+  /** After the last song the queue starts over (missing from older apps: off). */
+  repeat: z.boolean().optional(),
 })
 
 export type MusicPlayback = z.infer<typeof musicPlaybackSchema>
@@ -273,6 +277,7 @@ export const musicCommandSchema = z.discriminatedUnion('op', [
    * Without `on` (apps before v0.36): on, with a new draw.
    */
   z.object({ op: z.literal('shuffle'), on: z.boolean().optional() }),
+  z.object({ op: z.literal('repeat'), on: z.boolean() }),
   z.object({ op: z.literal('clear') }),
 ])
 
@@ -302,6 +307,13 @@ export function parseMusicMessage(raw: string): MusicMessage | null {
   } catch {
     return null
   }
+}
+
+/** How many songs to answer an app with; old ones don't say, and take fewer. */
+export function musicListMax(param: string | null): number {
+  const max = Number(param)
+  if (!Number.isInteger(max) || max < 1) return MUSIC_QUEUE_MAX_OLD
+  return Math.min(max, MUSIC_QUEUE_MAX)
 }
 
 /** The item playing now, if any. */

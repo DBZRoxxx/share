@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  musicListMax,
   parseMusicLink,
   parseMusicMessage,
   parseSpotifyLink,
@@ -151,5 +152,15 @@ describe('parseMusicMessage', () => {
     expect(parseMusicMessage('{"v":1,"t":"cmd","cmd":{"op":"explode"}}')).toBeNull()
     const bad = { v: 1, t: 'cmd', cmd: { op: 'add', items: [{ ...item, videoId: 'x' }] } }
     expect(parseMusicMessage(JSON.stringify(bad))).toBeNull()
+  })
+})
+
+describe('musicListMax', () => {
+  it('keeps old apps, which do not say, at their limit', () => {
+    expect(musicListMax(null)).toBe(200)
+    expect(musicListMax('abc')).toBe(200)
+    expect(musicListMax('-1')).toBe(200)
+    expect(musicListMax('500')).toBe(500)
+    expect(musicListMax('9999')).toBe(500)
   })
 })

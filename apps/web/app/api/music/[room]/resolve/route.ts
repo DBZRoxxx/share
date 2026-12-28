@@ -3,6 +3,7 @@ import {
   MUSIC_CHANNEL_MAX,
   MUSIC_MATCH_BATCH,
   MUSIC_TITLE_MAX,
+  musicListMax,
   parseMusicLink,
   type MusicEntry,
   type MusicResolveResponse,
@@ -36,10 +37,10 @@ export function OPTIONS() {
  * A Spotify link's songs. Only the first ones get their video here; the app
  * asks for the others (../match) when their turn is near.
  */
-async function resolveSpotify(key: string, link: SpotifyLink) {
+async function resolveSpotify(key: string, link: SpotifyLink, max: number) {
   let content
   try {
-    content = await fetchSpotify(link)
+    content = await fetchSpotify(link, max)
   } catch (error) {
     console.error('[music] spotify read failed', error)
     return json<ErrorResponse>({ error: 'Não foi possível consultar o Spotify agora' }, 502)
@@ -101,13 +102,15 @@ export async function GET(request: Request, { params }: Params) {
   const caller = await verifyRoomToken(request, (await params).room, CORS)
   if (caller instanceof Response) return caller
 
-  const link = parseMusicLink(new URL(request.url).searchParams.get('url') ?? '')
+  const query = new URL(request.url).searchParams
+  const max = musicListMax(query.get('max'))
+  const link = parseMusicLink(query.get('url') ?? '')
   if (!link)
     return json<ErrorResponse>({ error: 'Isso não parece um link do YouTube ou do Spotify' }, 400)
 
   try {
-    if (link.source === 'spotify') return await resolveSpotify(key, link)
-    const res = await resolveLink(key, link)
+    if (link.source === 'spotify') return await resolveSpotify(key, link, max)
+    const res = await resolveLink(key, link, fetch, max)
     if (!res.items.length) {
       return json<ErrorResponse>(
         {

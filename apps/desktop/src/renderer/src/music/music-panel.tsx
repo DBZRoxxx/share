@@ -1,6 +1,6 @@
 import { parseMusicLink, type QueueItem } from '@share/shared/music'
-import { Loader2, Music, Play, Shuffle, Trash2 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { Loader2, Music, Play, Repeat, Shuffle, Trash2 } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input, Tooltip } from '@/components/ui/primitives'
@@ -29,6 +29,7 @@ export function MusicPanel() {
   const queue = useMusic((s) => s.room?.queue ?? NO_ITEMS)
   const index = useMusic((s) => s.room?.index ?? 0)
   const shuffle = useMusic((s) => !!s.room?.shuffle)
+  const repeat = useMusic((s) => !!s.room?.repeat)
   const list = useMemo(() => {
     const turns = new Map(queue.map((q, turn) => [q.id, turn]))
     return listedQueue({ queue, shuffle }).map((q) => ({ item: q, turn: turns.get(q.id)! }))
@@ -109,40 +110,39 @@ export function MusicPanel() {
               <h3 className="text-muted text-xs font-semibold tracking-wide uppercase">
                 Fila {upcoming > 0 && <span className="font-normal">· {upcoming} a seguir</span>}
               </h3>
-              <div className="flex items-center gap-2">
-                <Tooltip
-                  content={
-                    shuffle
-                      ? 'Reprodução aleatória ligada, para todos. Clique para desligar'
-                      : 'Ligar a reprodução aleatória, para todos'
-                  }
+              <Tooltip content="Para a música para todos e esvazia a fila">
+                <button
+                  type="button"
+                  onClick={musicActions.clear}
+                  className="text-muted hover:text-danger text-xs"
                 >
-                  <button
-                    type="button"
-                    aria-label="Reprodução aleatória"
-                    aria-pressed={shuffle}
-                    onClick={musicActions.toggleShuffle}
-                    className={cn(
-                      'flex items-center gap-1.5 rounded-lg p-1.5 text-xs transition-colors',
-                      shuffle
-                        ? 'bg-accent/15 text-accent hover:bg-accent/25 font-medium'
-                        : 'text-muted hover:bg-surface-2 hover:text-fg',
-                    )}
-                  >
-                    <Shuffle className="size-4" />
-                    {shuffle && 'Aleatória'}
-                  </button>
-                </Tooltip>
-                <Tooltip content="Para a música para todos e esvazia a fila">
-                  <button
-                    type="button"
-                    onClick={musicActions.clear}
-                    className="text-muted hover:text-danger text-xs"
-                  >
-                    Limpar
-                  </button>
-                </Tooltip>
-              </div>
+                  Limpar
+                </button>
+              </Tooltip>
+            </div>
+            <div className="mb-2 flex gap-2 px-1">
+              <ModeButton
+                icon={<Shuffle />}
+                label="Aleatória"
+                on={shuffle}
+                hint={
+                  shuffle
+                    ? 'Reprodução aleatória ligada, para todos. Clique para desligar'
+                    : 'Ligar a reprodução aleatória, para todos'
+                }
+                onClick={musicActions.toggleShuffle}
+              />
+              <ModeButton
+                icon={<Repeat />}
+                label="Repetir"
+                on={repeat}
+                hint={
+                  repeat
+                    ? 'A fila recomeça depois da última, para todos. Clique para desligar'
+                    : 'Recomeçar a fila depois da última, para todos'
+                }
+                onClick={musicActions.toggleRepeat}
+              />
             </div>
             <ul aria-label="Fila de músicas" className="flex flex-col">
               {list.map(({ item: q, turn }) => (
@@ -167,6 +167,40 @@ export function MusicPanel() {
         }}
       />
     </>
+  )
+}
+
+/** Turns a mode of the queue on or off; lit while it is on. */
+function ModeButton({
+  icon,
+  label,
+  hint,
+  on,
+  onClick,
+}: {
+  icon: ReactNode
+  label: string
+  hint: string
+  on: boolean
+  onClick: () => void
+}) {
+  return (
+    <Tooltip content={hint}>
+      <button
+        type="button"
+        aria-pressed={on}
+        onClick={onClick}
+        className={cn(
+          'flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium transition-colors [&_svg]:size-4',
+          on
+            ? 'bg-accent/15 text-accent hover:bg-accent/25'
+            : 'bg-surface-2 text-muted hover:bg-surface-3 hover:text-fg',
+        )}
+      >
+        {icon}
+        {label}
+      </button>
+    </Tooltip>
   )
 }
 

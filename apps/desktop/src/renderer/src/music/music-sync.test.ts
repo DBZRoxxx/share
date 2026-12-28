@@ -58,6 +58,21 @@ describe('shuffle', () => {
   })
 })
 
+describe('repeat', () => {
+  it('takes out videos that cannot play instead of trying them forever', () => {
+    useMusic.getState().reset()
+    const sync = new MusicSync(fakeRoom(), find)
+    sync.command({ op: 'add', items: [1, 2].map((n) => ({ ...song(n), videoId: videoId(n) })) })
+    sync.command({ op: 'repeat', on: true })
+    expect(takeMusicSnapshot()?.playback.repeat).toBe(true)
+    sync.failed(videoId(1), 'x')
+    expect(room().queue.map((i) => i.id)).toEqual(['q2'])
+    sync.failed(videoId(2), 'x')
+    expect(room()).toMatchObject({ queue: [], playing: false })
+    sync.dispose()
+  })
+})
+
 describe('looking up Spotify songs', () => {
   let sync: MusicSync
   const start = (match: MatchSongs) => {

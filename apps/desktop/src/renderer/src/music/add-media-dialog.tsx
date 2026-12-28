@@ -120,7 +120,7 @@ export function AddMediaDialog({
                 )}
                 {res.truncated && (
                   <p className="text-warning mt-0.5 text-xs">
-                    Só dá para ler as 100 primeiras músicas de uma lista do Spotify.
+                    Entram só as {res.items.length} primeiras: a lista pode ter mais músicas.
                   </p>
                 )}
                 {spotify && (
