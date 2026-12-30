@@ -1,5 +1,7 @@
+import { slugKey } from '@share/shared/sheet-import'
 import { FormulaError, formulaRefs, parseFormula } from '@share/shared/sheet-formula'
 import {
+  cellDefault,
   evaluateSheet,
   FIELD_LABEL,
   FIELD_TYPES,
@@ -7,7 +9,10 @@ import {
   initialData,
   KEY_PATTERN,
   layoutProblem,
+  LIST_COLUMNS_MAX,
   LIST_ROWS_MAX,
+  LIST_TEXT_MAX,
+  listColumns,
   SHEET_FIELDS_MAX,
   SHEET_PAGES_MAX,
   SHEET_SIZES,
@@ -16,7 +21,10 @@ import {
   type CharacterData,
   type FieldType,
   type FieldValue,
+  type ListCell,
+  type ListColumn,
   type ListItem,
+  type SelectOption,
   type SheetField,
   type SheetLayout,
   type SheetTemplate,
@@ -44,7 +52,17 @@ import { sheetApi } from '@/lib/sheet-api'
 import { cn } from '@/lib/utils'
 import { useNav } from '@/stores/nav'
 import { useSheets } from '@/stores/sheets'
-import { clamp, copyField, freeKey, keyFromLabel, moveFields, newItems } from './arrange'
+import {
+  clamp,
+  copyField,
+  freeKey,
+  keyFromLabel,
+  moveFields,
+  newColumn,
+  newItems,
+  replaceColumn,
+  withDefault,
+} from './arrange'
 import { isFaithful, useSheetBackgrounds } from './backgrounds'
 import { BAR_COLOR, boxStyle, FieldBody, SheetPaper, textPx } from './sheet-view'
 
@@ -1056,7 +1074,7 @@ function Properties({
           hint={
             keyError ??
             (f.type === 'list' && f.items
-              ? 'Nas fórmulas, use a chave de cada linha.'
+              ? 'Nas fórmulas, use a chave de cada linha e coluna.'
               : `Nas fórmulas: @${f.key}${f.type === 'attribute' ? `, @${f.key}_mod` : f.type === 'resource' ? `, @${f.key}_max` : ''}`)
           }
         >
@@ -1184,7 +1202,7 @@ function Properties({
       )}
       {f.type === 'list' && <ListRows field={f} layout={layout} onChange={onChange} />}
       {f.type === 'select' && (
-        <OptionsEditor field={f} onChange={(options) => onChange({ options })} />
+        <OptionsEditor options={f.options} onChange={(options) => onChange({ options })} />
       )}
 
       {f.type !== 'title' && f.type !== 'roll' && (
@@ -1369,7 +1387,13 @@ function BarColor({
 
 type ListField = Extract<SheetField, { type: 'list' }>
 
-/** A list's lines: blank ones to write on, or named ones with a number and a key each. */
+/** Whether any formula or roll of the sheet refers to a key that passes the test. */
+const refersTo = (layout: SheetLayout, test: (ref: string) => boolean) =>
+  layout.fields.some((o) =>
+    Object.values(o).some((v) => typeof v === 'string' && formulaRefs(v).some(test)),
+  )
+
+/** A list's lines: blank ones to write on, or named ones with columns. */
 function ListRows({
   field: f,
   layout,
@@ -1379,46 +1403,112 @@ function ListRows({
   layout: SheetLayout
   onChange: (patch: Partial<ListField>) => void
 }) {
-  const items = f.items
+  const { items } = f
+  const columns = listColumns(f)
+  /** Changes the columns; the first time, the plain number gets its heading. */
+  const setColumns = (next: ListColumn[], patch: Partial<ListField> = {}) =>
+    onChange({ nameLabel: f.nameLabel ?? 'Nome', columns: next, ...patch })
   return (
     <>
       <label className="flex items-center justify-between gap-3 text-sm">
-        Linhas com nome e número
+        Linhas com nome e colunas
         <Switch
           checked={!!items}
-          onCheckedChange={(on) => onChange({ items: on ? newItems(layout, f.rows) : undefined })}
+          onCheckedChange={(on) =>
+            onChange(
+              on
+                ? {
+                    items: newItems(layout, f.rows),
+                    columns: [{ key: 'valor', label: 'Valor', type: 'number' }],
+                    nameLabel: 'Nome',
+                  }
+                : { items: undefined, columns: undefined, nameLabel: undefined },
+            )
+          }
         />
       </label>
       {items ? (
-        <div className="flex flex-col gap-2">
-          <p className="text-muted text-xs">
-            Nome, valor inicial e chave de cada linha. O jogador muda só o número.
-          </p>
-          {items.map((item, i) => (
-            <ItemEditor
-              key={i}
-              item={item}
-              n={i + 1}
-              layout={layout}
-              canRemove={items.length > 1}
-              onChange={(patch) =>
-                onChange({ items: items.map((o, j) => (j === i ? { ...o, ...patch } : o)) })
+        <>
+          <div className="flex flex-col gap-2">
+            <p className="text-sm font-medium">Colunas</p>
+            {f.columns && (
+              <Input
+                aria-label="Título da coluna dos nomes"
+                className="h-8 px-2 text-xs"
+                value={f.nameLabel ?? ''}
+                maxLength={60}
+                placeholder="Título da coluna dos nomes"
+                onChange={(e) => onChange({ nameLabel: e.target.value })}
+              />
+            )}
+            {columns.map((column, i) => (
+              <ColumnEditor
+                key={i}
+                column={column}
+                n={i + 1}
+                columns={columns}
+                layout={layout}
+                example={items[0]!.key}
+                onChange={(next) =>
+                  setColumns(
+                    columns.map((c, j) => (j === i ? next : c)),
+                    { items: replaceColumn(items, column, next) },
+                  )
+                }
+                onRemove={() =>
+                  setColumns(
+                    columns.filter((_, j) => j !== i),
+                    { items: replaceColumn(items, column, null) },
+                  )
+                }
+              />
+            ))}
+            <Button
+              size="sm"
+              variant="ghost"
+              className="self-start"
+              disabled={columns.length >= LIST_COLUMNS_MAX}
+              onClick={() =>
+                setColumns([
+                  // A list from before columns: its number gets a heading now.
+                  ...(f.columns ?? columns.map((c) => ({ ...c, label: 'Valor' }))),
+                  newColumn(columns),
+                ])
               }
-              onRemove={() => onChange({ items: items.filter((_, j) => j !== i) })}
-            />
-          ))}
-          <Button
-            size="sm"
-            variant="ghost"
-            className="self-start"
-            disabled={items.length >= LIST_ROWS_MAX}
-            onClick={() =>
-              onChange({ items: [...items, ...newItems(layout, 1, items.length + 1)] })
-            }
-          >
-            <Plus /> Linha
-          </Button>
-        </div>
+            >
+              <Plus /> Coluna
+            </Button>
+          </div>
+          <div className="flex flex-col gap-2">
+            <p className="text-sm font-medium">Linhas</p>
+            <p className="text-muted text-xs">
+              Nome, chave e o que cada coluna tem no começo. O jogador muda só as colunas.
+            </p>
+            {items.map((item, i) => (
+              <ItemEditor
+                key={i}
+                item={item}
+                n={i + 1}
+                columns={columns}
+                layout={layout}
+                canRemove={items.length > 1}
+                onChange={(next) => onChange({ items: items.map((o, j) => (j === i ? next : o)) })}
+                onRemove={() => onChange({ items: items.filter((_, j) => j !== i) })}
+              />
+            ))}
+            <Button
+              size="sm"
+              variant="ghost"
+              className="self-start"
+              disabled={items.length >= LIST_ROWS_MAX}
+              onClick={() =>
+                onChange({ items: [...items, ...newItems(layout, 1, items.length + 1)] })
+              }
+            >
+              <Plus /> Linha
+            </Button>
+          </div>
+        </>
       ) : (
         <Field label="Linhas">
           <Input
@@ -1436,9 +1526,186 @@ function ListRows({
   )
 }
 
+/** A small key input: refuses bad and taken keys, and applies the key on leaving. */
+function KeyInput({
+  label,
+  value,
+  prefix,
+  taken,
+  onChange,
+}: {
+  label: string
+  value: string
+  prefix: string
+  taken: (key: string) => boolean
+  onChange: (key: string) => void
+}) {
+  /** What is being typed; null when not editing (shows `value`). */
+  const [typing, setTyping] = useState<string | null>(null)
+  const error =
+    typing === null || typing === value
+      ? null
+      : !KEY_PATTERN.test(typing)
+        ? 'Letras minúsculas, números e _ (começa com letra)'
+        : taken(typing)
+          ? 'Esta chave já está em uso'
+          : null
+  const commit = () => {
+    if (typing !== null && !error && typing !== value) onChange(typing)
+    setTyping(null)
+  }
+  return (
+    <div className="min-w-0 flex-1">
+      <div className="flex items-center gap-1">
+        <span className="text-muted max-w-24 truncate font-mono text-xs">{prefix}</span>
+        <Input
+          aria-label={label}
+          className={cn('h-8 min-w-0 flex-1 px-2 font-mono text-xs', error && 'border-danger')}
+          value={typing ?? value}
+          maxLength={32}
+          spellCheck={false}
+          aria-invalid={!!error}
+          onChange={(e) => setTyping(e.target.value.toLowerCase())}
+          onBlur={commit}
+          onKeyDown={(e) => e.key === 'Enter' && commit()}
+        />
+      </div>
+      {error && <p className="text-danger mt-1 text-xs">{error}</p>}
+    </div>
+  )
+}
+
+/**
+ * The name of a new line or column. The first name it gets also names its key
+ * (`onFirstName`); later ones do not, since characters are saved by key.
+ */
+function NameInput({
+  label,
+  value,
+  isNew,
+  onChange,
+  onFirstName,
+}: {
+  label: string
+  value: string
+  /** It still has the name and the key it was created with. */
+  isNew: boolean
+  onChange: (value: string) => void
+  onFirstName: () => void
+}) {
+  const unnamed = useRef<string | null>(null)
+  const commit = () => {
+    if (unnamed.current === null || !value.trim() || value === unnamed.current) return
+    unnamed.current = null
+    onFirstName()
+  }
+  return (
+    <Input
+      aria-label={label}
+      className="h-8 min-w-0 flex-1 px-2 text-xs"
+      value={value}
+      maxLength={60}
+      onFocus={(e) => {
+        unnamed.current = isNew ? value : null
+        if (isNew) e.target.select()
+      }}
+      onChange={(e) => onChange(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => e.key === 'Enter' && commit()}
+    />
+  )
+}
+
+const COLUMN_TYPES = [
+  { value: 'number', label: 'Número' },
+  { value: 'text', label: 'Texto' },
+  { value: 'select', label: 'Escolha' },
+]
+
+function ColumnEditor({
+  column,
+  n,
+  columns,
+  layout,
+  example,
+  onChange,
+  onRemove,
+}: {
+  column: ListColumn
+  n: number
+  columns: ListColumn[]
+  layout: SheetLayout
+  /** An item's key, to show how formulas name a cell. */
+  example: string
+  onChange: (column: ListColumn) => void
+  onRemove: () => void
+}) {
+  const taken = (key: string) => columns.some((c) => c !== column && c.key === key)
+  const retype = (type: string) => {
+    const { key, label } = column
+    if (type === 'select')
+      onChange({ key, label, type, options: [{ label: 'Opção 1' }, { label: 'Opção 2' }] })
+    else if (type === 'number' || type === 'text') onChange({ key, label, type })
+  }
+  return (
+    <div className="border-border flex flex-col gap-1.5 rounded-lg border p-2">
+      <div className="flex items-center gap-1.5">
+        <NameInput
+          label={`Nome da coluna ${n}`}
+          value={column.label}
+          isNew={/^Coluna \d+$/.test(column.label) && /^coluna_\d+$/.test(column.key)}
+          onChange={(label) => onChange({ ...column, label })}
+          onFirstName={() => {
+            const key = slugKey(column.label)
+            if (!taken(key) && !refersTo(layout, (ref) => ref.endsWith(`_${column.key}`)))
+              onChange({ ...column, key })
+          }}
+        />
+        <div className="w-28 shrink-0">
+          <Select
+            aria-label={`Tipo da coluna ${n}`}
+            value={column.type}
+            onValueChange={retype}
+            options={COLUMN_TYPES}
+            className="h-8 text-xs"
+          />
+        </div>
+      </div>
+      <div className="flex items-start gap-1.5">
+        <KeyInput
+          label={`Chave da coluna ${n}`}
+          prefix={`@${example}_`}
+          value={column.key}
+          taken={taken}
+          onChange={(key) => onChange({ ...column, key })}
+        />
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          aria-label={`Tirar coluna ${n}`}
+          disabled={columns.length <= 1}
+          onClick={onRemove}
+        >
+          <Minus />
+        </Button>
+      </div>
+      {column.type === 'text' && (
+        <p className="text-muted text-xs">As fórmulas não leem colunas de texto.</p>
+      )}
+      {column.type === 'select' && (
+        <OptionsEditor
+          options={column.options}
+          onChange={(options) => onChange({ ...column, options })}
+        />
+      )}
+    </div>
+  )
+}
+
 function ItemEditor({
   item,
   n,
+  columns,
   layout,
   canRemove,
   onChange,
@@ -1446,81 +1713,25 @@ function ItemEditor({
 }: {
   item: ListItem
   n: number
+  columns: ListColumn[]
   layout: SheetLayout
   canRemove: boolean
-  onChange: (patch: Partial<ListItem>) => void
+  onChange: (item: ListItem) => void
   onRemove: () => void
 }) {
-  /** What is being typed in the key and the number; null when not editing. */
-  const [key, setKey] = useState<string | null>(null)
-  const [number, setNumber] = useState<string | null>(null)
-  /** The line had never been named when its name got the focus. */
-  const unnamed = useRef(false)
-  const taken = (k: string) => k !== item.key && layout.fields.some((o) => fieldKeys(o).includes(k))
-  const keyError =
-    key === null
-      ? null
-      : !KEY_PATTERN.test(key)
-        ? 'Letras minúsculas, números e _ (começa com letra)'
-        : taken(key)
-          ? 'Outro campo já usa esta chave'
-          : null
-  const commitKey = () => {
-    if (key !== null && !keyError && key !== item.key) onChange({ key })
-    setKey(null)
-  }
-  /** The first name given to a line also names its key, unless a formula already uses it. */
-  const nameKey = () => {
-    if (!unnamed.current || !item.label.trim() || /^Linha \d+$/.test(item.label)) return
-    unnamed.current = false
-    const used = layout.fields.some((o) =>
-      Object.values(o).some((v) => typeof v === 'string' && formulaRefs(v).includes(item.key)),
-    )
-    if (!used) onChange({ key: keyFromLabel(layout, item.label) })
-  }
   return (
     <div className="border-border flex flex-col gap-1.5 rounded-lg border p-2">
       <div className="flex items-center gap-1.5">
-        <Input
-          aria-label={`Nome da linha ${n}`}
-          className="h-8 min-w-0 flex-1 px-2 text-xs"
+        <NameInput
+          label={`Nome da linha ${n}`}
           value={item.label}
-          maxLength={60}
-          onFocus={(e) => {
-            unnamed.current = /^Linha \d+$/.test(item.label) && /^linha_\d+$/.test(item.key)
-            if (unnamed.current) e.target.select()
+          isNew={/^Linha \d+$/.test(item.label) && /^linha_\d+$/.test(item.key)}
+          onChange={(label) => onChange({ ...item, label })}
+          onFirstName={() => {
+            const mine = (ref: string) => ref === item.key || ref.startsWith(`${item.key}_`)
+            if (!refersTo(layout, mine))
+              onChange({ ...item, key: keyFromLabel(layout, item.label) })
           }}
-          onChange={(e) => onChange({ label: e.target.value })}
-          onBlur={nameKey}
-          onKeyDown={(e) => e.key === 'Enter' && nameKey()}
-        />
-        <Input
-          aria-label={`Valor inicial da linha ${n}`}
-          className="h-8 w-14 shrink-0 px-2 text-xs"
-          inputMode="numeric"
-          placeholder="0"
-          value={number ?? item.default ?? ''}
-          onChange={(e) => {
-            const raw = e.target.value.replace(',', '.')
-            setNumber(raw)
-            if (raw.trim() === '') onChange({ default: undefined })
-            else if (/^-?\d+(\.\d+)?$/.test(raw.trim())) onChange({ default: Number(raw) })
-          }}
-          onBlur={() => setNumber(null)}
-        />
-      </div>
-      <div className="flex items-center gap-1.5">
-        <span className="text-muted text-xs">@</span>
-        <Input
-          aria-label={`Chave da linha ${n}`}
-          className={cn('h-8 min-w-0 flex-1 px-2 font-mono text-xs', keyError && 'border-danger')}
-          value={key ?? item.key}
-          maxLength={32}
-          spellCheck={false}
-          aria-invalid={!!keyError}
-          onChange={(e) => setKey(e.target.value.toLowerCase())}
-          onBlur={commitKey}
-          onKeyDown={(e) => e.key === 'Enter' && commitKey()}
         />
         <Button
           size="icon-sm"
@@ -1532,19 +1743,91 @@ function ItemEditor({
           <Minus />
         </Button>
       </div>
-      {keyError && <p className="text-danger text-xs">{keyError}</p>}
+      <KeyInput
+        label={`Chave da linha ${n}`}
+        prefix="@"
+        value={item.key}
+        taken={(key) => layout.fields.some((o) => fieldKeys(o).includes(key))}
+        onChange={(key) => onChange({ ...item, key })}
+      />
+      <div className="grid grid-cols-2 gap-1.5">
+        {columns.map((column) => (
+          <label key={column.key} className="flex min-w-0 flex-col gap-0.5">
+            <span className="text-muted truncate text-[10px]">
+              {column.label || 'Valor inicial'}
+            </span>
+            <DefaultInput
+              column={column}
+              label={`${column.label || 'Valor inicial'} da linha ${n}`}
+              value={cellDefault(item, column)}
+              onChange={(value) => onChange(withDefault(item, column.key, value))}
+            />
+          </label>
+        ))}
+      </div>
     </div>
   )
 }
 
-function OptionsEditor({
-  field,
+/** What a line starts with in one column. */
+function DefaultInput({
+  column,
+  label,
+  value,
   onChange,
 }: {
-  field: Extract<SheetField, { type: 'select' }>
-  onChange: (options: { label: string; value?: number }[]) => void
+  column: ListColumn
+  label: string
+  value: ListCell
+  onChange: (value: ListCell | undefined) => void
 }) {
-  const options = field.options
+  /** The number being typed; null when not editing. */
+  const [typing, setTyping] = useState<string | null>(null)
+  if (column.type === 'select')
+    return (
+      <Select
+        aria-label={label}
+        value={String(value)}
+        onValueChange={(v) => onChange(Number(v) || undefined)}
+        options={column.options.map((o, i) => ({ value: String(i), label: o.label }))}
+        className="h-8 text-xs"
+      />
+    )
+  if (column.type === 'text')
+    return (
+      <Input
+        aria-label={label}
+        className="h-8 px-2 text-xs"
+        value={value}
+        maxLength={LIST_TEXT_MAX}
+        onChange={(e) => onChange(e.target.value || undefined)}
+      />
+    )
+  return (
+    <Input
+      aria-label={label}
+      className="h-8 px-2 text-xs"
+      inputMode="numeric"
+      placeholder="0"
+      value={typing ?? (value || '')}
+      onChange={(e) => {
+        const raw = e.target.value.replace(',', '.')
+        setTyping(raw)
+        if (raw.trim() === '') onChange(undefined)
+        else if (/^-?\d+(\.\d+)?$/.test(raw.trim())) onChange(Number(raw))
+      }}
+      onBlur={() => setTyping(null)}
+    />
+  )
+}
+
+function OptionsEditor({
+  options,
+  onChange,
+}: {
+  options: SelectOption[]
+  onChange: (options: SelectOption[]) => void
+}) {
   const set = (i: number, patch: Partial<{ label: string; value?: number }>) =>
     onChange(options.map((o, j) => (j === i ? { ...o, ...patch } : o)))
   return (

@@ -1,13 +1,17 @@
 import {
   isComputed,
-  listNumber,
-  listNumbers,
+  LIST_TEXT_MAX,
+  listCell,
+  listColumns,
+  resourceValue,
   rollExpression,
   type FieldType,
   type FieldValue,
-  type ListItem,
+  type ListCell,
+  type ListColumn,
   type SheetField,
   type SheetNumbers,
+  withCell,
 } from '@share/shared/sheet'
 import { Dices, ImagePlus, Minus, Plus } from 'lucide-react'
 import { useRef, useState, type CSSProperties, type ReactNode } from 'react'
@@ -294,7 +298,7 @@ export function FieldBody({
     }
 
     case 'resource': {
-      const obj = value && typeof value === 'object' && !Array.isArray(value) ? value : null
+      const obj = resourceValue(value)
       const current = obj?.value ?? 0
       const max = f.max ? (numbers[`${f.key}_max`] ?? 0) : (obj?.max ?? 0)
       const set = (next: { value?: number; max?: number }) =>
@@ -425,26 +429,17 @@ export function FieldBody({
         return (
           <div className="border-ink/40 flex h-full flex-col rounded-sm border px-[1.5%] py-[1%]">
             {labelEl()}
-            <div className="flex min-h-0 flex-1 flex-col" style={{ fontSize: text * 0.9 }}>
-              {f.items.map((item) => (
-                <div
-                  key={item.key}
-                  className="border-ink/25 flex min-h-0 flex-1 items-center gap-[2%] border-b leading-tight last:border-b-0"
-                >
-                  <span className="min-w-0 flex-1 truncate" style={{ textAlign: align }}>
-                    {item.label}
-                  </span>
-                  <ItemNumber
-                    item={item}
-                    value={value}
-                    preview={preview}
-                    disabled={!editable}
-                    className={cn(inputClass, 'w-[5ch] shrink-0 text-right font-semibold')}
-                    onChange={handlers.onChange}
-                  />
-                </div>
-              ))}
-            </div>
+            <ListTable
+              field={f}
+              value={value}
+              fontSize={text * 0.9}
+              headSize={label}
+              align={align}
+              editable={editable}
+              preview={preview}
+              inputClass={inputClass}
+              onChange={handlers.onChange}
+            />
           </div>
         )
       }
@@ -635,7 +630,7 @@ function BareFieldBody({
     }
 
     case 'resource': {
-      const obj = value && typeof value === 'object' && !Array.isArray(value) ? value : null
+      const obj = resourceValue(value)
       const current = obj?.value ?? 0
       const max = f.max ? (numbers[`${f.key}_max`] ?? 0) : (obj?.max ?? 0)
       const set = (next: { value?: number; max?: number }) =>
@@ -730,21 +725,17 @@ function BareFieldBody({
       if (f.items) {
         const size = fit(f, text, (box / f.items.length) * 0.75)
         return (
-          <div className="flex h-full flex-col" style={{ fontSize: size, textAlign: align }}>
-            {f.items.map((item) => (
-              <div key={item.key} className="flex min-h-0 flex-1 items-center">
-                <ItemNumber
-                  item={item}
-                  value={value}
-                  preview={preview}
-                  disabled={!editable}
-                  className={cn(input, 'font-semibold')}
-                  style={{ textAlign: align }}
-                  onChange={handlers.onChange}
-                />
-              </div>
-            ))}
-          </div>
+          <ListTable
+            field={f}
+            value={value}
+            fontSize={size}
+            align={align}
+            editable={editable}
+            preview={preview}
+            inputClass={input}
+            bare
+            onChange={handlers.onChange}
+          />
         )
       }
       const rows = Array.isArray(value) ? (value as string[]) : []
@@ -870,46 +861,162 @@ function ImageField({
   )
 }
 
-/** The number of one line of a list with items; emptying it goes back to the default. */
-function ItemNumber({
-  item,
+const COLUMN_WIDTH: Record<ListColumn['type'], string> = {
+  number: 'minmax(0,1fr)',
+  select: 'minmax(0,1.5fr)',
+  text: 'minmax(0,2fr)',
+}
+
+/** A list's named lines and their columns, with headings when it has any. */
+function ListTable({
+  field: f,
   value,
+  fontSize,
+  headSize = 0,
+  align,
+  editable,
   preview,
+  inputClass,
+  bare = false,
+  onChange,
+}: {
+  field: Extract<SheetField, { type: 'list' }>
+  value: FieldValue | undefined
+  fontSize: number
+  headSize?: number
+  align: 'left' | 'center' | 'right'
+  editable: boolean
+  preview: boolean
+  inputClass: string
+  /** Over a PDF page, which already prints the names and headings. */
+  bare?: boolean
+  onChange: (value: FieldValue) => void
+}) {
+  const columns = listColumns(f)
+  const items = f.items ?? []
+  const widths = f.columns ? columns.map((c) => COLUMN_WIDTH[c.type]) : ['5ch']
+  const row: CSSProperties = {
+    display: 'grid',
+    columnGap: '2%',
+    alignItems: 'center',
+    gridTemplateColumns: bare
+      ? columns.map((c) => COLUMN_WIDTH[c.type]).join(' ')
+      : ['minmax(0,2fr)', ...widths].join(' '),
+  }
+  // The one number of a list without columns sits at the right edge.
+  const cellAlign = f.columns || bare ? align : 'right'
+  const heads = [f.nameLabel ?? '', ...columns.map((c) => c.label)]
+  return (
+    <div className="flex min-h-0 flex-1 flex-col" style={{ fontSize, height: '100%' }}>
+      {!bare && f.columns && heads.some(Boolean) && (
+        <div
+          className="border-ink/50 shrink-0 border-b font-semibold"
+          style={{ ...row, fontSize: headSize, lineHeight: 1.6, textAlign: align }}
+        >
+          {heads.map((head, i) => (
+            <span key={i} className="truncate">
+              {head}
+            </span>
+          ))}
+        </div>
+      )}
+      {items.map((item) => (
+        <div
+          key={item.key}
+          className={cn(
+            'min-h-0 flex-1 leading-tight',
+            !bare && 'border-ink/25 border-b last:border-b-0',
+          )}
+          style={row}
+        >
+          {!bare && (
+            <span className="truncate" style={{ textAlign: align }}>
+              {item.label}
+            </span>
+          )}
+          {columns.map((column) => (
+            <CellInput
+              key={column.key}
+              column={column}
+              label={[item.label || item.key, column.label].filter(Boolean).join(', ')}
+              value={listCell(item, column, value)}
+              disabled={!editable}
+              preview={preview}
+              className={cn(inputClass, column.type === 'number' && 'font-semibold')}
+              style={{ textAlign: cellAlign }}
+              onChange={(cell) => onChange(withCell(f, value, item, column, cell))}
+            />
+          ))}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/** One cell of a list, by its column's type. Emptying a number goes back to the starting one. */
+function CellInput({
+  column,
+  label,
+  value,
   disabled,
+  preview,
   className,
   style,
   onChange,
 }: {
-  item: ListItem
-  /** The whole list's value. */
-  value: FieldValue | undefined
-  preview: boolean
+  column: ListColumn
+  label: string
+  value: ListCell
   disabled: boolean
+  preview: boolean
   className: string
-  style?: CSSProperties
-  onChange: (value: FieldValue) => void
+  style: CSSProperties
+  onChange: (cell: ListCell | null) => void
 }) {
-  const n = listNumber(item, value)
   if (preview)
     return (
-      <span className={className} style={style}>
-        {n}
+      <span className={cn(className, 'h-auto truncate')} style={style}>
+        {column.type === 'select' ? column.options[Number(value)]?.label : value}
       </span>
     )
+  if (column.type === 'number')
+    return (
+      <NumberInput
+        label={label}
+        value={Number(value)}
+        disabled={disabled}
+        className={className}
+        style={style}
+        onCommit={onChange}
+      />
+    )
+  if (column.type === 'text')
+    return (
+      <input
+        aria-label={label}
+        value={value}
+        disabled={disabled}
+        maxLength={LIST_TEXT_MAX}
+        className={className}
+        style={style}
+        onChange={(e) => onChange(e.target.value)}
+      />
+    )
   return (
-    <NumberInput
-      label={item.label || item.key}
-      value={n}
+    <select
+      aria-label={label}
+      value={value}
       disabled={disabled}
-      className={className}
+      className={cn(className, 'cursor-pointer appearance-none disabled:cursor-default')}
       style={style}
-      onCommit={(v) => {
-        const next = { ...listNumbers(value) }
-        if (v === null) delete next[item.key]
-        else next[item.key] = v
-        onChange(next)
-      }}
-    />
+      onChange={(e) => onChange(Number(e.target.value))}
+    >
+      {column.options.map((o, i) => (
+        <option key={i} value={i} className="bg-surface text-fg">
+          {o.label}
+        </option>
+      ))}
+    </select>
   )
 }
 

@@ -1,6 +1,14 @@
 import { layoutProblem, type SheetField, type SheetLayout } from '@share/shared/sheet'
 import { describe, expect, it } from 'vitest'
-import { copyField, freeKey, keyFromLabel, moveFields, newItems } from './arrange'
+import {
+  copyField,
+  freeKey,
+  keyFromLabel,
+  moveFields,
+  newColumn,
+  newItems,
+  replaceColumn,
+} from './arrange'
 
 const field = (id: string, x: number, y: number, key = id): SheetField => ({
   id,
@@ -62,6 +70,26 @@ describe('list items', () => {
       items: [{ key: 'luta_1' }, { key: 'linha_2', label: 'Linha 2', default: 3 }],
     })
     expect(layoutProblem(sheet(list, copy))).toBeNull()
+  })
+})
+
+describe('list columns', () => {
+  const valor = { key: 'valor', label: 'Valor', type: 'number' } as const
+  const nota = { key: 'nota', label: 'Nota', type: 'text' } as const
+  const items = [{ key: 'a', label: 'A', default: 5, cells: { nota: 'x' } }]
+
+  it('gets a free key', () => {
+    expect(newColumn([valor]).key).toBe('coluna_2')
+    expect(newColumn([valor, { ...nota, key: 'coluna_3' }]).key).toBe('coluna_4')
+  })
+
+  it('keeps starting values on a rename and drops them otherwise', () => {
+    expect(replaceColumn(items, valor, { ...valor, label: 'Outro' })).toBe(items)
+    expect(replaceColumn(items, valor, { ...valor, key: 'bonus' })).toEqual([
+      { key: 'a', label: 'A', default: undefined, cells: { nota: 'x', bonus: 5 } },
+    ])
+    expect(replaceColumn(items, nota, { ...nota, type: 'number' })[0]!.cells).toBeUndefined()
+    expect(replaceColumn(items, nota, null)[0]).toMatchObject({ default: 5, cells: undefined })
   })
 })
 

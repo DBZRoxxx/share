@@ -1,4 +1,12 @@
-import { sheetKeys, type SheetField, type SheetLayout } from '@share/shared/sheet'
+import {
+  sheetKeys,
+  VALUE_COLUMN,
+  type ListCell,
+  type ListColumn,
+  type ListItem,
+  type SheetField,
+  type SheetLayout,
+} from '@share/shared/sheet'
 import { slugKey } from '@share/shared/sheet-import'
 
 /** Arranging fields on the page: what the sheet editor does to a layout. */
@@ -36,6 +44,41 @@ export function newItems(layout: SheetLayout, n: number, from = 1) {
     taken.add(key)
     return { key, label: `Linha ${from + i}` }
   })
+}
+
+/** An item with what one column starts with changed (undefined clears it). */
+export function withDefault(
+  item: ListItem,
+  columnKey: string,
+  value: ListCell | undefined,
+): ListItem {
+  if (columnKey === VALUE_COLUMN)
+    return { ...item, default: typeof value === 'number' ? value : undefined }
+  const { [columnKey]: _old, ...cells } = item.cells ?? {}
+  if (value !== undefined) cells[columnKey] = value
+  return { ...item, cells: Object.keys(cells).length ? cells : undefined }
+}
+
+/** The items after a column is replaced (null: removed), keeping what still applies. */
+export function replaceColumn(
+  items: ListItem[],
+  from: ListColumn,
+  to: ListColumn | null,
+): ListItem[] {
+  if (to?.key === from.key && to.type === from.type) return items
+  return items.map((item) => {
+    const value = from.key === VALUE_COLUMN ? item.default : item.cells?.[from.key]
+    const cleared = withDefault(item, from.key, undefined)
+    return to && to.type === from.type ? withDefault(cleared, to.key, value) : cleared
+  })
+}
+
+/** A new column with a name and a key the list does not have yet. */
+export function newColumn(columns: ListColumn[]): ListColumn {
+  for (let n = columns.length + 1; ; n++) {
+    const key = `coluna_${n}`
+    if (!columns.some((c) => c.key === key)) return { key, label: `Coluna ${n}`, type: 'number' }
+  }
 }
 
 /** A copy of a field a little to the side, with its own id and keys. */
