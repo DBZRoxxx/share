@@ -200,6 +200,25 @@ describe('evaluateSheet', () => {
     )
   })
 
+  it('survives formulas still being typed, which count as 0', () => {
+    const others = [
+      field({ key: 'des', type: 'attribute', mod: 'mod(@des)', default: 16 } as never),
+      field({ key: 'def', type: 'number', formula: '10 + @des_mod' }),
+    ]
+    const broken = ['10 +', 'mod(', '@', '@x_max'].flatMap((text) => [
+      field({ key: 'x', type: 'resource', max: text } as never),
+      field({ key: 'x', type: 'number', formula: text === '@x_max' ? '@x' : text }),
+      field({ key: 'x', type: 'attribute', mod: text === '@x_max' ? '@x_mod' : text } as never),
+    ])
+    for (const x of broken) {
+      const layout = sheet([x, ...others])
+      expect(layoutProblem(layout)).not.toBeNull()
+      expect(() => evaluateSheet(layout, {})).toThrow()
+      const numbers = evaluateSheet(layout, initialData(layout), 'zero')
+      expect(numbers).toMatchObject({ x: 0, des_mod: 3, def: 13 })
+    }
+  })
+
   it('starts a resource that counts up at 0', () => {
     const frio = sheet([
       field({ key: 'frio', type: 'resource', max: '10', startsEmpty: true } as never),

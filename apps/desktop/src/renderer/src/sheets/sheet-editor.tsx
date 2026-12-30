@@ -64,6 +64,7 @@ import {
   withDefault,
 } from './arrange'
 import { isFaithful, useSheetBackgrounds } from './backgrounds'
+import { sheetImage } from './sheet-image'
 import { BAR_COLOR, boxStyle, FieldBody, SheetPaper, textPx } from './sheet-view'
 
 /** What each type is for, in the palette. */
@@ -760,14 +761,8 @@ function Canvas({
     changed: boolean
   } | null>(null)
   const [ghost, setGhost] = useState<string | null>(null)
-  const numbers = useMemo(() => {
-    try {
-      return evaluateSheet(layout, initialData(layout))
-    } catch {
-      return {}
-    }
-  }, [layout])
   const sample = useMemo(() => initialData(layout), [layout])
+  const numbers = useMemo(() => evaluateSheet(layout, sample, 'zero'), [layout, sample])
   const round = (v: number) => (snap ? Math.round(v / 5) * 5 : Math.round(v * 2) / 2)
 
   const start = (e: PointerEvent, f: SheetField, handle: Handle) => {
@@ -953,13 +948,24 @@ function PreviewPages({
   bare: boolean
 }) {
   const [data, setData] = useState<CharacterData>(() => initialData(layout))
-  const numbers = useMemo(() => {
+  const numbers = useMemo(() => evaluateSheet(layout, data, 'zero'), [layout, data])
+  /** Pictures tried here stay on this computer, until the preview closes. */
+  const pictures = useRef<string[]>([])
+  useEffect(
+    () => () => {
+      for (const url of pictures.current) URL.revokeObjectURL(url)
+    },
+    [],
+  )
+  const tryImage = async (key: string, file: File) => {
     try {
-      return evaluateSheet(layout, data)
-    } catch {
-      return {}
+      const url = URL.createObjectURL(await sheetImage(file))
+      pictures.current.push(url)
+      setData((d) => ({ ...d, [key]: url }))
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Não deu para abrir a imagem.')
     }
-  }, [layout, data])
+  }
   return (
     <div className="bg-bg min-h-0 flex-1 overflow-auto">
       <p className="text-muted pt-4 text-center text-xs">
@@ -985,7 +991,8 @@ function PreviewPages({
                     scale={3.2}
                     bare={bare}
                     handlers={{
-                      editable: f.type !== 'image',
+                      editable: true,
+                      onImage: (file) => tryImage(f.key, file),
                       onChange: (v) =>
                         setData((d) => {
                           const next = { ...d }
