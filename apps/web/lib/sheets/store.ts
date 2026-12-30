@@ -1,5 +1,4 @@
 import {
-  evaluateSheet,
   type Character,
   type CharacterData,
   type CharacterSummary,
@@ -27,6 +26,7 @@ import {
   type CharacterRow,
   type SheetTemplateRow,
 } from '@/db/schema'
+import { seatBar } from './data'
 
 export function toTemplate(row: SheetTemplateRow): SheetTemplate {
   return {
@@ -154,18 +154,6 @@ export function publishedTemplate(
     ...base,
     layout: link.publishedLayout as SheetLayout,
     version: link.publishedVersion ?? base.version,
-  }
-}
-
-/** The seat bar of a character: the template's `seat` resource, if any. */
-export function seatBar(layout: SheetLayout, data: CharacterData): CharacterSummary['seat'] {
-  const field = layout.fields.find((f) => f.type === 'resource' && f.seat)
-  if (!field) return null
-  try {
-    const n = evaluateSheet(layout, data)
-    return { label: field.label, value: n[field.key] ?? 0, max: n[`${field.key}_max`] ?? 0 }
-  } catch {
-    return null
   }
 }
 

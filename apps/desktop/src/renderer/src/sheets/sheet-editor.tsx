@@ -9,6 +9,7 @@ import {
   SHEET_FIELDS_MAX,
   SHEET_PAGES_MAX,
   SHEET_SIZES,
+  SHEET_TEXT_PX,
   sheetLayoutSchema,
   type CharacterData,
   type FieldType,
@@ -42,7 +43,7 @@ import { useNav } from '@/stores/nav'
 import { useSheets } from '@/stores/sheets'
 import { clamp, freeKey, moveFields } from './arrange'
 import { isFaithful, useSheetBackgrounds } from './backgrounds'
-import { boxStyle, FieldBody, SheetPaper } from './sheet-view'
+import { BAR_COLOR, boxStyle, FieldBody, SheetPaper, textPx } from './sheet-view'
 
 /** What each type is for, in the palette. */
 const HINT: Record<FieldType, string> = {
@@ -1131,6 +1132,19 @@ function Properties({
             placeholder="Vazio: o jogador escreve o máximo"
             onChange={(max) => onChange({ max: max || undefined })}
           />
+          {f.max && (
+            <Field label="Valor inicial" hint="Vale para personagens criados depois de publicar.">
+              <Select
+                value={f.startsEmpty ? 'empty' : 'full'}
+                onValueChange={(v) => onChange({ startsEmpty: v === 'empty' || undefined })}
+                options={[
+                  { value: 'full', label: 'Cheio (igual ao máximo)' },
+                  { value: 'empty', label: 'Zerado (começa em 0)' },
+                ]}
+              />
+            </Field>
+          )}
+          <BarColor value={f.color} onChange={(color) => onChange({ color })} />
           <label className="flex items-center justify-between gap-3 text-sm">
             Aparece no assento da mesa
             <Switch
@@ -1209,17 +1223,7 @@ function Properties({
             ]}
           />
         </Field>
-        <Field label="Letra">
-          <Select
-            value={f.size ?? 'md'}
-            onValueChange={(v) => onChange({ size: v as 'sm' | 'md' | 'lg' })}
-            options={[
-              { value: 'sm', label: 'Pequena' },
-              { value: 'md', label: 'Média' },
-              { value: 'lg', label: 'Grande' },
-            ]}
-          />
-        </Field>
+        <TextSize value={textPx(f)} onChange={(size) => onChange({ size })} />
       </div>
       <div>
         <p className="mb-1.5 text-sm font-medium">Posição e tamanho (mm)</p>
@@ -1276,6 +1280,102 @@ function FormulaField({
         onChange={(e) => onChange(e.target.value)}
       />
     </Field>
+  )
+}
+
+/** The text size in px: applied while typing when it is in range, put in range on leaving. */
+function TextSize({ value, onChange }: { value: number; onChange: (size: number) => void }) {
+  const { min, max } = SHEET_TEXT_PX
+  /** What is being typed; null when not editing (shows `value`). */
+  const [typing, setTyping] = useState<string | null>(null)
+  const commit = () => {
+    const n = Math.round(Number(typing))
+    if (typing?.trim() && Number.isFinite(n)) {
+      const size = clamp(n, min, max)
+      if (size !== value) onChange(size)
+    }
+    setTyping(null)
+  }
+  return (
+    <Field label={`Letra (${min} a ${max} px)`}>
+      <Input
+        type="number"
+        min={min}
+        max={max}
+        step={1}
+        value={typing ?? value}
+        onChange={(e) => {
+          setTyping(e.target.value)
+          const n = Number(e.target.value)
+          if (Number.isInteger(n) && n >= min && n <= max) onChange(n)
+        }}
+        onBlur={commit}
+        onKeyDown={(e) => e.key === 'Enter' && commit()}
+      />
+    </Field>
+  )
+}
+
+/** Offered for a resource's bar, besides the life bar's red and any other color. */
+const BAR_COLORS = [
+  { color: '#2f6fb0', label: 'Azul' },
+  { color: '#3fa7c6', label: 'Ciano' },
+  { color: '#4c8a3f', label: 'Verde' },
+  { color: '#d08a1e', label: 'Âmbar' },
+  { color: '#7a4fb0', label: 'Roxo' },
+  { color: '#6b7280', label: 'Cinza' },
+]
+
+function BarColor({
+  value,
+  onChange,
+}: {
+  value: string | undefined
+  onChange: (color: string | undefined) => void
+}) {
+  const other = !!value && !BAR_COLORS.some((c) => c.color === value)
+  return (
+    <div>
+      <p className="mb-1.5 text-sm font-medium">Cor da barra</p>
+      <div role="radiogroup" aria-label="Cor da barra" className="flex flex-wrap gap-2">
+        {[{ color: undefined, label: 'Vermelho (padrão)' }, ...BAR_COLORS].map((c) => (
+          <button
+            key={c.label}
+            type="button"
+            role="radio"
+            aria-checked={value === c.color}
+            aria-label={c.label}
+            title={c.label}
+            onClick={() => onChange(c.color)}
+            className={cn(
+              'ring-offset-surface size-7 rounded-lg ring-offset-2 transition',
+              value === c.color ? 'ring-accent ring-2' : 'hover:scale-110',
+            )}
+            style={{ background: c.color ?? BAR_COLOR }}
+          />
+        ))}
+        <label
+          title="Outra cor"
+          className={cn(
+            'ring-offset-surface relative size-7 cursor-pointer overflow-hidden rounded-lg ring-offset-2',
+            other && 'ring-accent ring-2',
+          )}
+          style={{
+            background: other
+              ? value
+              : 'conic-gradient(red, yellow, lime, aqua, blue, magenta, red)',
+          }}
+        >
+          <input
+            type="color"
+            aria-label="Outra cor"
+            value={value ?? BAR_COLOR}
+            onChange={(e) => onChange(e.target.value.toLowerCase())}
+            className="absolute inset-0 cursor-pointer opacity-0"
+          />
+        </label>
+      </div>
+    </div>
   )
 }
 

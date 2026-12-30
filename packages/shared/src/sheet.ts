@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { parseDice } from './dice'
+import { hexColorSchema } from './live-layout'
 import type { SheetPdfInfo } from './sheet-import'
 import {
   evaluateFormula,
@@ -23,6 +24,9 @@ export const SHEET_SIZES = {
   a5: { label: 'A5', w: 148, h: 210 },
   letter: { label: 'Carta', w: 216, h: 279 },
 } as const
+
+/** Text sizes a field can have, in px at 100% zoom. */
+export const SHEET_TEXT_PX = { min: 10, max: 64 } as const
 
 export const FIELD_TYPES = [
   'title',
@@ -74,7 +78,13 @@ const base = {
   /** Who fills it: the character's owner (and the Mestre), or only the Mestre. */
   editableBy: z.enum(['owner', 'mestre']).default('owner'),
   align: z.enum(['left', 'center', 'right']).optional(),
-  size: z.enum(['sm', 'md', 'lg']).optional(),
+  /** The text's size in px at 100% zoom; the names are from older and ready-made sheets. */
+  size: z
+    .union([
+      z.enum(['sm', 'md', 'lg']),
+      z.number().int().min(SHEET_TEXT_PX.min).max(SHEET_TEXT_PX.max),
+    ])
+    .optional(),
 }
 
 export const sheetFieldSchema = z.discriminatedUnion('type', [
@@ -106,6 +116,10 @@ export const sheetFieldSchema = z.discriminatedUnion('type', [
     max: formula.optional(),
     /** Shown as a bar on the player's seat at the mesa. */
     seat: z.boolean().optional(),
+    /** The bar's color; without it, the life bar's red. */
+    color: hexColorSchema.optional(),
+    /** Counts up (cold, stress): new characters start at 0 instead of at the maximum. */
+    startsEmpty: z.boolean().optional(),
   }),
   z.object({ ...base, type: z.literal('checkboxes'), count: z.number().int().min(1).max(20) }),
   z.object({
@@ -351,10 +365,11 @@ export function initialData(layout: SheetLayout): CharacterData {
     }
     if (f.type === 'text' && f.default) data[f.key] = f.default
   }
-  // Resources whose max is computed start full.
+  // Resources whose max is computed start full, unless they count up.
   const numbers = evaluateSheet(layout, data)
   for (const f of layout.fields) {
-    if (f.type === 'resource' && f.max) data[f.key] = { value: numbers[`${f.key}_max`] ?? 0 }
+    if (f.type === 'resource' && f.max)
+      data[f.key] = { value: f.startsEmpty ? 0 : (numbers[`${f.key}_max`] ?? 0) }
   }
   return data
 }
@@ -428,7 +443,7 @@ export interface CharacterSummary extends Omit<Character, 'data'> {
   templateName: string
   system: string
   /** The seat bar (resource with `seat`), when the template has one. */
-  seat: { label: string; value: number; max: number } | null
+  seat: { label: string; value: number; max: number; color?: string } | null
   portal?: { id: string; name: string }
   table?: { name: string }
 }

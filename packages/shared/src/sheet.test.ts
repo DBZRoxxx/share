@@ -59,6 +59,25 @@ describe('sheetLayoutSchema', () => {
     }
   })
 
+  it('keeps the bar options of a resource and rejects a bad color', () => {
+    const frio = (color: string) =>
+      sheet([
+        field({ key: 'frio', type: 'resource', max: '10', startsEmpty: true, color } as never),
+      ])
+    expect(sheetLayoutSchema.parse(frio('#3fa7c6')).fields[0]).toMatchObject({
+      color: '#3fa7c6',
+      startsEmpty: true,
+    })
+    expect(sheetLayoutSchema.safeParse(frio('red')).success).toBe(false)
+  })
+
+  it('takes text sizes from 10 to 64 px and the names of older sheets', () => {
+    const ok = (size: unknown) =>
+      sheetLayoutSchema.safeParse(sheet([field({ key: 'a', type: 'text', size } as never)])).success
+    for (const size of [10, 64, 'sm', 'md', 'lg', undefined]) expect(ok(size)).toBe(true)
+    for (const size of [9, 65, 12.5, 'xl']) expect(ok(size)).toBe(false)
+  })
+
   it('rejects bad keys', () => {
     expect(
       sheetLayoutSchema.safeParse(sheet([field({ key: 'Força', type: 'text' })])).success,
@@ -103,6 +122,14 @@ describe('evaluateSheet', () => {
     const data = initialData(layout)
     expect(data).toMatchObject({ nivel: 1, des: 10, pv: { value: 10 } })
     expect(evaluateSheet(layout, data).des_mod).toBe(0)
+  })
+
+  it('starts a resource that counts up at 0', () => {
+    const frio = sheet([
+      field({ key: 'frio', type: 'resource', max: '10', startsEmpty: true } as never),
+    ])
+    expect(initialData(frio)).toEqual({ frio: { value: 0 } })
+    expect(evaluateSheet(frio, initialData(frio))).toMatchObject({ frio: 0, frio_max: 10 })
   })
 })
 

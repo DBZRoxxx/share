@@ -180,7 +180,7 @@ export class VttEngine {
   private ghosts: Record<string, EngineGhost> = {}
   /** Tokens this viewer turned toward the cursor, until their rotation is saved. */
   private facing = new Map<string, { r: number; at: number }>()
-  private bars = new Map<string, { value: number; max: number }>()
+  private bars = new Map<string, { value: number; max: number; color?: string }>()
   private remoteRulers: Record<string, { points: Point[]; color: string }> = {}
   private tool: VttTool = { kind: 'select' }
   private ready = false
@@ -447,7 +447,7 @@ export class VttEngine {
   }
 
   /** Life bars by token id (only those the viewer may see). */
-  setBars(bars: Map<string, { value: number; max: number }>) {
+  setBars(bars: Map<string, { value: number; max: number; color?: string }>) {
     this.bars = bars
     for (const view of this.views.values()) if (view.kind === 'token') this.layout(view)
   }
@@ -578,7 +578,8 @@ export class VttEngine {
     if (bar && bar.max > 0) {
       const bh = Math.max(8, this.cell() * 0.11)
       const pct = Math.max(0, Math.min(1, bar.value / bar.max))
-      const color = pct > 0.5 ? 0x4caf50 : pct > 0.25 ? 0xe0a43a : 0xc0392b
+      // A bar with its own color may count up, where green for full would mislead.
+      const color = bar.color ?? (pct > 0.5 ? 0x4caf50 : pct > 0.25 ? 0xe0a43a : 0xc0392b)
       view.bar
         .roundRect(-w / 2 + 4, -h / 2 + 2, w - 8, bh, bh / 2)
         .fill({ color: 0x000000, alpha: 0.6 })
