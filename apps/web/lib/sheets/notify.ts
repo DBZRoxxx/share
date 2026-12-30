@@ -1,11 +1,16 @@
 import type { Db } from '@/db'
 import { channels } from '@/db/schema'
 import { eq } from 'drizzle-orm'
+import { keepAlive } from '@/lib/keep-alive'
 import { publishPortal, publishUser } from '@/lib/realtime'
 import { mestreIds } from '@/lib/tables/store'
 
 /** A character's name changed (created, renamed, deleted): portraits at the mesa show it. */
-export async function notifyCharacterName(db: Db, channelId: string): Promise<void> {
+export function notifyCharacterName(db: Db, channelId: string): Promise<void> {
+  return keepAlive(tellMesa(db, channelId))
+}
+
+async function tellMesa(db: Db, channelId: string): Promise<void> {
   const [row] = await db
     .select({ portalId: channels.portalId })
     .from(channels)
@@ -15,10 +20,18 @@ export async function notifyCharacterName(db: Db, channelId: string): Promise<vo
 }
 
 /** Tells the owner and the mesa's Mestre that a character changed. Nobody else hears of it. */
-export async function notifyCharacter(
+export function notifyCharacter(
   db: Db,
   character: { id: string; channelId: string; ownerId: string },
   deleted = false,
+): Promise<void> {
+  return keepAlive(tellOwnerAndMestre(db, character, deleted))
+}
+
+async function tellOwnerAndMestre(
+  db: Db,
+  character: { id: string; channelId: string; ownerId: string },
+  deleted: boolean,
 ): Promise<void> {
   const to = new Set([character.ownerId, ...(await mestreIds(db, character.channelId))])
   await Promise.all(

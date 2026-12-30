@@ -39,7 +39,10 @@ export function realtimeHealthy(): boolean {
 
 export class RealtimeClient {
   private channels: string[] = []
-  /** Last stream id (or ms timestamp) seen per channel, for replay. */
+  /**
+   * Last stream id seen per channel, for replay; for a channel with none yet,
+   * the server time its stream opened (never this computer's clock).
+   */
   private readonly lastAck = new Map<string, string>()
   private controller: AbortController | null = null
   private running = false
@@ -60,9 +63,7 @@ export class RealtimeClient {
   setChannels(channels: string[]) {
     const next = [...new Set(channels)].sort()
     if (next.join('\n') === this.channels.join('\n')) return
-    const now = String(Date.now())
-    // New channels start from now; known ones keep their position.
-    for (const c of next) if (!this.lastAck.has(c)) this.lastAck.set(c, now)
+    // New channels start from now (the server says when); known ones keep their position.
     for (const c of [...this.lastAck.keys()]) if (!next.includes(c)) this.lastAck.delete(c)
     this.channels = next
     if (this.running) this.restart()
@@ -104,7 +105,10 @@ export class RealtimeClient {
       try {
         const params = new URLSearchParams()
         for (const c of this.channels) params.append('channel', c)
-        for (const c of this.channels) params.set(`last_ack_${c}`, this.lastAck.get(c)!)
+        for (const c of this.channels) {
+          const ack = this.lastAck.get(c)
+          if (ack) params.set(`last_ack_${c}`, ack)
+        }
         alive()
         const res = await fetch(`${WEB_URL}/api/realtime?${params}`, {
           headers: { Authorization: `Bearer ${token}` },
@@ -115,6 +119,8 @@ export class RealtimeClient {
           return
         }
         if (!res.ok || !res.body) throw new Error(`realtime ${res.status}`)
+        const from = res.headers.get('X-Realtime-From')
+        if (from) for (const c of this.channels) if (!this.lastAck.has(c)) this.lastAck.set(c, from)
         if (dropped) this.onReconnect()
         this.backoff = 1000
         openStreams++

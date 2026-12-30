@@ -1,5 +1,6 @@
 import type { CharacterResponse, CharacterSummary, TableSheet } from '@share/shared/sheet'
 import { create } from 'zustand'
+import { createTickets } from '@/lib/latest'
 import { sheetApi } from '@/lib/sheet-api'
 
 /**
@@ -28,14 +29,18 @@ interface SheetsState {
   reset: () => void
 }
 
+const ticket = createTickets()
+
 const initial = { tableSheets: {}, tableCharacters: {}, characters: {}, drawer: {} }
 
 export const useSheets = create<SheetsState>()((set, get) => ({
   ...initial,
 
   loadTableSheets: async (channelId) => {
+    const fresh = ticket(`sheets:${channelId}`)
     try {
       const { sheets } = await sheetApi.tableSheets(channelId)
+      if (!fresh()) return
       get().setTableSheets(channelId, sheets)
     } catch (error) {
       console.warn('[sheets] table sheets failed', error)
@@ -45,8 +50,10 @@ export const useSheets = create<SheetsState>()((set, get) => ({
     set((s) => ({ tableSheets: { ...s.tableSheets, [channelId]: sheets } })),
 
   loadTableCharacters: async (channelId) => {
+    const fresh = ticket(`characters:${channelId}`)
     try {
       const { characters } = await sheetApi.tableCharacters(channelId)
+      if (!fresh()) return
       set((s) => ({ tableCharacters: { ...s.tableCharacters, [channelId]: characters } }))
     } catch (error) {
       console.warn('[sheets] table characters failed', error)
@@ -54,8 +61,10 @@ export const useSheets = create<SheetsState>()((set, get) => ({
   },
 
   loadCharacter: async (id) => {
+    const fresh = ticket(`character:${id}`)
     try {
       const response = await sheetApi.character(id)
+      if (!fresh()) return get().characters[id] ?? response
       get().setCharacter(response)
       return response
     } catch (error) {
@@ -64,7 +73,13 @@ export const useSheets = create<SheetsState>()((set, get) => ({
     }
   },
   setCharacter: (response) =>
-    set((s) => ({ characters: { ...s.characters, [response.character.id]: response } })),
+    set((s) => {
+      const { id, updatedAt } = response.character
+      // The answer to an older change than the one shown (saves overlap).
+      const known = s.characters[id]
+      if (known && known.character.updatedAt > updatedAt) return s
+      return { characters: { ...s.characters, [id]: response } }
+    }),
   dropCharacter: (id) =>
     set((s) => {
       const { [id]: _gone, ...characters } = s.characters
@@ -85,6 +100,8 @@ export const useSheets = create<SheetsState>()((set, get) => ({
   onSheetsEvent: (channelId) => {
     const s = get()
     if (s.tableSheets[channelId]) void s.loadTableSheets(channelId)
+    // Portraits show the bar and version of the published sheet.
+    if (s.tableCharacters[channelId]) void s.loadTableCharacters(channelId)
     for (const r of Object.values(s.characters)) {
       if (r.character.channelId === channelId) void s.loadCharacter(r.character.id)
     }

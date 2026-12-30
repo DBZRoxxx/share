@@ -19,8 +19,7 @@ import {
   UserPlus,
   WifiOff,
 } from 'lucide-react'
-import type { Room } from 'livekit-client'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo } from 'react'
 import { toast } from 'sonner'
 import { StatusDot } from '@/components/account-ui'
 import { UserHoverCard } from '@/components/user-hover-card'
@@ -28,6 +27,7 @@ import { Button } from '@/components/ui/button'
 import { tableApi } from '@/lib/table-api'
 import { cn } from '@/lib/utils'
 import { openChannel } from '@/portal/channel-chat'
+import { callTarget } from '@/portal/join-channel'
 import { useNameColors } from '@/portal/permissions'
 import { usePortalUi } from '@/portal/portal-ui'
 import { useChannelReading } from '@/portal/text-channel'
@@ -37,8 +37,13 @@ import { NameAvatar } from '@/room/media-tile'
 import { useAuth } from '@/stores/auth'
 import { useCall } from '@/stores/call'
 import { usePortals } from '@/stores/portals'
+import { NewCharacterDialog } from '@/sheets/new-character'
 import { LobbyCharacters, useTableFichas } from '@/sheets/table-characters'
+import { useNav } from '@/stores/nav'
+import { useSheets } from '@/stores/sheets'
+import { useTableUi } from '@/stores/table-ui'
 import { useTables } from '@/stores/tables'
+import { showAside } from './aside'
 import { sessionWhen } from './format'
 import { TableSettingsDialog } from './table-settings'
 import { TableStage } from './table-stage'
@@ -59,7 +64,9 @@ export function TableView({ portal, channel }: { portal: PortalSummary; channel:
   const status = useCall((s) => s.status)
   // "Saguão" during a call: the lobby over the stage, for this connection only
   // (joining again lands on the mesa).
-  const [lobbyFor, setLobbyFor] = useState<Room | null>(null)
+  const lobbyRoom = useTableUi((s) => s.lobbyRoom)
+  const setLobbyRoom = useTableUi((s) => s.setLobbyRoom)
+  const creating = useTableUi((s) => s.creating === channel.id)
 
   // Opening the mesa takes a place at it (as Espectador the first time).
   useEffect(() => {
@@ -134,13 +141,29 @@ export function TableView({ portal, channel }: { portal: PortalSummary; channel:
     )
   }
 
-  const settings = <TableSettingsDialog table={detail} />
   const room = here && status.state === 'connected' ? status.room : null
-  if (here && status.state === 'connected' && lobbyFor !== room) {
+  const playing = !!room && lobbyRoom !== room
+  const dialogs = (
+    <>
+      <TableSettingsDialog table={detail} />
+      <NewCharacterDialog
+        table={detail}
+        open={creating}
+        onClose={() => useTableUi.getState().setCreating(null)}
+        onCreated={(id) => {
+          if (!playing) return useNav.getState().openCharacter(id)
+          // At the mesa: beside the map, without leaving it.
+          useSheets.getState().openDrawer(channel.id, id)
+          showAside(channel.id, 'sheet')
+        }}
+      />
+    </>
+  )
+  if (playing) {
     return (
       <>
-        <TableStage table={detail} chat={backend} onLobby={() => setLobbyFor(room)} />
-        {settings}
+        <TableStage table={detail} chat={backend} onLobby={() => setLobbyRoom(room)} />
+        {dialogs}
       </>
     )
   }
@@ -151,9 +174,9 @@ export function TableView({ portal, channel }: { portal: PortalSummary; channel:
         channel={channel}
         table={detail}
         chat={backend}
-        onBack={room ? () => setLobbyFor(null) : undefined}
+        onBack={room ? () => setLobbyRoom(null) : undefined}
       />
-      {settings}
+      {dialogs}
     </>
   )
 }
@@ -180,15 +203,7 @@ function Lobby({
   const inVoice = usePortals((s) => s.voice[channel.id]?.length ?? 0)
   const seat = () => {
     if (!channel.roomId) return
-    useCall.getState().join({
-      kind: 'portal',
-      portalId: portal.id,
-      channelId: channel.id,
-      roomId: channel.roomId,
-      name: channel.name,
-      place: portal.name,
-      channelKind: 'table',
-    })
+    useCall.getState().join(callTarget(portal, channel, channel.roomId))
   }
   const byTag = (tag: TableTag) => table.members.filter((m) => m.tag === tag)
   const next = table.session.next

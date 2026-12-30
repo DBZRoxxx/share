@@ -1,9 +1,10 @@
 import type { ErrorResponse } from '@share/shared'
 import { del } from '@vercel/blob'
 import { and, eq } from 'drizzle-orm'
-import { vttAssets } from '@/db/schema'
+import { vttAssets, vttScenes } from '@/db/schema'
 import { forbidden, requirePortal } from '@/lib/portals/access'
 import { canManageMedia, canView } from '@/lib/portals/permissions'
+import { publishPortal } from '@/lib/realtime'
 import { routeKit } from '@/lib/route-kit'
 
 export const runtime = 'nodejs'
@@ -37,7 +38,15 @@ export async function DELETE(request: Request, { params }: Params) {
       'Só quem enviou, ou quem gerencia sons e recursos, apaga este arquivo.',
     )
   }
+  const mesas = await ctx.db
+    .selectDistinct({ channelId: vttScenes.channelId })
+    .from(vttScenes)
+    .where(eq(vttScenes.mapAssetId, asset.id))
   await ctx.db.delete(vttAssets).where(eq(vttAssets.id, asset.id))
   void del(asset.pathname).catch(() => undefined)
+  // Their scenes lost the map.
+  for (const { channelId } of mesas) {
+    void publishPortal(ctx.portal.id, { type: 'vtt-scenes', channelId })
+  }
   return new Response(null, { status: 204, headers: kit.CORS })
 }

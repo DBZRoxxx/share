@@ -10,6 +10,7 @@ import { Logo } from '@/components/logo'
 import { TitleBar } from '@/components/title-bar'
 import { TooltipProvider } from '@/components/ui/primitives'
 import { useTaskbarBadge } from '@/lib/taskbar-badge'
+import { callTarget } from '@/portal/join-channel'
 import { usePortalsLive } from '@/portal/live'
 import { PortalSwitcher } from '@/portal/portal-switcher'
 import { UserCardDialog } from '@/components/user-card'
@@ -123,17 +124,7 @@ function resumeCall(resume: ResumeState) {
     const portal = usePortals.getState().portals.find((p) => p.id === resume.portalId)
     const channel = portal?.channels.find((c) => c.id === resume.channelId)
     if (!portal || !channel?.roomId) return false
-    useCall.getState().join(
-      {
-        portalId: portal.id,
-        channelId: channel.id,
-        roomId: channel.roomId,
-        name: channel.name,
-        kind: 'portal',
-        place: portal.name,
-      },
-      { resume },
-    )
+    useCall.getState().join(callTarget(portal, channel, channel.roomId), { resume })
     useNav.getState().openPortal(portal.id, channel.id)
     return true
   }

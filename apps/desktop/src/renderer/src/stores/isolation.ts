@@ -48,5 +48,5 @@ export const useIsolation = create<IsolationState>()((set, get) => ({
 /** Who is muted in the current mesa call (empty outside one). */
 export const useIsolatedIds = (): ReadonlySet<string> => useIsolation((s) => s.active?.ids ?? NONE)
 
-export const useIsIsolated = (identity: string | null | undefined) =>
-  useIsolation((s) => !!identity && !!s.active?.ids.has(identity))
+/** Whom the Mestre chose to mute at a mesa (in effect once their participant says so). */
+export const useMutedByMe = (channelId: string) => useIsolation((s) => s.mine[channelId] ?? '')

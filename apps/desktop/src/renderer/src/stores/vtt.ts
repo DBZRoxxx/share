@@ -12,6 +12,7 @@ import {
 import { useMemo } from 'react'
 import { toast } from 'sonner'
 import { create } from 'zustand'
+import { createTickets } from '@/lib/latest'
 import { vttApi } from '@/lib/vtt-api'
 
 /**
@@ -28,6 +29,8 @@ const FLUSH_MS = 50
 const RETRY_MAX_MS = 30_000
 /** Fetch a few seqs back: a write with a lower seq may land just after a higher one. */
 const SEQ_OVERLAP = 8
+/** A scene whose items did not load is tried again after these. */
+const LOAD_RETRY_MS = [2000, 5000, 15_000]
 
 export interface SceneItems {
   server: Items
@@ -109,12 +112,17 @@ interface VttState {
   select: (sceneId: string, ids: string[]) => void
   /** After a reconnect: catch up on every scene on screen. */
   resync: () => void
+  /** Loads a mesa's scenes and items again (what the user may see changed). */
+  reload: (channelId: string) => Promise<void>
 }
 
 const broadcasts = new Map<string, VttBroadcast>()
 const timers = new Map<string, ReturnType<typeof setTimeout>>()
 const inflight = new Set<string>()
 const backoff = new Map<string, number>()
+const ticket = createTickets()
+/** Newest seq heard of while a scene was still loading. */
+const hinted = new Map<string, number>()
 
 export function setVttBroadcast(channelId: string, send: VttBroadcast | null) {
   if (send) broadcasts.set(channelId, send)
@@ -146,6 +154,46 @@ export const useVtt = create<VttState>()((set, get) => {
     )
   }
 
+  /** Fetches what changed after `after` and puts it over what is known. */
+  const refresh = (channelId: string, sceneId: string, after: number) =>
+    vttApi
+      // From 0 the server sends the whole scene, without saying what is gone or hidden.
+      .items(channelId, sceneId, after && Math.max(1, after - SEQ_OVERLAP))
+      .then((res) =>
+        patchScene(sceneId, (s) => ({
+          server: mergeServer(s.server, res.items),
+          seq: Math.max(s.seq, res.seq),
+        })),
+      )
+      .catch((error: unknown) => console.warn('[vtt] items not refreshed', error))
+
+  const loadItems = async (channelId: string, sceneId: string, attempt: number): Promise<void> => {
+    const fresh = ticket(`items:${sceneId}`)
+    try {
+      const res = await vttApi.items(channelId, sceneId, 0)
+      if (!fresh()) return
+      patchScene(sceneId, (s) => ({
+        server: mergeServer(new Map(), res.items),
+        seq: res.seq,
+        loaded: true,
+        pending: s.pending,
+      }))
+      // Changed while it was loading.
+      const heard = hinted.get(sceneId) ?? 0
+      hinted.delete(sceneId)
+      if (heard > res.seq) await refresh(channelId, sceneId, res.seq)
+    } catch (error) {
+      console.warn('[vtt] items not loaded', error)
+      const wait = LOAD_RETRY_MS[attempt]
+      if (wait === undefined || (error as { status?: number }).status === 404) return
+      setTimeout(() => {
+        const waiting =
+          get().tables[channelId]?.viewing === sceneId && !get().scenes[sceneId]?.loaded
+        if (waiting) void loadItems(channelId, sceneId, attempt + 1)
+      }, wait)
+    }
+  }
+
   /** Sends every pending operation of a scene (collapsed per item) and settles the answers. */
   const flush = async (channelId: string, sceneId: string) => {
     if (inflight.has(sceneId)) return
@@ -160,6 +208,7 @@ export const useVtt = create<VttState>()((set, get) => {
         compact(snapshot).map((p) => p.op),
       )
       backoff.delete(sceneId)
+      const before = get().scenes[sceneId]?.seq ?? 0
       patchScene(sceneId, (s) => ({
         server: mergeServer(s.server, res.items),
         seq: Math.max(s.seq, res.seq),
@@ -167,6 +216,8 @@ export const useVtt = create<VttState>()((set, get) => {
         pending: s.pending.filter((p) => !sent.has(p.op.opId)),
       }))
       if (res.rejected.length) toast.error(res.rejected[0]!.error)
+      // Someone else wrote in between: their hint would now look old.
+      if (res.seq > before + 1) void refresh(channelId, sceneId, before)
     } catch (error) {
       const status = (error as { status?: number }).status ?? 0
       if (status >= 400 && status < 500 && status !== 429) {
@@ -195,8 +246,10 @@ export const useVtt = create<VttState>()((set, get) => {
     fogResets: {},
 
     loadScenes: async (channelId) => {
+      const fresh = ticket(`scenes:${channelId}`)
       try {
         const { scenes } = await vttApi.scenes(channelId)
+        if (!fresh()) return
         set((state) => {
           const previous = state.tables[channelId]?.viewing
           const keep = previous && scenes.some((s) => s.id === previous) ? previous : null
@@ -239,32 +292,15 @@ export const useVtt = create<VttState>()((set, get) => {
         }
       }),
 
-    loadItems: async (channelId, sceneId) => {
-      try {
-        const res = await vttApi.items(channelId, sceneId, 0)
-        patchScene(sceneId, (s) => ({
-          server: mergeServer(new Map(), res.items),
-          seq: res.seq,
-          loaded: true,
-          pending: s.pending,
-        }))
-      } catch (error) {
-        console.warn('[vtt] items not loaded', error)
-      }
-    },
+    loadItems: (channelId, sceneId) => loadItems(channelId, sceneId, 0),
 
     onItemsEvent: (channelId, sceneId, seq) => {
       const scene = get().scenes[sceneId]
-      if (!scene?.loaded || seq <= scene.seq) return
-      vttApi
-        .items(channelId, sceneId, Math.max(0, scene.seq - SEQ_OVERLAP))
-        .then((res) =>
-          patchScene(sceneId, (s) => ({
-            server: mergeServer(s.server, res.items),
-            seq: Math.max(s.seq, res.seq),
-          })),
-        )
-        .catch((error: unknown) => console.warn('[vtt] items not refreshed', error))
+      if (!scene?.loaded) {
+        hinted.set(sceneId, Math.max(seq, hinted.get(sceneId) ?? 0))
+        return
+      }
+      if (seq > scene.seq) void refresh(channelId, sceneId, scene.seq)
     },
 
     commit: (channelId, sceneId, userId, ops) => {
@@ -317,10 +353,29 @@ export const useVtt = create<VttState>()((set, get) => {
     select: (sceneId, ids) =>
       set((state) => ({ selection: { ...state.selection, [sceneId]: ids } })),
 
+    reload: async (channelId) => {
+      set((state) => {
+        const scenes = { ...state.scenes }
+        for (const { id } of state.tables[channelId]?.scenes ?? []) {
+          if (scenes[id]) scenes[id] = { ...scenes[id], loaded: false }
+        }
+        return { scenes }
+      })
+      await get().loadScenes(channelId)
+    },
+
     resync: () => {
-      for (const channelId of Object.keys(get().tables)) {
+      for (const [channelId, table] of Object.entries(get().tables)) {
+        const viewing = table.viewing
+        // The others are fetched whole when someone looks at them again.
+        set((state) => {
+          const scenes = { ...state.scenes }
+          for (const { id } of table.scenes ?? []) {
+            if (id !== viewing && scenes[id]) scenes[id] = { ...scenes[id], loaded: false }
+          }
+          return { scenes }
+        })
         void get().loadScenes(channelId)
-        const viewing = get().tables[channelId]?.viewing
         if (viewing && get().scenes[viewing]?.loaded) {
           get().onItemsEvent(channelId, viewing, Number.MAX_SAFE_INTEGER)
         }

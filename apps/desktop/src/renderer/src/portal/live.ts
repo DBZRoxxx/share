@@ -26,8 +26,10 @@ import { openWhisperUserId, useNav } from '@/stores/nav'
 import { findChannel, usePortals } from '@/stores/portals'
 import { usePrefs } from '@/stores/prefs'
 import { useSheets } from '@/stores/sheets'
+import { useTableUi } from '@/stores/table-ui'
 import { useTables } from '@/stores/tables'
 import { useVtt } from '@/stores/vtt'
+import { resyncTables, watchMyRole } from '@/table/resync'
 import { closeChannels, forEachLoadedChannel, loadedChannel } from './channel-chat'
 import { callTarget } from './join-channel'
 import { usePortalUi } from './portal-ui'
@@ -53,6 +55,7 @@ export function usePortalsLive() {
     if (!userId) return
     refreshAll()
     const stopRings = watchRings()
+    const stopRole = watchMyRole()
 
     const client = new RealtimeClient(
       ({ channel, data }) => {
@@ -68,6 +71,7 @@ export function usePortalsLive() {
         refreshAll()
         forEachLoadedChannel((c) => c.resync())
         useVtt.getState().resync()
+        resyncTables()
       },
     )
     const subscribe = () =>
@@ -86,6 +90,10 @@ export function usePortalsLive() {
       if (!pollDue({ healthy: realtimeHealthy(), background: inBackground(), sinceLastMs })) return
       lastPoll = Date.now()
       refreshAll()
+      if (!realtimeHealthy()) {
+        useVtt.getState().resync()
+        resyncTables()
+      }
     }, POLL_MS)
 
     return () => {
@@ -93,6 +101,7 @@ export function usePortalsLive() {
       stopSubscribe()
       client.stop()
       stopRings()
+      stopRole()
       closeChannels()
       usePortals.getState().reset()
       useFriends.getState().reset()
@@ -200,10 +209,30 @@ function onUserEvent(event: UserEvent) {
       if (quiet()) return
       toast(`Ficha nova em ${event.tableName}: ${event.name}`, {
         id: `sheet-${event.templateId}`,
-        description: 'Você já pode criar um personagem com ela no saguão da mesa.',
+        description: 'Você já pode criar um personagem com ela.',
+        ...(!hasCharacterWith(event.channelId, event.templateId) && {
+          // Time to reach the button.
+          duration: 10_000,
+          action: {
+            label: 'Criar ficha',
+            onClick: () => {
+              const found = findChannel(event.channelId)
+              if (!found) return
+              useNav.getState().openPortal(found.portal.id, event.channelId)
+              useTableUi.getState().setCreating(event.channelId)
+            },
+          },
+        }),
       })
       return
   }
+}
+
+/** Whether the user already plays with this sheet at the mesa (as far as is loaded). */
+function hasCharacterWith(channelId: string, templateId: string): boolean {
+  const me = useAuth.getState().profile?.id
+  const list = useSheets.getState().tableCharacters[channelId] ?? []
+  return list.some((c) => c.ownerId === me && c.templateId === templateId)
 }
 
 /**

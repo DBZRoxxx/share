@@ -39,6 +39,10 @@ export function Library({
   const input = useRef<HTMLInputElement>(null)
   const daInput = useRef<HTMLInputElement>(null)
   const [importing, setImporting] = useState<string | null>(null)
+  // Someone may have sent or deleted files since the mesa was opened.
+  useEffect(() => {
+    void useVttAssets.getState().load(portalId)
+  }, [portalId])
   const canUpload = usePortals((s) =>
     has(s.portals.find((p) => p.id === portalId)?.permissions ?? 0, P.UPLOAD_ASSETS),
   )
