@@ -12,7 +12,7 @@ import {
   type TableTag,
 } from '@share/shared/table'
 import { Check, Loader2, Trash2, UserX, X } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
@@ -58,6 +58,10 @@ export function TableSettingsDialog({ table }: { table: TableDetail }) {
   const admin = canAdminTable(table.me)
   const runs = canRunTable(table.me)
   const mayDelete = admin || has(portalBits, P.MANAGE_CHANNELS)
+  // Someone may have come in while the realtime stream was down.
+  useEffect(() => {
+    if (open) void useTables.getState().load(table.channelId)
+  }, [open, table.channelId])
   return (
     <Dialog open={open} onOpenChange={(o) => !o && close()}>
       {open && (

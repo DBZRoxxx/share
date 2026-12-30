@@ -110,7 +110,8 @@ export function ChatPanel() {
   }, [messages, localIdentity])
 
   // Portal channels open at the first new message (marked with a line), once
-  // the history is in; until then nothing counts as seen.
+  // the history is in; until then nothing counts as seen. A mesa's chat stays at
+  // the end instead.
   const reading = chat.reading
   const [newFrom, setNewFrom] = useState<string | null>(null)
   const [positioned, setPositioned] = useState(!reading)
@@ -122,11 +123,13 @@ export function ChatPanel() {
       requestAnimationFrame(() => {
         if (cancelled) return
         const list = listRef.current
-        const first = chat.store
-          .getState()
-          .messages.find(
-            (m) => m.from !== chat.me && (reading.seqOf(m.payload.id) ?? 0) > reading.readSeq,
-          )
+        const first = reading.openAtEnd
+          ? undefined
+          : chat.store
+              .getState()
+              .messages.find(
+                (m) => m.from !== chat.me && (reading.seqOf(m.payload.id) ?? 0) > reading.readSeq,
+              )
         if (list && first) {
           setNewFrom(first.payload.id)
           const row = list.querySelector<HTMLElement>(

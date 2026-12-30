@@ -3,9 +3,9 @@ import { has, P } from '@share/shared/permissions'
 import type { VoiceTokenResponse } from '@share/shared/portal'
 import { TABLE_TAG_ATTR, type TableTag } from '@share/shared/table'
 import { AccessToken } from 'livekit-server-sdk'
-import { tableMembers } from '@/db/schema'
 import { inRoom } from '@/lib/livekit'
 import { takeVoicePass } from '@/lib/portals/voice-moderation'
+import { takePlace } from '@/lib/tables/seats'
 import { seatOf } from '@/lib/tables/store'
 import { requireChannel } from '@/lib/portals/access'
 import { canView } from '@/lib/portals/permissions'
@@ -64,10 +64,7 @@ export async function POST(request: Request, { params }: Params) {
   // At a mesa the tag decides: spectators watch and write, without mic or camera.
   let tag: TableTag | null = null
   if (ctx.kind === 'portal' && ctx.channel.kind === 'table') {
-    await ctx.db
-      .insert(tableMembers)
-      .values({ channelId: ctx.channel.id, userId: ctx.user.id })
-      .onConflictDoNothing()
+    await takePlace(ctx.db, ctx.portal.id, ctx.channel.id, ctx.user.id)
     tag = (await seatOf(ctx.db, ctx.channel.id, ctx.user.id))?.tag ?? 'espectador'
   }
 

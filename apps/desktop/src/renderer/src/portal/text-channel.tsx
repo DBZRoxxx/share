@@ -117,6 +117,7 @@ const READ_SAVE_MS = 600
 export function useChannelReading(
   channelId: string,
   conversation: ReturnType<typeof openChannel>,
+  openAtEnd = false,
 ): ChatReading {
   // Fixed while the channel is open: where "new" started.
   const [readSeq] = useState(() => findChannel(channelId)?.portal.reads[channelId] ?? 0)
@@ -136,6 +137,7 @@ export function useChannelReading(
       readSeq,
       seqOf: (id) => conversation.seqOf(id),
       ready: conversation.ready,
+      openAtEnd,
       onView: (ids, atEnd) => {
         if (!viewingChannel(channelId)) return
         let seq = 0
@@ -156,7 +158,7 @@ export function useChannelReading(
         }, READ_SAVE_MS)
       },
     }),
-    [channelId, conversation, readSeq],
+    [channelId, conversation, readSeq, openAtEnd],
   )
 }
 

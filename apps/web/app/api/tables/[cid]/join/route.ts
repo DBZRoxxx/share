@@ -1,8 +1,7 @@
 import type { TableDetail } from '@share/shared/table'
-import { tableMembers } from '@/db/schema'
-import { publishPortal } from '@/lib/realtime'
 import { routeKit } from '@/lib/route-kit'
 import { requireTable } from '@/lib/tables/access'
+import { takePlace } from '@/lib/tables/seats'
 import { tableDetail } from '@/lib/tables/store'
 
 export const runtime = 'nodejs'
@@ -19,12 +18,6 @@ export async function POST(request: Request, { params }: Params) {
   if (limited) return limited
   const ctx = await requireTable(request, (await params).cid, kit.CORS)
   if (ctx instanceof Response) return ctx
-  if (!ctx.seat) {
-    await ctx.db
-      .insert(tableMembers)
-      .values({ channelId: ctx.channel.id, userId: ctx.user.id })
-      .onConflictDoNothing()
-    void publishPortal(ctx.portal.id, { type: 'table', channelId: ctx.channel.id })
-  }
+  if (!ctx.seat) await takePlace(ctx.db, ctx.portal.id, ctx.channel.id, ctx.user.id)
   return kit.json<TableDetail>(await tableDetail(ctx.db, ctx.channel, ctx.table, ctx.user.id))
 }

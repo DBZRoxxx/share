@@ -105,6 +105,8 @@ export interface ChatReading {
   seqOf: (messageId: string) => number | undefined
   /** Resolves once the history is in, so the chat can open at the first new message. */
   ready: Promise<void>
+  /** Always opens at the last message, without marking where the new ones start. */
+  openAtEnd?: boolean
   /** The messages on screen, and whether the end of the chat is in view. */
   onView: (messageIds: string[], atEnd: boolean) => void
 }
