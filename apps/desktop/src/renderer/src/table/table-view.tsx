@@ -69,7 +69,8 @@ export function TableView({ portal, channel }: { portal: PortalSummary; channel:
   const mayRoll = !!detail && canRoll(detail.me) && canSend
   const nameColor = useNameColors(portal.id)
   const rollSuggestions = useRollSuggestions(detail, myId)
-  const reading = useChannelReading(channel.id, conversation)
+  // The chat is closed and opened many times while playing: always at the end.
+  const reading = useChannelReading(channel.id, conversation, true)
   const portalMembers = usePortals((s) => s.members[portal.id])
   const myName = useAuth((s) => s.profile?.nickname ?? '')
   const backend = useMemo<ChatBackend>(
