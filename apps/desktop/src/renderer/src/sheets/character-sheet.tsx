@@ -29,6 +29,7 @@ import { NameAvatar } from '@/room/media-tile'
 import { useAuth } from '@/stores/auth'
 import { useSheets } from '@/stores/sheets'
 import { isFaithful, useSheetBackgrounds } from './backgrounds'
+import { sheetImage } from './sheet-image'
 import { boxStyle, FieldBody, SheetPaper } from './sheet-view'
 import { useFitScale } from './use-fit'
 
@@ -407,12 +408,10 @@ function SheetFill({ response, compact }: { response: CharacterResponse; compact
     }
   }
   const uploadImage = async (key: string, file: File) => {
-    if (file.size > 2 * 1024 * 1024) {
-      toast.error('A imagem precisa ter até 2 MB.')
-      return
-    }
     try {
-      useSheets.getState().setCharacter(await sheetApi.uploadImage(c.id, key, file))
+      useSheets
+        .getState()
+        .setCharacter(await sheetApi.uploadImage(c.id, key, await sheetImage(file)))
     } catch (e) {
       toast.error(errorText(e, 'Não deu para enviar a imagem.'))
     }
@@ -447,7 +446,7 @@ function SheetFill({ response, compact }: { response: CharacterResponse; compact
                       editable: mayEdit(f),
                       onChange: (v) => change(f.key, v),
                       onRoll: (l, e) => void roll(l, e),
-                      onImage: (file) => void uploadImage(f.key, file),
+                      onImage: (file) => uploadImage(f.key, file),
                     }}
                   />
                 </div>

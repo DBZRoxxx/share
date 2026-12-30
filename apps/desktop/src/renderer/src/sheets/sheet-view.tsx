@@ -13,7 +13,7 @@ import {
   type SheetNumbers,
   withCell,
 } from '@share/shared/sheet'
-import { Dices, ImagePlus, Minus, Plus } from 'lucide-react'
+import { Dices, ImagePlus, Loader2, Minus, Plus } from 'lucide-react'
 import { useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 
@@ -106,8 +106,8 @@ export interface FieldHandlers {
   onChange: (value: FieldValue | null) => void
   /** Rolls a dice expression with a label ("Furtividade"). */
   onRoll?: (label: string, expr: string) => void
-  /** Uploads an image for an image field. */
-  onImage?: (file: File) => void
+  /** Uploads an image for an image field; the field shows it is busy until it settles. */
+  onImage?: (file: File) => Promise<void>
 }
 
 const signed = (n: number) => (n >= 0 ? `+${n}` : `−${Math.abs(n)}`)
@@ -501,7 +501,7 @@ export function FieldBody({
           label={f.label}
           url={url}
           editable={editable && !!handlers.onImage}
-          onFile={(file) => handlers.onImage?.(file)}
+          onFile={async (file) => handlers.onImage?.(file)}
           scale={scale}
         />
       )
@@ -787,7 +787,7 @@ function BareFieldBody({
           label={f.label}
           url={url}
           editable={editable && !!handlers.onImage}
-          onFile={(file) => handlers.onImage?.(file)}
+          onFile={async (file) => handlers.onImage?.(file)}
           scale={scale}
           bare
         />
@@ -819,18 +819,28 @@ function ImageField({
   label: string
   url: string | null
   editable: boolean
-  onFile: (file: File) => void
+  onFile: (file: File) => Promise<void>
   scale: number
   bare?: boolean
 }) {
   const input = useRef<HTMLInputElement>(null)
+  const [busy, setBusy] = useState(false)
+  const send = async (file: File) => {
+    setBusy(true)
+    try {
+      await onFile(file)
+    } finally {
+      setBusy(false)
+    }
+  }
   return (
     <button
       type="button"
-      disabled={!editable}
+      disabled={!editable || busy}
+      aria-busy={busy}
       onClick={() => input.current?.click()}
       className={cn(
-        'enabled:hover:bg-ink/5 flex h-full w-full items-center justify-center overflow-hidden disabled:cursor-default',
+        'enabled:hover:bg-ink/5 relative flex h-full w-full items-center justify-center overflow-hidden disabled:cursor-default',
         !bare && 'border-ink/50 rounded-md border-2 border-dashed',
       )}
       aria-label={editable ? `Escolher ${label || 'imagem'}` : label}
@@ -846,6 +856,11 @@ function ImageField({
           {label}
         </span>
       )}
+      {busy && (
+        <span className="bg-parchment/70 absolute inset-0 flex items-center justify-center">
+          <Loader2 className="animate-spin" style={{ width: 6 * scale, height: 6 * scale }} />
+        </span>
+      )}
       <input
         ref={input}
         type="file"
@@ -853,7 +868,7 @@ function ImageField({
         className="hidden"
         onChange={(e) => {
           const file = e.target.files?.[0]
-          if (file) onFile(file)
+          if (file) void send(file)
           e.target.value = ''
         }}
       />

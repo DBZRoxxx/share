@@ -313,9 +313,14 @@ export type SheetNumbers = Record<string, number>
 
 /**
  * Resolves every number on a sheet: stored values plus computed ones. Throws
- * when formulas depend on each other in a cycle.
+ * when a formula is broken or formulas depend on each other in a cycle; with
+ * `'zero'` those count as 0 and the rest still works (a formula being typed).
  */
-export function evaluateSheet(layout: SheetLayout, data: CharacterData): SheetNumbers {
+export function evaluateSheet(
+  layout: SheetLayout,
+  data: CharacterData,
+  onError: 'throw' | 'zero' = 'throw',
+): SheetNumbers {
   const byKey = new Map<
     string,
     { field: SheetField; part: 'value' | 'mod' | 'max'; cell?: () => number }
@@ -346,7 +351,12 @@ export function evaluateSheet(layout: SheetLayout, data: CharacterData): SheetNu
     if (!entry) return 0
     if (visiting.has(key)) throw new FormulaError(`Fórmulas em ciclo em @${key}`)
     visiting.add(key)
-    const value = entry.cell ? entry.cell() : compute(entry.field, entry.part)
+    let value = 0
+    try {
+      value = entry.cell ? entry.cell() : compute(entry.field, entry.part)
+    } catch (error) {
+      if (onError === 'throw') throw error
+    }
     visiting.delete(key)
     out[key] = Number.isFinite(value) ? value : 0
     return out[key]!
@@ -533,7 +543,10 @@ export function cleanValue(field: SheetField, value: unknown): FieldValue | null
   }
 }
 
-/** The data a new character starts with (defaults of the template). */
+/**
+ * The data a new character starts with (defaults of the template). Never
+ * throws: the editor draws it while a formula is still being typed.
+ */
 export function initialData(layout: SheetLayout): CharacterData {
   const data: CharacterData = {}
   for (const f of layout.fields) {
@@ -547,7 +560,7 @@ export function initialData(layout: SheetLayout): CharacterData {
     if (f.type === 'text' && f.default) data[f.key] = f.default
   }
   // Resources whose max is computed start full, unless they count up.
-  const numbers = evaluateSheet(layout, data)
+  const numbers = evaluateSheet(layout, data, 'zero')
   for (const f of layout.fields) {
     if (f.type === 'resource' && f.max)
       data[f.key] = { value: f.startsEmpty ? 0 : (numbers[`${f.key}_max`] ?? 0) }
