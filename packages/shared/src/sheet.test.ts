@@ -4,9 +4,12 @@ import {
   cleanValue,
   evaluateSheet,
   initialData,
+  listCell,
   layoutProblem,
   rollExpression,
   sheetLayoutSchema,
+  withCell,
+  type ListColumn,
   type SheetField,
   type SheetLayout,
 } from './sheet'
@@ -162,6 +165,41 @@ describe('evaluateSheet', () => {
     expect(evaluateSheet(skills, { pericias: ['Espada'] }).total).toBe(2)
   })
 
+  it('gives formulas the numbers and choices of list columns', () => {
+    const item = { key: 'teste', label: 'Teste', default: 5, cells: { nivel: 1, nota: 'oi' } }
+    const list = field({
+      key: 'pericias',
+      type: 'list',
+      rows: 4,
+      nameLabel: 'Nome',
+      items: [item],
+      columns: [
+        { key: 'nota', label: 'Nota', type: 'text' },
+        {
+          key: 'nivel',
+          label: 'Nível',
+          type: 'select',
+          options: [{ label: 'Destreinado' }, { label: 'Treinado', value: 5 }],
+        },
+        { key: 'valor', label: 'Valor', type: 'number' },
+      ],
+    } as never)
+    const total = (formula: string) =>
+      sheet([list, field({ key: 'total', type: 'number', formula })])
+    const skills = total('@teste_valor + @teste_nivel')
+    expect(sheetLayoutSchema.parse(skills).fields[0]).toEqual(list)
+    expect(evaluateSheet(skills, {})).toMatchObject({ teste: 5, teste_nivel: 5, total: 10 })
+    // The numbers saved before the list had columns are the `valor` column.
+    expect(evaluateSheet(skills, { pericias: { teste: 2, 'teste.nivel': 0 } })).toMatchObject({
+      teste: 2,
+      total: 2,
+    })
+    expect(layoutProblem(total('@teste_nota'))).toContain('não existe')
+    expect(layoutProblem(sheet([list, field({ key: 'teste_nivel', type: 'text' })]))).toBe(
+      'Chave repetida: teste_nivel',
+    )
+  })
+
   it('starts a resource that counts up at 0', () => {
     const frio = sheet([
       field({ key: 'frio', type: 'resource', max: '10', startsEmpty: true } as never),
@@ -197,6 +235,39 @@ describe('cleanValue', () => {
     expect(cleanValue(list, { luta: '3' })).toBeNull()
     expect(cleanValue(list, ['x'])).toBeNull()
     expect(cleanValue(list, null)).toBeNull()
+  })
+
+  it('checks each cell of a list by its column', () => {
+    const columns: ListColumn[] = [
+      { key: 'valor', label: 'Valor', type: 'number' },
+      { key: 'nivel', label: 'Nível', type: 'select', options: [{ label: 'A' }, { label: 'B' }] },
+      { key: 'nota', label: 'Nota', type: 'text' },
+    ]
+    const item = { key: 'luta', label: 'Luta' }
+    const list = field({
+      key: 'a',
+      type: 'list',
+      rows: 4,
+      items: [item],
+      columns,
+    } as never) as Extract<SheetField, { type: 'list' }>
+    const full = { luta: 3, 'luta.nivel': 1, 'luta.nota': 'x' }
+    expect(cleanValue(list, { ...full, 'luta.gone': 1 })).toEqual(full)
+    expect(cleanValue(list, { 'luta.nivel': 2 })).toBeNull()
+    expect(cleanValue(list, { 'luta.nivel': 'B' })).toBeNull()
+    expect(cleanValue(list, { 'luta.nota': 1 })).toBeNull()
+    expect(cleanValue(list, { luta: 'x' })).toBeNull()
+
+    // A change leaves out cells that stopped fitting, so the server takes it.
+    const stale = { luta: 3, 'luta.nivel': 7, 'luta.nota': 4 }
+    const next = withCell(list, stale, item, columns[2]!, 'novo')
+    expect(next).toEqual({ luta: 3, 'luta.nota': 'novo' })
+    expect(cleanValue(list, next)).toEqual(next)
+    expect(withCell(list, full, item, columns[0]!, null)).toEqual({
+      'luta.nivel': 1,
+      'luta.nota': 'x',
+    })
+    expect(listCell(item, columns[1]!, stale)).toBe(0)
   })
 })
 

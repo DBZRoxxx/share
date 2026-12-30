@@ -61,11 +61,32 @@ export const KEY_PATTERN = /^[a-z][a-z0-9_]{0,31}$/
 const keySchema = z.string().regex(KEY_PATTERN, 'Chave: letras minúsculas, números e _')
 
 export const LIST_ROWS_MAX = 40
+export const LIST_COLUMNS_MAX = 6
+export const LIST_TEXT_MAX = 200
+/** `value` is what formulas see; without it, the option's position. */
+const optionsSchema = z
+  .array(z.object({ label: z.string().trim().min(1).max(40), value: z.number().optional() }))
+  .min(1)
+  .max(20)
+export type SelectOption = z.infer<typeof optionsSchema>[number]
+
+const columnBase = { key: keySchema, label: z.string().trim().max(60) }
+const listColumnSchema = z.discriminatedUnion('type', [
+  z.object({ ...columnBase, type: z.literal('number') }),
+  z.object({ ...columnBase, type: z.literal('text') }),
+  z.object({ ...columnBase, type: z.literal('select'), options: optionsSchema }),
+])
+export type ListColumn = z.infer<typeof listColumnSchema>
+/** What a cell holds: a number, a text or the position of an option. */
+export type ListCell = number | string
+
 const listItemSchema = z.object({
   key: keySchema,
   label: z.string().trim().max(60),
-  /** The number until someone fills it (0 without it). */
+  /** The number of the `valor` column until someone fills it (0 without it). */
   default: z.number().optional(),
+  /** What the other columns start with, by column key. */
+  cells: z.record(keySchema, z.union([z.number(), z.string().max(LIST_TEXT_MAX)])).optional(),
 })
 export type ListItem = z.infer<typeof listItemSchema>
 
@@ -136,18 +157,22 @@ export const sheetFieldSchema = z.discriminatedUnion('type', [
     ...base,
     type: z.literal('select'),
     /** `value` is what formulas see (`@<key>`); without it, the option's position. */
-    options: z
-      .array(z.object({ label: z.string().trim().min(1).max(40), value: z.number().optional() }))
-      .min(1)
-      .max(20),
+    options: optionsSchema,
   }),
   z.object({
     ...base,
     type: z.literal('list'),
     /** Blank lines to write on, when the list has no `items`. */
     rows: z.number().int().min(1).max(LIST_ROWS_MAX),
-    /** Named lines with a number each, which formulas see as `@<item key>`. */
+    /** Named lines; formulas see each one's first number as `@<item key>`. */
     items: z.array(listItemSchema).min(1).max(LIST_ROWS_MAX).optional(),
+    /**
+     * What each item has besides its name, for formulas `@<item>_<column>`.
+     * Without it, one number with no heading (see `listColumns`).
+     */
+    columns: z.array(listColumnSchema).min(1).max(LIST_COLUMNS_MAX).optional(),
+    /** The heading over the items' names. */
+    nameLabel: z.string().trim().max(60).optional(),
   }),
   z.object({ ...base, type: z.literal('roll'), roll: formula.min(1) }),
   z.object({ ...base, type: z.literal('image') }),
@@ -176,8 +201,8 @@ export type FieldValue =
   | boolean[]
   | string[]
   | { value: number; max?: number }
-  /** A list with items: the numbers by item key. */
-  | Record<string, number>
+  /** A list with items: its cells (see `cellId`). */
+  | Record<string, ListCell>
 export type CharacterData = Record<string, FieldValue>
 
 /** Fields that hold no data. */
@@ -196,6 +221,11 @@ export function layoutProblem(layout: { pages: number; fields: SheetField[] }): 
     }
     if (ids.has(f.id)) return `Campo repetido: ${f.id}`
     ids.add(f.id)
+    if (f.type === 'list' && f.columns) {
+      const columns = f.columns.map((c) => c.key)
+      const twice = columns.find((key, i) => columns.indexOf(key) !== i)
+      if (twice) return `Coluna repetida: ${twice}`
+    }
     if (f.page >= layout.pages) return `“${f.label || f.key}” está numa página que não existe`
   }
   const all = sheetKeys(layout.fields)
@@ -211,9 +241,31 @@ export function layoutProblem(layout: { pages: number; fields: SheetField[] }): 
   return null
 }
 
-/** The keys a field owns: its own and, for a list, those of its items. */
+type ListField = Extract<SheetField, { type: 'list' }>
+
+/** The column a list has before anyone adds others. Its cells are stored by item key alone. */
+export const VALUE_COLUMN = 'valor'
+const PLAIN_COLUMNS: ListColumn[] = [{ key: VALUE_COLUMN, label: '', type: 'number' }]
+
+export const listColumns = (f: ListField): ListColumn[] => f.columns ?? PLAIN_COLUMNS
+
+/** The name formulas use for a cell. */
+export const cellName = (item: ListItem, column: ListColumn) => `${item.key}_${column.key}`
+
+/** The columns formulas can read. */
+const numericColumns = (f: ListField) => listColumns(f).filter((c) => c.type !== 'text')
+
+/** The names a field owns: its key and, for a list, those of its items and their cells. */
 export const fieldKeys = (f: SheetField): string[] =>
-  f.type === 'list' && f.items ? [f.key, ...f.items.map((i) => i.key)] : [f.key]
+  f.type === 'list' && f.items
+    ? [
+        f.key,
+        ...f.items.flatMap((i) => [
+          i.key,
+          ...(f.columns ? numericColumns(f).map((c) => cellName(i, c)) : []),
+        ]),
+      ]
+    : [f.key]
 
 /** Every name a formula can use: the keys plus the derived `_mod` and `_max`. */
 export function sheetKeys(fields: SheetField[]): Set<string> {
@@ -266,14 +318,24 @@ export type SheetNumbers = Record<string, number>
 export function evaluateSheet(layout: SheetLayout, data: CharacterData): SheetNumbers {
   const byKey = new Map<
     string,
-    { field: SheetField; part: 'value' | 'mod' | 'max'; item?: ListItem }
+    { field: SheetField; part: 'value' | 'mod' | 'max'; cell?: () => number }
   >()
   for (const f of layout.fields) {
     byKey.set(f.key, { field: f, part: 'value' })
     if (f.type === 'attribute') byKey.set(`${f.key}_mod`, { field: f, part: 'mod' })
     if (f.type === 'resource') byKey.set(`${f.key}_max`, { field: f, part: 'max' })
     if (f.type === 'list')
-      for (const item of f.items ?? []) byKey.set(item.key, { field: f, part: 'value', item })
+      for (const item of f.items ?? []) {
+        const columns = numericColumns(f)
+        // The item's own key is its first number, or its first choice when it has no number.
+        const main = columns.find((c) => c.type === 'number') ?? columns[0]
+        const cell = (c: ListColumn | undefined) => () =>
+          c ? cellNumber(c, listCell(item, c, data[f.key])) : 0
+        byKey.set(item.key, { field: f, part: 'value', cell: cell(main) })
+        if (f.columns)
+          for (const c of columns)
+            byKey.set(cellName(item, c), { field: f, part: 'value', cell: cell(c) })
+      }
   }
   const out: SheetNumbers = {}
   const visiting = new Set<string>()
@@ -284,9 +346,7 @@ export function evaluateSheet(layout: SheetLayout, data: CharacterData): SheetNu
     if (!entry) return 0
     if (visiting.has(key)) throw new FormulaError(`Fórmulas em ciclo em @${key}`)
     visiting.add(key)
-    const value = entry.item
-      ? listNumber(entry.item, stored(entry.field))
-      : compute(entry.field, entry.part)
+    const value = entry.cell ? entry.cell() : compute(entry.field, entry.part)
     visiting.delete(key)
     out[key] = Number.isFinite(value) ? value : 0
     return out[key]!
@@ -306,7 +366,7 @@ export function evaluateSheet(layout: SheetLayout, data: CharacterData): SheetNu
         return num(stored(f), f.default ?? 0)
       case 'resource': {
         const v = stored(f)
-        const obj = typeof v === 'object' && v !== null && !Array.isArray(v) ? v : null
+        const obj = resourceValue(v)
         if (part === 'max')
           return f.max ? Math.trunc(evaluateFormula(f.max, resolve)) : num(obj?.max)
         return num(obj?.value)
@@ -316,9 +376,7 @@ export function evaluateSheet(layout: SheetLayout, data: CharacterData): SheetNu
         return Array.isArray(v) ? v.filter((x) => x === true).length : 0
       }
       case 'select': {
-        const index = num(stored(f), 0)
-        const option = f.options[index]
-        return option ? (option.value ?? index) : 0
+        return optionNumber(f.options, num(stored(f), 0))
       }
       default:
         return 0
@@ -329,15 +387,77 @@ export function evaluateSheet(layout: SheetLayout, data: CharacterData): SheetNu
   return out
 }
 
-/** The number of a list's item: what the character has, or its default. */
-export function listNumber(item: ListItem, value: FieldValue | undefined): number {
-  const n = listNumbers(value)[item.key]
-  return typeof n === 'number' && Number.isFinite(n) ? n : (item.default ?? 0)
+const optionNumber = (options: SelectOption[], index: number) =>
+  options[index] ? (options[index].value ?? index) : 0
+
+/** What formulas see of a cell. */
+const cellNumber = (column: ListColumn, cell: ListCell): number =>
+  typeof cell !== 'number'
+    ? 0
+    : column.type === 'select'
+      ? optionNumber(column.options, cell)
+      : cell
+
+/** Where a cell is stored in the list's value. */
+export const cellId = (item: ListItem, column: ListColumn) =>
+  column.key === VALUE_COLUMN ? item.key : `${item.key}.${column.key}`
+
+/** Whether a value fits in a column. */
+function fitsColumn(column: ListColumn, v: unknown): v is ListCell {
+  if (column.type === 'text') return typeof v === 'string' && v.length <= LIST_TEXT_MAX
+  if (typeof v !== 'number' || !Number.isFinite(v)) return false
+  return column.type === 'select'
+    ? Number.isInteger(v) && v >= 0 && v < column.options.length
+    : Math.abs(v) <= 1_000_000
 }
 
-/** The stored numbers of a list with items (none when it still holds written lines). */
-export const listNumbers = (value: FieldValue | undefined): Record<string, number> =>
-  typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, number>) : {}
+/** What a cell starts with, as set by the sheet. */
+export function cellDefault(item: ListItem, column: ListColumn): ListCell {
+  const v = column.key === VALUE_COLUMN ? item.default : item.cells?.[column.key]
+  return fitsColumn(column, v) ? v : column.type === 'text' ? '' : 0
+}
+
+/** A list's cells filled in so far (none when it still holds written lines). */
+const storedCells = (value: FieldValue | undefined): Record<string, unknown> =>
+  typeof value === 'object' && !Array.isArray(value) ? value : {}
+
+/** What a cell shows: what the character has, or what it starts with. */
+export function listCell(
+  item: ListItem,
+  column: ListColumn,
+  value: FieldValue | undefined,
+): ListCell {
+  const v = storedCells(value)[cellId(item, column)]
+  return fitsColumn(column, v) ? v : cellDefault(item, column)
+}
+
+/** The list's value with one cell changed (null: back to what it starts with). */
+export function withCell(
+  f: ListField,
+  value: FieldValue | undefined,
+  item: ListItem,
+  column: ListColumn,
+  cell: ListCell | null,
+): Record<string, ListCell> {
+  const stored = storedCells(value)
+  const out: Record<string, ListCell> = {}
+  // Leaves out what no longer fits, such as numbers in a column that became text.
+  for (const i of f.items ?? [])
+    for (const c of listColumns(f)) {
+      const v = stored[cellId(i, c)]
+      if (fitsColumn(c, v)) out[cellId(i, c)] = v
+    }
+  const id = cellId(item, column)
+  if (cell === null) delete out[id]
+  else out[id] = cell
+  return out
+}
+
+/** A resource's stored value, or null while it has none. */
+export const resourceValue = (value: FieldValue | undefined) =>
+  value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as { value: number; max?: number })
+    : null
 
 /** The dice expression of a roll field or attribute, or null when it is not valid dice. */
 export function rollExpression(template: string, numbers: SheetNumbers): string | null {
@@ -381,14 +501,16 @@ export function cleanValue(field: SheetField, value: unknown): FieldValue | null
     case 'list':
       if (field.items) {
         if (typeof value !== 'object' || value === null || Array.isArray(value)) return null
-        const out: Record<string, number> = {}
-        // Only the items the sheet has: numbers of removed ones are dropped.
-        for (const { key } of field.items) {
-          if (!Object.hasOwn(value, key)) continue
-          const n = (value as Record<string, unknown>)[key]
-          if (typeof n !== 'number' || !Number.isFinite(n) || Math.abs(n) > 1_000_000) return null
-          out[key] = n
-        }
+        const out: Record<string, ListCell> = {}
+        // Only the cells the sheet has: those of removed items and columns are dropped.
+        for (const item of field.items)
+          for (const column of listColumns(field)) {
+            const id = cellId(item, column)
+            if (!Object.hasOwn(value, id)) continue
+            const v = (value as Record<string, unknown>)[id]
+            if (!fitsColumn(column, v)) return null
+            out[id] = v
+          }
         return out
       }
       return Array.isArray(value) &&
