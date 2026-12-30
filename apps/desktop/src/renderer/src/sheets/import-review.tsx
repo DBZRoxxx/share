@@ -4,6 +4,7 @@ import {
   fieldFormulaProblem,
   KEY_PATTERN,
   layoutProblem,
+  fieldKeys,
   sheetKeys,
   sheetLayoutSchema,
   type FieldType,
@@ -188,7 +189,7 @@ function Review({ template, channelId }: { template: SheetTemplate; channelId: s
   const restore = (id: string) => {
     const f = ignored.find((x) => x.id === id)
     if (!f) return
-    const taken = new Set(layout.fields.map((x) => x.key))
+    const taken = new Set(layout.fields.flatMap(fieldKeys))
     const back = taken.has(f.key) ? { ...f, key: `${f.key}_r`.slice(0, 32) } : f
     setIgnored((list) => list.filter((x) => x.id !== id))
     setLayout((l) => ({ ...l, fields: [...l.fields, back] }))
@@ -614,7 +615,7 @@ function FieldCard({
   onIgnore: () => void
 }) {
   const [key, setKey] = useState(f.key)
-  const keyTaken = layout.fields.some((x) => x.id !== f.id && x.key === key)
+  const keyTaken = layout.fields.some((x) => x.id !== f.id && fieldKeys(x).includes(key))
   const keyError = !KEY_PATTERN.test(key)
     ? 'Letras minúsculas, números e _, começando por letra.'
     : keyTaken
@@ -657,7 +658,7 @@ function FieldCard({
             setKey(next)
             if (
               KEY_PATTERN.test(next) &&
-              !layout.fields.some((x) => x.id !== f.id && x.key === next)
+              !layout.fields.some((x) => x.id !== f.id && fieldKeys(x).includes(next))
             )
               onChange({ key: next })
           }}

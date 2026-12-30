@@ -78,6 +78,24 @@ describe('sheetLayoutSchema', () => {
     for (const size of [9, 65, 12.5, 'xl']) expect(ok(size)).toBe(false)
   })
 
+  it('keeps the items of a list, each with a key of its own', () => {
+    const list = (...keys: string[]) =>
+      field({
+        key: 'pericias',
+        type: 'list',
+        rows: 4,
+        items: keys.map((key) => ({ key, label: key })),
+      } as never)
+    expect(sheetLayoutSchema.parse(sheet([list('luta', 'mira')])).fields[0]).toMatchObject({
+      items: [{ key: 'luta' }, { key: 'mira' }],
+    })
+    expect(layoutProblem(sheet([list('luta', 'luta')]))).toBe('Chave repetida: luta')
+    expect(layoutProblem(sheet([list('pericias')]))).toBe('Chave repetida: pericias')
+    expect(layoutProblem(sheet([list('luta'), field({ key: 'luta', type: 'text' })]))).toBe(
+      'Chave repetida: luta',
+    )
+  })
+
   it('rejects bad keys', () => {
     expect(
       sheetLayoutSchema.safeParse(sheet([field({ key: 'Força', type: 'text' })])).success,
@@ -124,6 +142,26 @@ describe('evaluateSheet', () => {
     expect(evaluateSheet(layout, data).des_mod).toBe(0)
   })
 
+  it('gives formulas the number of each list item', () => {
+    const skills = sheet([
+      field({
+        key: 'pericias',
+        type: 'list',
+        rows: 4,
+        items: [
+          { key: 'luta', label: 'Luta' },
+          { key: 'mira', label: 'Mira', default: 2 },
+        ],
+      } as never),
+      field({ key: 'total', type: 'number', formula: '@luta + @mira' }),
+    ])
+    expect(layoutProblem(skills)).toBeNull()
+    expect(evaluateSheet(skills, {})).toMatchObject({ luta: 0, mira: 2, total: 2 })
+    expect(evaluateSheet(skills, { pericias: { luta: 5, mira: 0 } }).total).toBe(5)
+    // Lines written before the list had items.
+    expect(evaluateSheet(skills, { pericias: ['Espada'] }).total).toBe(2)
+  })
+
   it('starts a resource that counts up at 0', () => {
     const frio = sheet([
       field({ key: 'frio', type: 'resource', max: '10', startsEmpty: true } as never),
@@ -145,6 +183,20 @@ describe('cleanValue', () => {
       cleanValue(field({ key: 'a', type: 'resource', max: '5' } as never), { value: 2, max: 99 }),
     ).toEqual({ value: 2 })
     expect(cleanValue(field({ key: 'a', type: 'title' }), 'x')).toBeNull()
+  })
+
+  it('checks the numbers of a list with items', () => {
+    const list = field({
+      key: 'a',
+      type: 'list',
+      rows: 4,
+      items: [{ key: 'luta', label: 'Luta' }],
+    } as never)
+    expect(cleanValue(list, { luta: 3, gone: 9 })).toEqual({ luta: 3 })
+    expect(cleanValue(list, {})).toEqual({})
+    expect(cleanValue(list, { luta: '3' })).toBeNull()
+    expect(cleanValue(list, ['x'])).toBeNull()
+    expect(cleanValue(list, null)).toBeNull()
   })
 })
 

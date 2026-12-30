@@ -1,8 +1,11 @@
 import {
   isComputed,
+  listNumber,
+  listNumbers,
   rollExpression,
   type FieldType,
   type FieldValue,
+  type ListItem,
   type SheetField,
   type SheetNumbers,
 } from '@share/shared/sheet'
@@ -418,6 +421,33 @@ export function FieldBody({
     }
 
     case 'list': {
+      if (f.items) {
+        return (
+          <div className="border-ink/40 flex h-full flex-col rounded-sm border px-[1.5%] py-[1%]">
+            {labelEl()}
+            <div className="flex min-h-0 flex-1 flex-col" style={{ fontSize: text * 0.9 }}>
+              {f.items.map((item) => (
+                <div
+                  key={item.key}
+                  className="border-ink/25 flex min-h-0 flex-1 items-center gap-[2%] border-b leading-tight last:border-b-0"
+                >
+                  <span className="min-w-0 flex-1 truncate" style={{ textAlign: align }}>
+                    {item.label}
+                  </span>
+                  <ItemNumber
+                    item={item}
+                    value={value}
+                    preview={preview}
+                    disabled={!editable}
+                    className={cn(inputClass, 'w-[5ch] shrink-0 text-right font-semibold')}
+                    onChange={handlers.onChange}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+        )
+      }
       const rows = Array.isArray(value) ? (value as string[]) : []
       return (
         <div className="border-ink/40 flex h-full flex-col rounded-sm border px-[1.5%] py-[1%]">
@@ -697,6 +727,26 @@ function BareFieldBody({
     }
 
     case 'list': {
+      if (f.items) {
+        const size = fit(f, text, (box / f.items.length) * 0.75)
+        return (
+          <div className="flex h-full flex-col" style={{ fontSize: size, textAlign: align }}>
+            {f.items.map((item) => (
+              <div key={item.key} className="flex min-h-0 flex-1 items-center">
+                <ItemNumber
+                  item={item}
+                  value={value}
+                  preview={preview}
+                  disabled={!editable}
+                  className={cn(input, 'font-semibold')}
+                  style={{ textAlign: align }}
+                  onChange={handlers.onChange}
+                />
+              </div>
+            ))}
+          </div>
+        )
+      }
       const rows = Array.isArray(value) ? (value as string[]) : []
       return (
         <div className="flex h-full flex-col">
@@ -817,6 +867,49 @@ function ImageField({
         }}
       />
     </button>
+  )
+}
+
+/** The number of one line of a list with items; emptying it goes back to the default. */
+function ItemNumber({
+  item,
+  value,
+  preview,
+  disabled,
+  className,
+  style,
+  onChange,
+}: {
+  item: ListItem
+  /** The whole list's value. */
+  value: FieldValue | undefined
+  preview: boolean
+  disabled: boolean
+  className: string
+  style?: CSSProperties
+  onChange: (value: FieldValue) => void
+}) {
+  const n = listNumber(item, value)
+  if (preview)
+    return (
+      <span className={className} style={style}>
+        {n}
+      </span>
+    )
+  return (
+    <NumberInput
+      label={item.label || item.key}
+      value={n}
+      disabled={disabled}
+      className={className}
+      style={style}
+      onCommit={(v) => {
+        const next = { ...listNumbers(value) }
+        if (v === null) delete next[item.key]
+        else next[item.key] = v
+        onChange(next)
+      }}
+    />
   )
 }
 

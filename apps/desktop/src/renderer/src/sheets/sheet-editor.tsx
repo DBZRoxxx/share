@@ -1,11 +1,13 @@
-import { FormulaError, parseFormula } from '@share/shared/sheet-formula'
+import { FormulaError, formulaRefs, parseFormula } from '@share/shared/sheet-formula'
 import {
   evaluateSheet,
   FIELD_LABEL,
   FIELD_TYPES,
+  fieldKeys,
   initialData,
   KEY_PATTERN,
   layoutProblem,
+  LIST_ROWS_MAX,
   SHEET_FIELDS_MAX,
   SHEET_PAGES_MAX,
   SHEET_SIZES,
@@ -14,6 +16,7 @@ import {
   type CharacterData,
   type FieldType,
   type FieldValue,
+  type ListItem,
   type SheetField,
   type SheetLayout,
   type SheetTemplate,
@@ -41,7 +44,7 @@ import { sheetApi } from '@/lib/sheet-api'
 import { cn } from '@/lib/utils'
 import { useNav } from '@/stores/nav'
 import { useSheets } from '@/stores/sheets'
-import { clamp, freeKey, moveFields } from './arrange'
+import { clamp, copyField, freeKey, keyFromLabel, moveFields, newItems } from './arrange'
 import { isFaithful, useSheetBackgrounds } from './backgrounds'
 import { BAR_COLOR, boxStyle, FieldBody, SheetPaper, textPx } from './sheet-view'
 
@@ -297,14 +300,7 @@ function Editor({
     (id: string) => {
       const source = layout.fields.find((f) => f.id === id)
       if (!source || layout.fields.length >= SHEET_FIELDS_MAX) return
-      const key = freeKey(layout, source.key.replace(/_\d+$/, ''))
-      const copy = {
-        ...source,
-        id: crypto.randomUUID(),
-        key,
-        x: source.x + 5,
-        y: source.y + 5,
-      } as SheetField
+      const copy = copyField(layout, source)
       setLayout((l) => ({ ...l, fields: [...l.fields, copy] }))
       setSelected([copy.id])
     },
@@ -1021,7 +1017,7 @@ function Properties({
   onRemove: () => void
 }) {
   const [key, setKey] = useState(f.key)
-  const keyTaken = key !== f.key && layout.fields.some((o) => o.key === key)
+  const keyTaken = key !== f.key && layout.fields.some((o) => fieldKeys(o).includes(key))
   const keyError = !KEY_PATTERN.test(key)
     ? 'Letras minúsculas, números e _ (começa com letra)'
     : keyTaken
@@ -1059,7 +1055,9 @@ function Properties({
           label="Chave"
           hint={
             keyError ??
-            `Nas fórmulas: @${f.key}${f.type === 'attribute' ? `, @${f.key}_mod` : f.type === 'resource' ? `, @${f.key}_max` : ''}`
+            (f.type === 'list' && f.items
+              ? 'Nas fórmulas, use a chave de cada linha.'
+              : `Nas fórmulas: @${f.key}${f.type === 'attribute' ? `, @${f.key}_mod` : f.type === 'resource' ? `, @${f.key}_max` : ''}`)
           }
         >
           <Input
@@ -1184,17 +1182,7 @@ function Properties({
           />
         </Field>
       )}
-      {f.type === 'list' && (
-        <Field label="Linhas">
-          <Input
-            inputMode="numeric"
-            value={f.rows}
-            onChange={(e) =>
-              onChange({ rows: clamp(Math.round(Number(e.target.value) || 1), 1, 40) })
-            }
-          />
-        </Field>
-      )}
+      {f.type === 'list' && <ListRows field={f} layout={layout} onChange={onChange} />}
       {f.type === 'select' && (
         <OptionsEditor field={f} onChange={(options) => onChange({ options })} />
       )}
@@ -1375,6 +1363,176 @@ function BarColor({
           />
         </label>
       </div>
+    </div>
+  )
+}
+
+type ListField = Extract<SheetField, { type: 'list' }>
+
+/** A list's lines: blank ones to write on, or named ones with a number and a key each. */
+function ListRows({
+  field: f,
+  layout,
+  onChange,
+}: {
+  field: ListField
+  layout: SheetLayout
+  onChange: (patch: Partial<ListField>) => void
+}) {
+  const items = f.items
+  return (
+    <>
+      <label className="flex items-center justify-between gap-3 text-sm">
+        Linhas com nome e número
+        <Switch
+          checked={!!items}
+          onCheckedChange={(on) => onChange({ items: on ? newItems(layout, f.rows) : undefined })}
+        />
+      </label>
+      {items ? (
+        <div className="flex flex-col gap-2">
+          <p className="text-muted text-xs">
+            Nome, valor inicial e chave de cada linha. O jogador muda só o número.
+          </p>
+          {items.map((item, i) => (
+            <ItemEditor
+              key={i}
+              item={item}
+              n={i + 1}
+              layout={layout}
+              canRemove={items.length > 1}
+              onChange={(patch) =>
+                onChange({ items: items.map((o, j) => (j === i ? { ...o, ...patch } : o)) })
+              }
+              onRemove={() => onChange({ items: items.filter((_, j) => j !== i) })}
+            />
+          ))}
+          <Button
+            size="sm"
+            variant="ghost"
+            className="self-start"
+            disabled={items.length >= LIST_ROWS_MAX}
+            onClick={() =>
+              onChange({ items: [...items, ...newItems(layout, 1, items.length + 1)] })
+            }
+          >
+            <Plus /> Linha
+          </Button>
+        </div>
+      ) : (
+        <Field label="Linhas">
+          <Input
+            inputMode="numeric"
+            value={f.rows}
+            onChange={(e) =>
+              onChange({
+                rows: clamp(Math.round(Number(e.target.value) || 1), 1, LIST_ROWS_MAX),
+              })
+            }
+          />
+        </Field>
+      )}
+    </>
+  )
+}
+
+function ItemEditor({
+  item,
+  n,
+  layout,
+  canRemove,
+  onChange,
+  onRemove,
+}: {
+  item: ListItem
+  n: number
+  layout: SheetLayout
+  canRemove: boolean
+  onChange: (patch: Partial<ListItem>) => void
+  onRemove: () => void
+}) {
+  /** What is being typed in the key and the number; null when not editing. */
+  const [key, setKey] = useState<string | null>(null)
+  const [number, setNumber] = useState<string | null>(null)
+  /** The line had never been named when its name got the focus. */
+  const unnamed = useRef(false)
+  const taken = (k: string) => k !== item.key && layout.fields.some((o) => fieldKeys(o).includes(k))
+  const keyError =
+    key === null
+      ? null
+      : !KEY_PATTERN.test(key)
+        ? 'Letras minúsculas, números e _ (começa com letra)'
+        : taken(key)
+          ? 'Outro campo já usa esta chave'
+          : null
+  const commitKey = () => {
+    if (key !== null && !keyError && key !== item.key) onChange({ key })
+    setKey(null)
+  }
+  /** The first name given to a line also names its key, unless a formula already uses it. */
+  const nameKey = () => {
+    if (!unnamed.current || !item.label.trim() || /^Linha \d+$/.test(item.label)) return
+    unnamed.current = false
+    const used = layout.fields.some((o) =>
+      Object.values(o).some((v) => typeof v === 'string' && formulaRefs(v).includes(item.key)),
+    )
+    if (!used) onChange({ key: keyFromLabel(layout, item.label) })
+  }
+  return (
+    <div className="border-border flex flex-col gap-1.5 rounded-lg border p-2">
+      <div className="flex items-center gap-1.5">
+        <Input
+          aria-label={`Nome da linha ${n}`}
+          className="h-8 min-w-0 flex-1 px-2 text-xs"
+          value={item.label}
+          maxLength={60}
+          onFocus={(e) => {
+            unnamed.current = /^Linha \d+$/.test(item.label) && /^linha_\d+$/.test(item.key)
+            if (unnamed.current) e.target.select()
+          }}
+          onChange={(e) => onChange({ label: e.target.value })}
+          onBlur={nameKey}
+          onKeyDown={(e) => e.key === 'Enter' && nameKey()}
+        />
+        <Input
+          aria-label={`Valor inicial da linha ${n}`}
+          className="h-8 w-14 shrink-0 px-2 text-xs"
+          inputMode="numeric"
+          placeholder="0"
+          value={number ?? item.default ?? ''}
+          onChange={(e) => {
+            const raw = e.target.value.replace(',', '.')
+            setNumber(raw)
+            if (raw.trim() === '') onChange({ default: undefined })
+            else if (/^-?\d+(\.\d+)?$/.test(raw.trim())) onChange({ default: Number(raw) })
+          }}
+          onBlur={() => setNumber(null)}
+        />
+      </div>
+      <div className="flex items-center gap-1.5">
+        <span className="text-muted text-xs">@</span>
+        <Input
+          aria-label={`Chave da linha ${n}`}
+          className={cn('h-8 min-w-0 flex-1 px-2 font-mono text-xs', keyError && 'border-danger')}
+          value={key ?? item.key}
+          maxLength={32}
+          spellCheck={false}
+          aria-invalid={!!keyError}
+          onChange={(e) => setKey(e.target.value.toLowerCase())}
+          onBlur={commitKey}
+          onKeyDown={(e) => e.key === 'Enter' && commitKey()}
+        />
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          aria-label={`Tirar linha ${n}`}
+          disabled={!canRemove}
+          onClick={onRemove}
+        >
+          <Minus />
+        </Button>
+      </div>
+      {keyError && <p className="text-danger text-xs">{keyError}</p>}
     </div>
   )
 }
