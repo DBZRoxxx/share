@@ -1,6 +1,7 @@
 import {
   isComputed,
   rollExpression,
+  type FieldType,
   type FieldValue,
   type SheetField,
   type SheetNumbers,
@@ -14,9 +15,34 @@ import { cn } from '@/lib/utils'
  * each field type. The filled character sheet and the editor both use it.
  */
 
-/** Text sizes in mm, so they scale with the page. */
+/** The named text sizes in mm, so they scale with the page. */
 const TEXT_MM = { sm: 2.8, md: 3.5, lg: 5 } as const
+const MM_PER_PX = 25.4 / 96
+/** How much bigger than its named size each type draws its main text. */
+const TEXT_FACTOR: Partial<Record<FieldType, number>> = {
+  title: 1.15,
+  longtext: 0.9,
+  attribute: 1.5,
+  resource: 1.2,
+  list: 0.9,
+}
+
+/** The size of a field's main text, in px at 100% zoom. */
+export const textPx = (f: SheetField): number =>
+  typeof f.size === 'number'
+    ? f.size
+    : Math.round((TEXT_MM[f.size ?? 'md'] * (TEXT_FACTOR[f.type] ?? 1)) / MM_PER_PX)
+
+/** The base text size in mm: `factor` times it is exactly the size chosen in px. */
+const baseMm = (f: SheetField, factor: number) =>
+  typeof f.size === 'number' ? (f.size * MM_PER_PX) / factor : TEXT_MM[f.size ?? 'md']
+
+/** Named sizes shrink to fit the box; a size chosen in px is kept. */
+const fit = (f: SheetField, text: number, max: number) =>
+  typeof f.size === 'number' ? text : Math.min(text, max)
 const LABEL_MM = 2.3
+/** A resource's bar without a color of its own. */
+export const BAR_COLOR = '#9a2b1f'
 
 export function SheetPaper({
   size,
@@ -111,7 +137,7 @@ export function FieldBody({
       />
     )
   }
-  const text = TEXT_MM[f.size ?? 'md'] * scale
+  const text = baseMm(f, TEXT_FACTOR[f.type] ?? 1) * scale
   const label = LABEL_MM * scale
   const align = f.align ?? 'left'
   const editable = handlers.editable && !preview
@@ -326,7 +352,10 @@ export function FieldBody({
             )}
           </div>
           <div className="bg-ink/15 h-[8%] min-h-1 overflow-hidden rounded-full">
-            <div className="h-full rounded-full bg-[#9a2b1f]" style={{ width: `${pct * 100}%` }} />
+            <div
+              className="h-full rounded-full"
+              style={{ width: `${pct * 100}%`, background: f.color ?? BAR_COLOR }}
+            />
           </div>
         </div>
       )
@@ -376,7 +405,7 @@ export function FieldBody({
             value={index}
             onChange={(e) => handlers.onChange(Number(e.target.value))}
             className={cn(inputClass, 'cursor-pointer appearance-none disabled:cursor-default')}
-            style={{ fontSize: Math.min(text, f.h * scale * 0.6), textAlign: align }}
+            style={{ fontSize: fit(f, text, f.h * scale * 0.6), textAlign: align }}
           >
             {f.options.map((o, i) => (
               <option key={i} value={i} className="bg-surface text-fg">
@@ -428,7 +457,7 @@ export function FieldBody({
           onClick={() => roll(f.label, f.roll)}
           title={expr ? `Rolar ${expr}` : 'Rolagem inválida'}
           className="group enabled:hover:bg-ink/10 flex h-full w-full items-center gap-[2%] rounded-sm px-[1%] text-left disabled:cursor-default"
-          style={{ fontSize: Math.min(text, f.h * scale * 0.62) }}
+          style={{ fontSize: fit(f, text, f.h * scale * 0.62) }}
         >
           <Dices
             className="shrink-0 opacity-60 group-enabled:group-hover:opacity-100"
@@ -491,7 +520,7 @@ function BareFieldBody({
   handlers: FieldHandlers
 }) {
   const box = f.h * scale
-  const text = Math.min(TEXT_MM[f.size ?? 'md'] * scale, box * 0.72)
+  const text = fit(f, baseMm(f, 1) * scale, box * 0.72)
   const align = f.align ?? (f.type === 'number' || f.type === 'attribute' ? 'center' : 'left')
   const editable = handlers.editable && !preview
   const input =
@@ -527,7 +556,7 @@ function BareFieldBody({
         <textarea
           aria-label={f.label || f.key}
           className={cn(input, 'resize-none py-[1%] leading-snug')}
-          style={{ fontSize: Math.min(TEXT_MM[f.size ?? 'md'] * scale * 0.9, box) }}
+          style={{ fontSize: fit(f, baseMm(f, 0.9) * scale * 0.9, box) }}
           value={typeof value === 'string' ? value : ''}
           disabled={!editable}
           readOnly={preview}
@@ -676,7 +705,7 @@ function BareFieldBody({
               key={i}
               aria-label={`${f.label || f.key}, linha ${i + 1}`}
               className={cn(input, 'flex-1')}
-              style={{ fontSize: Math.min(text, (box / f.rows) * 0.75) }}
+              style={{ fontSize: fit(f, text, (box / f.rows) * 0.75) }}
               value={rows[i] ?? ''}
               disabled={!editable}
               readOnly={preview}

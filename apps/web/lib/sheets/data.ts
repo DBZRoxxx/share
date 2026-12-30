@@ -1,8 +1,10 @@
 import {
   cleanValue,
+  evaluateSheet,
   isComputed,
   isStatic,
   type CharacterData,
+  type CharacterSummary,
   type SheetLayout,
 } from '@share/shared/sheet'
 
@@ -50,4 +52,21 @@ export function applyDataPatch(
     return { error: 'A ficha ficou grande demais.', status: 413 }
   }
   return { data: next }
+}
+
+/** The seat bar of a character: the template's `seat` resource, if any. */
+export function seatBar(layout: SheetLayout, data: CharacterData): CharacterSummary['seat'] {
+  const field = layout.fields.find((f) => f.type === 'resource' && f.seat)
+  if (field?.type !== 'resource') return null
+  try {
+    const n = evaluateSheet(layout, data)
+    return {
+      label: field.label,
+      value: n[field.key] ?? 0,
+      max: n[`${field.key}_max`] ?? 0,
+      ...(field.color ? { color: field.color } : {}),
+    }
+  } catch {
+    return null
+  }
 }

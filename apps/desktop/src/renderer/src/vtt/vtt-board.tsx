@@ -637,11 +637,11 @@ function Board({
   useEffect(() => {
     if (!ready) return
     const byCharacter = new Map(characters.map((c) => [c.id, c.seat]))
-    const bars = new Map<string, { value: number; max: number }>()
+    const bars = new Map<string, { value: number; max: number; color?: string }>()
     for (const item of items.values()) {
       if (item.kind !== 'token') continue
       const seat = item.data.characterId ? byCharacter.get(item.data.characterId) : null
-      if (seat) bars.set(item.id, { value: seat.value, max: seat.max })
+      if (seat) bars.set(item.id, { value: seat.value, max: seat.max, color: seat.color })
       else if (item.data.bar && (viewer.gm || item.data.owners.includes(viewer.userId))) {
         bars.set(item.id, item.data.bar)
       }

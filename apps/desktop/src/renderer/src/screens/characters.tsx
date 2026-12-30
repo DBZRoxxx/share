@@ -45,11 +45,14 @@ export function SeatBar({
   const pct = seat.max > 0 ? Math.max(0, Math.min(1, seat.value / seat.max)) : 0
   return (
     <div className="flex items-center gap-2" title={`${seat.label}: ${seat.value} / ${seat.max}`}>
-      <Heart className={compact ? 'size-3 text-[#e0675a]' : 'size-3.5 text-[#e0675a]'} />
+      <Heart
+        className={compact ? 'size-3' : 'size-3.5'}
+        style={{ color: seat.color ?? '#e0675a' }}
+      />
       <div className="bg-surface-3 h-1.5 flex-1 overflow-hidden rounded-full">
         <div
-          className="h-full rounded-full bg-[#c2412f] transition-[width]"
-          style={{ width: `${pct * 100}%` }}
+          className="h-full rounded-full transition-[width]"
+          style={{ width: `${pct * 100}%`, background: seat.color ?? '#c2412f' }}
         />
       </div>
       <span className="text-muted text-[11px] tabular-nums">
