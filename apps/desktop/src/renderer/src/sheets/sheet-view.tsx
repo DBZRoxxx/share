@@ -1,20 +1,28 @@
 import {
   isComputed,
+  LIST_NAME_MAX,
+  LIST_ROWS_MAX,
   LIST_TEXT_MAX,
   listCell,
   listColumns,
+  listItems,
+  listRows,
   resourceValue,
   rollExpression,
+  rowCell,
+  sortedRows,
   type FieldType,
   type FieldValue,
   type ListCell,
   type ListColumn,
+  type ListRow,
   type SheetField,
   type SheetNumbers,
   withCell,
 } from '@share/shared/sheet'
 import { Dices, ImagePlus, Loader2, Minus, Plus } from 'lucide-react'
 import { useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { confirmAction } from '@/components/confirm-dialog'
 import { cn } from '@/lib/utils'
 
 /**
@@ -425,6 +433,24 @@ export function FieldBody({
     }
 
     case 'list': {
+      if (f.dynamic) {
+        return (
+          <div className="border-ink/40 flex h-full flex-col rounded-sm border px-[1.5%] py-[1%]">
+            {labelEl()}
+            <DynamicTable
+              field={f}
+              value={value}
+              fontSize={text * 0.9}
+              headSize={label}
+              align={align}
+              editable={editable}
+              preview={preview}
+              inputClass={inputClass}
+              onChange={handlers.onChange}
+            />
+          </div>
+        )
+      }
       if (f.items) {
         return (
           <div className="border-ink/40 flex h-full flex-col rounded-sm border px-[1.5%] py-[1%]">
@@ -722,6 +748,21 @@ function BareFieldBody({
     }
 
     case 'list': {
+      if (f.dynamic) {
+        return (
+          <DynamicTable
+            field={f}
+            value={value}
+            fontSize={fit(f, baseMm(f, 1) * scale, box)}
+            align={align}
+            editable={editable}
+            preview={preview}
+            inputClass={cn(input, 'h-auto')}
+            bare
+            onChange={handlers.onChange}
+          />
+        )
+      }
       if (f.items) {
         const size = fit(f, text, (box / f.items.length) * 0.75)
         return (
@@ -908,7 +949,8 @@ function ListTable({
   onChange: (value: FieldValue) => void
 }) {
   const columns = listColumns(f)
-  const items = f.items ?? []
+  // The names printed on a PDF page do not move, so neither do their lines.
+  const items = bare ? (f.items ?? []) : listItems(f)
   const widths = f.columns ? columns.map((c) => COLUMN_WIDTH[c.type]) : ['5ch']
   const row: CSSProperties = {
     display: 'grid',
@@ -923,17 +965,11 @@ function ListTable({
   const heads = [f.nameLabel ?? '', ...columns.map((c) => c.label)]
   return (
     <div className="flex min-h-0 flex-1 flex-col" style={{ fontSize, height: '100%' }}>
-      {!bare && f.columns && heads.some(Boolean) && (
-        <div
-          className="border-ink/50 shrink-0 border-b font-semibold"
+      {!bare && f.columns && (
+        <TableHead
+          heads={heads}
           style={{ ...row, fontSize: headSize, lineHeight: 1.6, textAlign: align }}
-        >
-          {heads.map((head, i) => (
-            <span key={i} className="truncate">
-              {head}
-            </span>
-          ))}
-        </div>
+        />
       )}
       {items.map((item) => (
         <div
@@ -964,6 +1000,190 @@ function ListTable({
           ))}
         </div>
       ))}
+    </div>
+  )
+}
+
+/** The headings over a list's columns; nothing when they are all empty. */
+function TableHead({
+  heads,
+  className,
+  style,
+}: {
+  heads: string[]
+  className?: string
+  style: CSSProperties
+}) {
+  if (!heads.some(Boolean)) return null
+  return (
+    <div className={cn('border-ink/50 shrink-0 border-b font-semibold', className)} style={style}>
+      {heads.map((head, i) => (
+        <span key={i} className="truncate">
+          {head}
+        </span>
+      ))}
+    </div>
+  )
+}
+
+/** A list whose lines the player adds: names and cells to fill in, and a “+” under the last. */
+function DynamicTable({
+  field: f,
+  value,
+  fontSize,
+  headSize = 0,
+  align,
+  editable,
+  preview,
+  inputClass,
+  bare = false,
+  onChange,
+}: {
+  field: Extract<SheetField, { type: 'list' }>
+  value: FieldValue | undefined
+  fontSize: number
+  headSize?: number
+  align: 'left' | 'center' | 'right'
+  editable: boolean
+  preview: boolean
+  inputClass: string
+  /** Over a PDF page, which already prints the headings. */
+  bare?: boolean
+  onChange: (value: FieldValue) => void
+}) {
+  const columns = listColumns(f)
+  const rows = listRows(f, value)
+  /** The order while someone types in the list, so that a line does not jump away from them. */
+  const [held, setHeld] = useState<string[] | null>(null)
+  /** The line just added, whose name gets the focus. */
+  const [added, setAdded] = useState<string | null>(null)
+  const ordered = f.sorted ? sortedRows(rows) : rows
+  const shown = held
+    ? [
+        ...held.flatMap((id) => rows.find((r) => r.id === id) ?? []),
+        ...rows.filter((r) => !held.includes(r.id)),
+      ]
+    : ordered
+  const grid: CSSProperties = {
+    display: 'grid',
+    columnGap: '2%',
+    alignItems: 'center',
+    gridTemplateColumns: [
+      'minmax(0,2fr)',
+      ...columns.map((c) => COLUMN_WIDTH[c.type]),
+      ...(editable ? ['1.2em'] : []),
+    ].join(' '),
+  }
+  const update = (id: string, patch: Partial<ListRow>) =>
+    onChange(rows.map((r) => (r.id === id ? { ...r, ...patch } : r)))
+  const setCell = (row: ListRow, column: ListColumn, cell: ListCell | null) => {
+    const { [column.key]: _old, ...cells } = row.cells
+    if (cell !== null) cells[column.key] = cell
+    update(row.id, { cells })
+  }
+  const add = () => {
+    const id = crypto.randomUUID()
+    setAdded(id)
+    onChange([...rows, { id, name: '', cells: {} }])
+  }
+  const remove = async (row: ListRow) => {
+    const filled = row.name.trim() || Object.values(row.cells).some(Boolean)
+    if (
+      filled &&
+      !(await confirmAction({
+        title: `Tirar “${row.name.trim() || 'linha sem nome'}”?`,
+        description: 'O que está preenchido nesta linha some. Não dá para desfazer.',
+        action: 'Tirar',
+      }))
+    )
+      return
+    onChange(rows.filter((r) => r.id !== row.id))
+  }
+  return (
+    <div
+      className="flex min-h-0 flex-1 flex-col"
+      style={{ fontSize, height: '100%' }}
+      onFocus={() => setHeld((h) => h ?? ordered.map((r) => r.id))}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setHeld(null)
+      }}
+    >
+      {/* The headings and the “+” stay in view while the lines scroll between them. */}
+      <div
+        className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto"
+        style={{ scrollPaddingBlock: `${headSize * 1.6 + 2}px 1.8em` }}
+      >
+        {!bare && (
+          <TableHead
+            heads={[f.nameLabel ?? '', ...columns.map((c) => c.label)]}
+            className="bg-parchment sticky top-0 z-10"
+            style={{ ...grid, fontSize: headSize, lineHeight: 1.6, textAlign: align }}
+          />
+        )}
+        {shown.map((row, i) => {
+          const name = row.name.trim() || `Linha ${i + 1}`
+          return (
+            <div
+              key={row.id}
+              className="group border-ink/25 border-b"
+              style={{ ...grid, lineHeight: 1.7 }}
+            >
+              <input
+                aria-label={`Nome da linha ${i + 1}`}
+                autoFocus={row.id === added}
+                value={row.name}
+                disabled={!editable}
+                maxLength={LIST_NAME_MAX}
+                className={inputClass}
+                style={{ textAlign: align }}
+                onChange={(e) => update(row.id, { name: e.target.value })}
+              />
+              {columns.map((column) => (
+                <CellInput
+                  key={column.key}
+                  column={column}
+                  label={[name, column.label].filter(Boolean).join(', ')}
+                  value={rowCell(row, column)}
+                  disabled={!editable}
+                  preview={preview}
+                  className={cn(inputClass, column.type === 'number' && 'font-semibold')}
+                  style={{ textAlign: align }}
+                  onChange={(cell) => setCell(row, column, cell)}
+                />
+              ))}
+              {editable && (
+                <button
+                  type="button"
+                  aria-label={`Tirar ${name}`}
+                  title={`Tirar ${name}`}
+                  onClick={() => void remove(row)}
+                  className="hover:bg-ink/10 flex items-center justify-center rounded-full opacity-30 group-hover:opacity-80 focus-visible:opacity-100"
+                >
+                  <Minus style={{ width: '1em', height: '1em' }} />
+                </button>
+              )}
+            </div>
+          )
+        })}
+        {(editable || preview) && rows.length < LIST_ROWS_MAX && (
+          <button
+            type="button"
+            aria-label={`Adicionar linha em ${f.label || f.key}`}
+            title="Adicionar linha"
+            disabled={!editable}
+            onClick={add}
+            className={cn(
+              'group/add sticky bottom-0 z-10 flex w-full',
+              bare ? 'bg-white' : 'bg-parchment',
+            )}
+            style={{ height: '1.7em' }}
+          >
+            <span className="group-enabled/add:group-hover/add:bg-ink/10 flex flex-1 items-center justify-center self-stretch rounded-sm">
+              <Plus className="opacity-70" style={{ width: '1.1em', height: '1.1em' }} />
+            </span>
+          </button>
+        )}
+      </div>
     </div>
   )
 }
