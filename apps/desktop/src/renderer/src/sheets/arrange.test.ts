@@ -1,6 +1,6 @@
-import type { SheetField, SheetLayout } from '@share/shared/sheet'
+import { layoutProblem, type SheetField, type SheetLayout } from '@share/shared/sheet'
 import { describe, expect, it } from 'vitest'
-import { freeKey, moveFields } from './arrange'
+import { copyField, freeKey, keyFromLabel, moveFields, newItems } from './arrange'
 
 const field = (id: string, x: number, y: number, key = id): SheetField => ({
   id,
@@ -32,6 +32,36 @@ describe('freeKey', () => {
     const first = freeKey(sheet(field('a', 0, 0, stem)), stem)
     expect(first).toBe(`${'a'.repeat(30)}_1`)
     expect(freeKey(sheet(field('a', 0, 0, first)), stem)).toBe(`${'a'.repeat(30)}_2`)
+  })
+})
+
+describe('list items', () => {
+  const list: SheetField = {
+    ...field('l', 0, 0, 'list_1'),
+    type: 'list',
+    rows: 2,
+    items: [
+      { key: 'luta', label: 'Luta' },
+      { key: 'linha_1', label: 'Linha 2', default: 3 },
+    ],
+  } as SheetField
+
+  it('gets free keys', () => {
+    expect(newItems(sheet(list), 2, 3)).toEqual([
+      { key: 'linha_2', label: 'Linha 3' },
+      { key: 'linha_3', label: 'Linha 4' },
+    ])
+    expect(keyFromLabel(sheet(list), 'Ocultação & Furto')).toBe('ocultacao_furto')
+    expect(keyFromLabel(sheet(list), 'Luta')).toBe('luta_1')
+  })
+
+  it('gets new keys in a copy', () => {
+    const copy = copyField(sheet(list), list)
+    expect(copy).toMatchObject({
+      key: 'list_2',
+      items: [{ key: 'luta_1' }, { key: 'linha_2', label: 'Linha 2', default: 3 }],
+    })
+    expect(layoutProblem(sheet(list, copy))).toBeNull()
   })
 })
 

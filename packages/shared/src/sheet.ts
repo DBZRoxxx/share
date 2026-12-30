@@ -59,6 +59,16 @@ export const FIELD_LABEL: Record<FieldType, string> = {
 
 export const KEY_PATTERN = /^[a-z][a-z0-9_]{0,31}$/
 const keySchema = z.string().regex(KEY_PATTERN, 'Chave: letras minúsculas, números e _')
+
+export const LIST_ROWS_MAX = 40
+const listItemSchema = z.object({
+  key: keySchema,
+  label: z.string().trim().max(60),
+  /** The number until someone fills it (0 without it). */
+  default: z.number().optional(),
+})
+export type ListItem = z.infer<typeof listItemSchema>
+
 const mm = z.number().min(0).max(1000)
 const formula = z.string().trim().max(FORMULA_MAX)
 
@@ -131,7 +141,14 @@ export const sheetFieldSchema = z.discriminatedUnion('type', [
       .min(1)
       .max(20),
   }),
-  z.object({ ...base, type: z.literal('list'), rows: z.number().int().min(1).max(40) }),
+  z.object({
+    ...base,
+    type: z.literal('list'),
+    /** Blank lines to write on, when the list has no `items`. */
+    rows: z.number().int().min(1).max(LIST_ROWS_MAX),
+    /** Named lines with a number each, which formulas see as `@<item key>`. */
+    items: z.array(listItemSchema).min(1).max(LIST_ROWS_MAX).optional(),
+  }),
   z.object({ ...base, type: z.literal('roll'), roll: formula.min(1) }),
   z.object({ ...base, type: z.literal('image') }),
 ])
@@ -153,7 +170,14 @@ export const sheetLayoutSchema = z
 export type SheetLayout = z.infer<typeof sheetLayoutSchema>
 
 /** What a character stores for one field. */
-export type FieldValue = string | number | boolean[] | string[] | { value: number; max?: number }
+export type FieldValue =
+  | string
+  | number
+  | boolean[]
+  | string[]
+  | { value: number; max?: number }
+  /** A list with items: the numbers by item key. */
+  | Record<string, number>
 export type CharacterData = Record<string, FieldValue>
 
 /** Fields that hold no data. */
@@ -166,9 +190,11 @@ export function layoutProblem(layout: { pages: number; fields: SheetField[] }): 
   const keys = new Set<string>()
   const ids = new Set<string>()
   for (const f of layout.fields) {
-    if (keys.has(f.key)) return `Chave repetida: ${f.key}`
+    for (const key of fieldKeys(f)) {
+      if (keys.has(key)) return `Chave repetida: ${key}`
+      keys.add(key)
+    }
     if (ids.has(f.id)) return `Campo repetido: ${f.id}`
-    keys.add(f.key)
     ids.add(f.id)
     if (f.page >= layout.pages) return `“${f.label || f.key}” está numa página que não existe`
   }
@@ -185,11 +211,15 @@ export function layoutProblem(layout: { pages: number; fields: SheetField[] }): 
   return null
 }
 
+/** The keys a field owns: its own and, for a list, those of its items. */
+export const fieldKeys = (f: SheetField): string[] =>
+  f.type === 'list' && f.items ? [f.key, ...f.items.map((i) => i.key)] : [f.key]
+
 /** Every name a formula can use: the keys plus the derived `_mod` and `_max`. */
 export function sheetKeys(fields: SheetField[]): Set<string> {
   const keys = new Set<string>()
   for (const f of fields) {
-    keys.add(f.key)
+    for (const key of fieldKeys(f)) keys.add(key)
     if (f.type === 'attribute') keys.add(`${f.key}_mod`)
     if (f.type === 'resource') keys.add(`${f.key}_max`)
   }
@@ -234,11 +264,16 @@ export type SheetNumbers = Record<string, number>
  * when formulas depend on each other in a cycle.
  */
 export function evaluateSheet(layout: SheetLayout, data: CharacterData): SheetNumbers {
-  const byKey = new Map<string, { field: SheetField; part: 'value' | 'mod' | 'max' }>()
+  const byKey = new Map<
+    string,
+    { field: SheetField; part: 'value' | 'mod' | 'max'; item?: ListItem }
+  >()
   for (const f of layout.fields) {
     byKey.set(f.key, { field: f, part: 'value' })
     if (f.type === 'attribute') byKey.set(`${f.key}_mod`, { field: f, part: 'mod' })
     if (f.type === 'resource') byKey.set(`${f.key}_max`, { field: f, part: 'max' })
+    if (f.type === 'list')
+      for (const item of f.items ?? []) byKey.set(item.key, { field: f, part: 'value', item })
   }
   const out: SheetNumbers = {}
   const visiting = new Set<string>()
@@ -249,7 +284,9 @@ export function evaluateSheet(layout: SheetLayout, data: CharacterData): SheetNu
     if (!entry) return 0
     if (visiting.has(key)) throw new FormulaError(`Fórmulas em ciclo em @${key}`)
     visiting.add(key)
-    const value = compute(entry.field, entry.part)
+    const value = entry.item
+      ? listNumber(entry.item, stored(entry.field))
+      : compute(entry.field, entry.part)
     visiting.delete(key)
     out[key] = Number.isFinite(value) ? value : 0
     return out[key]!
@@ -292,6 +329,16 @@ export function evaluateSheet(layout: SheetLayout, data: CharacterData): SheetNu
   return out
 }
 
+/** The number of a list's item: what the character has, or its default. */
+export function listNumber(item: ListItem, value: FieldValue | undefined): number {
+  const n = listNumbers(value)[item.key]
+  return typeof n === 'number' && Number.isFinite(n) ? n : (item.default ?? 0)
+}
+
+/** The stored numbers of a list with items (none when it still holds written lines). */
+export const listNumbers = (value: FieldValue | undefined): Record<string, number> =>
+  typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, number>) : {}
+
 /** The dice expression of a roll field or attribute, or null when it is not valid dice. */
 export function rollExpression(template: string, numbers: SheetNumbers): string | null {
   try {
@@ -332,6 +379,18 @@ export function cleanValue(field: SheetField, value: unknown): FieldValue | null
         ? (value as boolean[])
         : null
     case 'list':
+      if (field.items) {
+        if (typeof value !== 'object' || value === null || Array.isArray(value)) return null
+        const out: Record<string, number> = {}
+        // Only the items the sheet has: numbers of removed ones are dropped.
+        for (const { key } of field.items) {
+          if (!Object.hasOwn(value, key)) continue
+          const n = (value as Record<string, unknown>)[key]
+          if (typeof n !== 'number' || !Number.isFinite(n) || Math.abs(n) > 1_000_000) return null
+          out[key] = n
+        }
+        return out
+      }
       return Array.isArray(value) &&
         value.length <= field.rows &&
         value.every((v) => typeof v === 'string' && v.length <= 200)

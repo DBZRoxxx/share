@@ -1,17 +1,61 @@
-import type { SheetLayout } from '@share/shared/sheet'
+import { sheetKeys, type SheetField, type SheetLayout } from '@share/shared/sheet'
+import { slugKey } from '@share/shared/sheet-import'
 
 /** Arranging fields on the page: what the sheet editor does to a layout. */
 
 const KEY_MAX = 32
 
-/** The first unused key `<stem>_<n>`, shortening the stem when it is too long. */
-export function freeKey(layout: SheetLayout, stem: string): string {
-  const keys = new Set(layout.fields.map((f) => f.key))
+/**
+ * The first unused key `<stem>_<n>`, shortening the stem when it is too long.
+ * `taken` are keys about to be used that are not in the layout yet.
+ */
+export function freeKey(
+  layout: SheetLayout,
+  stem: string,
+  taken: ReadonlySet<string> = new Set(),
+): string {
+  const used = sheetKeys(layout.fields)
   for (let i = 1; ; i++) {
     const suffix = `_${i}`
     const key = stem.slice(0, KEY_MAX - suffix.length) + suffix
-    if (!keys.has(key)) return key
+    if (!used.has(key) && !taken.has(key)) return key
   }
+}
+
+/** A free key that reads like the label ("Luta corporal" → `luta_corporal`). */
+export function keyFromLabel(layout: SheetLayout, label: string): string {
+  const key = slugKey(label)
+  return sheetKeys(layout.fields).has(key) ? freeKey(layout, key) : key
+}
+
+/** `n` new list items, "Linha <from>" onwards, with free keys. */
+export function newItems(layout: SheetLayout, n: number, from = 1) {
+  const taken = new Set<string>()
+  return Array.from({ length: n }, (_, i) => {
+    const key = freeKey(layout, 'linha', taken)
+    taken.add(key)
+    return { key, label: `Linha ${from + i}` }
+  })
+}
+
+/** A copy of a field a little to the side, with its own id and keys. */
+export function copyField(layout: SheetLayout, source: SheetField): SheetField {
+  const taken = new Set<string>()
+  const next = (key: string) => {
+    const free = freeKey(layout, key.replace(/_\d+$/, ''), taken)
+    taken.add(free)
+    return free
+  }
+  const copy = {
+    ...source,
+    id: crypto.randomUUID(),
+    key: next(source.key),
+    x: source.x + 5,
+    y: source.y + 5,
+  }
+  if (copy.type === 'list' && copy.items)
+    copy.items = copy.items.map((item) => ({ ...item, key: next(item.key) }))
+  return copy
 }
 
 export const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v))
