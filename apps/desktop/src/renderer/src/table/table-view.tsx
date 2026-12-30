@@ -9,7 +9,16 @@ import {
   type TableDetail,
   type TableTag,
 } from '@share/shared/table'
-import { ArrowLeft, CalendarClock, Eye, Loader2, Settings, Swords, WifiOff } from 'lucide-react'
+import {
+  ArrowLeft,
+  CalendarClock,
+  Eye,
+  Loader2,
+  Settings,
+  Swords,
+  UserPlus,
+  WifiOff,
+} from 'lucide-react'
 import type { Room } from 'livekit-client'
 import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
@@ -216,6 +225,16 @@ function Lobby({
                 </p>
               )}
             </div>
+            {/* People come in through the Portal: its invite is the mesa's too. */}
+            {has(portal.permissions, P.CREATE_INVITES) && (
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => usePortalUi.getState().set({ inviteOpen: true })}
+              >
+                <UserPlus /> Convidar jogadores
+              </Button>
+            )}
             <button
               type="button"
               aria-label="Configurar a mesa"
