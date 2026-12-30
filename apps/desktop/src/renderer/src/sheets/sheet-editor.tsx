@@ -40,6 +40,7 @@ import { sheetApi } from '@/lib/sheet-api'
 import { cn } from '@/lib/utils'
 import { useNav } from '@/stores/nav'
 import { useSheets } from '@/stores/sheets'
+import { clamp, freeKey, moveFields } from './arrange'
 import { isFaithful, useSheetBackgrounds } from './backgrounds'
 import { boxStyle, FieldBody, SheetPaper } from './sheet-view'
 
@@ -88,7 +89,8 @@ function newField(type: FieldType, key: string, page: number, cx: number, cy: nu
   }
   const [w, h] = size[type]
   const base = {
-    id: key,
+    // Not the key: a renamed field frees its key for the next one, but keeps its id.
+    id: crypto.randomUUID(),
     key,
     label: type === 'roll' ? 'Rolagem' : FIELD_LABEL[type],
     page,
@@ -117,14 +119,6 @@ function newField(type: FieldType, key: string, page: number, cx: number, cy: nu
   }
 }
 
-function freeKey(layout: SheetLayout, stem: string): string {
-  const keys = new Set(layout.fields.map((f) => f.key))
-  for (let i = 1; ; i++) {
-    const key = `${stem}_${i}`.slice(0, 32)
-    if (!keys.has(key)) return key
-  }
-}
-
 type Handle = 'move' | 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw'
 const HANDLES: Exclude<Handle, 'move'>[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']
 const HANDLE_POS: Record<Exclude<Handle, 'move'>, string> = {
@@ -142,9 +136,9 @@ const HISTORY_MAX = 60
 
 /**
  * The sheet editor (B13): a palette to drag fields onto a printed page, the
- * page itself (move with the mouse or arrows, resize by the handles), and the
- * selected field's properties. Saving makes a new version; publishing sends it
- * to the mesa's players.
+ * page itself (move with the mouse or arrows, resize by the handles, Shift +
+ * click for several fields), and the selected field's properties. Saving makes
+ * a new version; publishing sends it to the mesa's players.
  */
 export function SheetEditorScreen({
   templateId,
@@ -214,7 +208,7 @@ function Editor({
     layout: template.layout,
     name: template.name,
   })
-  const [selected, setSelected] = useState<string | null>(null)
+  const [selected, setSelected] = useState<string[]>([])
   const [page, setPage] = useState(0)
   const [zoom, setZoom] = useState(3)
   const [snap, setSnap] = useState(true)
@@ -223,11 +217,14 @@ function Editor({
   const lastPush = useRef(0)
   const dirty = layout !== saved.layout || name !== saved.name
 
-  /** Changes the layout; `group` merges quick successive edits into one undo step. */
+  /**
+   * Changes the layout; `group` merges quick successive edits into one undo
+   * step, `'always'` merges however long ago the last one was (a drag).
+   */
   const setLayout = useCallback(
-    (next: SheetLayout | ((l: SheetLayout) => SheetLayout), group = false) => {
+    (next: SheetLayout | ((l: SheetLayout) => SheetLayout), group: boolean | 'always' = false) => {
       const now = Date.now()
-      const merge = group && now - lastPush.current < 800
+      const merge = group === 'always' || (group && now - lastPush.current < 800)
       lastPush.current = now
       setHistory((h) => {
         const value = typeof next === 'function' ? next(h.present) : next
@@ -266,7 +263,15 @@ function Editor({
   const past = history.past
   const future = history.future
 
-  const field = layout.fields.find((f) => f.id === selected) ?? null
+  const selection = layout.fields.filter((f) => selected.includes(f.id))
+  const selectedIds = selection.map((f) => f.id)
+  /** The field being edited: only when it is the only one selected. */
+  const field = selection.length === 1 ? selection[0]! : null
+  /** The selection stays on the page in view, so nothing unseen moves or goes. */
+  const goToPage = (p: number) => {
+    if (p !== page) setSelected([])
+    setPage(p)
+  }
   const problem = useMemo(() => layoutProblem(layout), [layout])
 
   const updateField = useCallback(
@@ -280,10 +285,10 @@ function Editor({
       ),
     [setLayout],
   )
-  const removeField = useCallback(
-    (id: string) => {
-      setLayout((l) => ({ ...l, fields: l.fields.filter((f) => f.id !== id) }))
-      setSelected(null)
+  const removeFields = useCallback(
+    (ids: string[]) => {
+      setLayout((l) => ({ ...l, fields: l.fields.filter((f) => !ids.includes(f.id)) }))
+      setSelected([])
     },
     [setLayout],
   )
@@ -292,9 +297,15 @@ function Editor({
       const source = layout.fields.find((f) => f.id === id)
       if (!source || layout.fields.length >= SHEET_FIELDS_MAX) return
       const key = freeKey(layout, source.key.replace(/_\d+$/, ''))
-      const copy = { ...source, id: key, key, x: source.x + 5, y: source.y + 5 } as SheetField
+      const copy = {
+        ...source,
+        id: crypto.randomUUID(),
+        key,
+        x: source.x + 5,
+        y: source.y + 5,
+      } as SheetField
       setLayout((l) => ({ ...l, fields: [...l.fields, copy] }))
-      setSelected(copy.id)
+      setSelected([copy.id])
     },
     [layout, setLayout],
   )
@@ -311,7 +322,7 @@ function Editor({
       cy ?? layout.size.h / 3,
     )
     setLayout((l) => ({ ...l, fields: [...l.fields, f] }))
-    setSelected(f.id)
+    setSelected([f.id])
   }
 
   const save = async (publish: boolean) => {
@@ -365,24 +376,22 @@ function Editor({
         redo()
         return
       }
-      if (!field) return
+      if (!selection.length) return
       if (mod && e.key.toLowerCase() === 'd') {
         e.preventDefault()
-        duplicate(field.id)
+        if (field) duplicate(field.id)
       } else if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault()
-        removeField(field.id)
+        removeFields(selectedIds)
       } else if (e.key === 'Escape') {
-        setSelected(null)
+        setSelected([])
       } else if (e.key.startsWith('Arrow')) {
         e.preventDefault()
         const step = e.shiftKey ? 5 : 1
         const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0
         const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0
-        updateField(field.id, {
-          x: clamp(field.x + dx, 0, layout.size.w - field.w),
-          y: clamp(field.y + dy, 0, layout.size.h - field.h),
-        })
+        const next = moveFields(layout, selectedIds, dx, dy)
+        if (next !== layout) setLayout(next, true)
       }
     }
     window.addEventListener('keydown', onKey)
@@ -453,7 +462,7 @@ function Editor({
           <PageBar
             layout={layout}
             page={page}
-            setPage={setPage}
+            setPage={goToPage}
             zoom={zoom}
             setZoom={setZoom}
             snap={snap}
@@ -471,9 +480,9 @@ function Editor({
               page={page}
               scale={zoom}
               snap={snap}
-              selected={selected}
+              selected={selectedIds}
               onSelect={setSelected}
-              onChange={updateField}
+              onLayout={setLayout}
               onDrop={(type, x, y) => addField(type, x, y)}
             />
           )}
@@ -493,8 +502,24 @@ function Editor({
                 layout={layout}
                 onChange={(patch) => updateField(field.id, patch)}
                 onDuplicate={() => duplicate(field.id)}
-                onRemove={() => removeField(field.id)}
+                onRemove={() => removeFields([field.id])}
               />
+            ) : selection.length > 1 ? (
+              <div className="text-muted flex flex-col gap-3 p-4 text-sm">
+                <p className="text-fg font-semibold">{selection.length} campos selecionados</p>
+                <p>Arraste um deles, ou use as setas, para mover todos juntos.</p>
+                <p className="text-xs">
+                  Shift + clique põe ou tira um campo da seleção. Esc desfaz a seleção.
+                </p>
+                <Button
+                  size="sm"
+                  variant="danger"
+                  className="self-start"
+                  onClick={() => removeFields(selectedIds)}
+                >
+                  <Trash2 /> Apagar {selection.length} campos
+                </Button>
+              </div>
             ) : (
               <div className="text-muted flex flex-col gap-3 p-4 text-sm">
                 <p className="text-fg font-semibold">Nenhum campo selecionado</p>
@@ -503,8 +528,8 @@ function Editor({
                   editá-lo.
                 </p>
                 <p className="text-xs">
-                  Atalhos: setas movem 1 mm, Shift + setas 5 mm, Ctrl+D duplica, Delete apaga,
-                  Ctrl+Z desfaz, Ctrl+S salva.
+                  Atalhos: Shift + clique seleciona vários, setas movem 1 mm, Shift + setas 5 mm,
+                  Ctrl+D duplica, Delete apaga, Ctrl+Z desfaz, Ctrl+S salva.
                 </p>
                 <p className="text-xs">
                   Fórmulas usam as chaves dos campos: <code className="text-fg">10 + @des_mod</code>
@@ -521,7 +546,6 @@ function Editor({
   )
 }
 
-const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v))
 const DRAG_TYPE = 'application/x-share-field'
 
 function Palette({ onAdd }: { onAdd: (type: FieldType) => void }) {
@@ -693,7 +717,7 @@ function Canvas({
   snap,
   selected,
   onSelect,
-  onChange,
+  onLayout,
   onDrop,
 }: {
   /** The imported PDF's page, behind the fields. */
@@ -703,19 +727,22 @@ function Canvas({
   page: number
   scale: number
   snap: boolean
-  selected: string | null
-  onSelect: (id: string | null) => void
-  onChange: (id: string, patch: Partial<SheetField>, group?: boolean) => void
+  selected: string[]
+  onSelect: (ids: string[]) => void
+  onLayout: (layout: SheetLayout, group?: 'always') => void
   onDrop: (type: FieldType, x: number, y: number) => void
 }) {
   const paper = useRef<HTMLDivElement>(null)
   const drag = useRef<{
+    /** The field under the pointer; `ids` are all that move with it. */
     id: string
+    ids: string[]
     handle: Handle
     x0: number
     y0: number
     rect: { x: number; y: number; w: number; h: number }
-    first: boolean
+    /** Something changed since the press (if not, it was a click). */
+    changed: boolean
   } | null>(null)
   const [ghost, setGhost] = useState<string | null>(null)
   const numbers = useMemo(() => {
@@ -732,15 +759,23 @@ function Canvas({
     if (e.button !== 0) return
     e.stopPropagation()
     e.preventDefault()
-    onSelect(f.id)
+    let ids = [f.id]
+    if (handle === 'move') {
+      const on = selected.includes(f.id)
+      if (e.shiftKey) ids = on ? selected.filter((id) => id !== f.id) : [...selected, f.id]
+      else if (on) ids = selected
+      onSelect(ids)
+      if (!ids.includes(f.id)) return
+    }
     ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
     drag.current = {
       id: f.id,
+      ids,
       handle,
       x0: e.clientX,
       y0: e.clientY,
       rect: { x: f.x, y: f.y, w: f.w, h: f.h },
-      first: true,
+      changed: false,
     }
   }
   const move = (e: PointerEvent) => {
@@ -748,13 +783,16 @@ function Canvas({
     if (!d) return
     const dx = (e.clientX - d.x0) / scale
     const dy = (e.clientY - d.y0) / scale
-    if (Math.abs(dx) < 0.3 && Math.abs(dy) < 0.3) return
+    if (!d.changed && Math.abs(dx) < 0.3 && Math.abs(dy) < 0.3) return
+    const now = layout.fields.find((f) => f.id === d.id)
+    if (!now) return
     let { x, y, w, h } = d.rect
+    let next = layout
     const W = layout.size.w
     const H = layout.size.h
     if (d.handle === 'move') {
-      x = clamp(round(x + dx), 0, W - w)
-      y = clamp(round(y + dy), 0, H - h)
+      // The grid is for the field under the pointer; the others keep their distance to it.
+      next = moveFields(layout, d.ids, round(x + dx) - now.x, round(y + dy) - now.y)
     } else {
       if (d.handle.includes('e')) w = clamp(round(x + w + dx) - x, 3, W - x)
       if (d.handle.includes('s')) h = clamp(round(y + h + dy) - y, 3, H - y)
@@ -768,17 +806,32 @@ function Canvas({
         h = h + (y - ny)
         y = ny
       }
+      if (x !== now.x || y !== now.y || w !== now.w || h !== now.h)
+        next = {
+          ...layout,
+          fields: layout.fields.map((f) => (f.id === d.id ? { ...f, x, y, w, h } : f)),
+        }
     }
+    if (next === layout) return
     // The first change of a drag is its own undo step; the rest merge into it.
-    onChange(d.id, { x, y, w, h }, !d.first)
-    d.first = false
+    onLayout(next, d.changed ? 'always' : undefined)
+    d.changed = true
   }
-  const end = () => {
+  const end = (e: PointerEvent) => {
+    const d = drag.current
     drag.current = null
+    // A plain click on one of several selected fields leaves only that one.
+    if (d && !d.changed && d.ids.length > 1 && !e.shiftKey && e.type === 'pointerup')
+      onSelect([d.id])
   }
 
   return (
-    <div className="bg-bg min-h-0 flex-1 overflow-auto" onPointerDown={() => onSelect(null)}>
+    <div
+      className="bg-bg min-h-0 flex-1 overflow-auto"
+      onPointerDown={(e) => {
+        if (!e.shiftKey) onSelect([])
+      }}
+    >
       <div className="flex min-w-max justify-center p-10">
         <SheetPaper
           ref={paper}
@@ -814,7 +867,8 @@ function Canvas({
           {layout.fields
             .filter((f) => f.page === page)
             .map((f) => {
-              const on = f.id === selected
+              const on = selected.includes(f.id)
+              const alone = on && selected.length === 1
               return (
                 <div
                   key={f.id}
@@ -845,7 +899,7 @@ function Canvas({
                       handlers={{ editable: false, onChange: () => undefined }}
                     />
                   </div>
-                  {on &&
+                  {alone &&
                     HANDLES.map((h) => (
                       <span
                         key={h}
@@ -859,7 +913,7 @@ function Canvas({
                         )}
                       />
                     ))}
-                  {on && (
+                  {alone && (
                     <span className="bg-accent text-accent-fg pointer-events-none absolute -top-5 left-0 rounded px-1 text-[10px] font-semibold whitespace-nowrap">
                       {f.w} × {f.h} mm · @{f.key}
                     </span>
