@@ -516,6 +516,7 @@ function Editor({
                 key={field.id}
                 field={field}
                 layout={layout}
+                bare={faithful}
                 onChange={(patch) => updateField(field.id, patch)}
                 onDuplicate={() => duplicate(field.id)}
                 onRemove={() => removeFields([field.id])}
@@ -1031,12 +1032,14 @@ function formulaError(source: string | undefined, roll = false): string | null {
 function Properties({
   field: f,
   layout,
+  bare,
   onChange,
   onDuplicate,
   onRemove,
 }: {
   field: SheetField
   layout: SheetLayout
+  bare: boolean
   onChange: (patch: Partial<SheetField>) => void
   onDuplicate: () => void
   onRemove: () => void
@@ -1080,9 +1083,11 @@ function Properties({
           label="Chave"
           hint={
             keyError ??
-            (f.type === 'list' && f.items
-              ? 'Nas fórmulas, use a chave de cada linha e coluna.'
-              : `Nas fórmulas: @${f.key}${f.type === 'attribute' ? `, @${f.key}_mod` : f.type === 'resource' ? `, @${f.key}_max` : ''}`)
+            (f.type === 'list' && f.dynamic
+              ? 'Nas fórmulas, cada coluna vale a soma das linhas (veja em Colunas).'
+              : f.type === 'list' && f.items
+                ? 'Nas fórmulas, use a chave de cada linha e coluna.'
+                : `Nas fórmulas: @${f.key}${f.type === 'attribute' ? `, @${f.key}_mod` : f.type === 'resource' ? `, @${f.key}_max` : ''}`)
           }
         >
           <Input
@@ -1207,7 +1212,7 @@ function Properties({
           />
         </Field>
       )}
-      {f.type === 'list' && <ListRows field={f} layout={layout} onChange={onChange} />}
+      {f.type === 'list' && <ListRows field={f} layout={layout} bare={bare} onChange={onChange} />}
       {f.type === 'select' && (
         <OptionsEditor options={f.options} onChange={(options) => onChange({ options })} />
       )}
@@ -1404,13 +1409,16 @@ const refersTo = (layout: SheetLayout, test: (ref: string) => boolean) =>
 function ListRows({
   field: f,
   layout,
+  bare,
   onChange,
 }: {
   field: ListField
   layout: SheetLayout
+  /** Over a PDF page, whose printed names fix the order of the lines. */
+  bare: boolean
   onChange: (patch: Partial<ListField>) => void
 }) {
-  const { items } = f
+  const { items, dynamic } = f
   const columns = listColumns(f)
   /** Changes the columns; the first time, the plain number gets its heading. */
   const setColumns = (next: ListColumn[], patch: Partial<ListField> = {}) =>
@@ -1420,7 +1428,7 @@ function ListRows({
       <label className="flex items-center justify-between gap-3 text-sm">
         Linhas com nome e colunas
         <Switch
-          checked={!!items}
+          checked={!!items || !!dynamic}
           onCheckedChange={(on) =>
             onChange(
               on
@@ -1429,13 +1437,45 @@ function ListRows({
                     columns: [{ key: 'valor', label: 'Valor', type: 'number' }],
                     nameLabel: 'Nome',
                   }
-                : { items: undefined, columns: undefined, nameLabel: undefined },
+                : {
+                    items: undefined,
+                    dynamic: undefined,
+                    columns: undefined,
+                    nameLabel: undefined,
+                    sorted: undefined,
+                  },
             )
           }
         />
       </label>
-      {items ? (
+      {items || dynamic ? (
         <>
+          <div>
+            <label className="flex items-center justify-between gap-3 text-sm">
+              O jogador adiciona as linhas
+              <Switch
+                checked={!!dynamic}
+                onCheckedChange={(on) =>
+                  onChange(
+                    on
+                      ? {
+                          dynamic: true,
+                          items: undefined,
+                          // A list from before columns: its number gets a heading now.
+                          columns: f.columns ?? columns.map((c) => ({ ...c, label: 'Valor' })),
+                          nameLabel: f.nameLabel ?? 'Nome',
+                        }
+                      : { dynamic: undefined, items: newItems(layout, f.rows) },
+                  )
+                }
+              />
+            </label>
+            <p className="text-muted mt-1 text-xs">
+              {dynamic
+                ? `A lista começa vazia, e um + abaixo da última linha adiciona outra (até ${LIST_ROWS_MAX}). O jogador dá os nomes e preenche as colunas.`
+                : 'Ligado, você define só as colunas. As linhas abaixo deixam de existir.'}
+            </p>
+          </div>
           <div className="flex flex-col gap-2">
             <p className="text-sm font-medium">Colunas</p>
             {f.columns && (
@@ -1455,17 +1495,18 @@ function ListRows({
                 n={i + 1}
                 columns={columns}
                 layout={layout}
-                example={items[0]!.key}
+                example={items?.[0]?.key ?? f.key}
+                sum={!!dynamic}
                 onChange={(next) =>
                   setColumns(
                     columns.map((c, j) => (j === i ? next : c)),
-                    { items: replaceColumn(items, column, next) },
+                    { items: items && replaceColumn(items, column, next) },
                   )
                 }
                 onRemove={() =>
                   setColumns(
                     columns.filter((_, j) => j !== i),
-                    { items: replaceColumn(items, column, null) },
+                    { items: items && replaceColumn(items, column, null) },
                   )
                 }
               />
@@ -1488,10 +1529,26 @@ function ListRows({
           </div>
           <div className="flex flex-col gap-2">
             <p className="text-sm font-medium">Linhas</p>
-            <p className="text-muted text-xs">
-              Nome, chave e o que cada coluna tem no começo. O jogador muda só as colunas.
-            </p>
-            {items.map((item, i) => (
+            {(!bare || dynamic) && (
+              <label className="flex items-center justify-between gap-3 text-sm">
+                Ordem alfabética
+                <Switch
+                  checked={!!f.sorted}
+                  onCheckedChange={(on) => onChange({ sorted: on || undefined })}
+                />
+              </label>
+            )}
+            {!bare && !dynamic && f.sorted && (
+              <p className="text-muted text-xs">
+                Na folha, as linhas aparecem pelo nome. Aqui, ficam na ordem em que você as criou.
+              </p>
+            )}
+            {items && (
+              <p className="text-muted text-xs">
+                Nome, chave e o que cada coluna tem no começo. O jogador muda só as colunas.
+              </p>
+            )}
+            {items?.map((item, i) => (
               <ItemEditor
                 key={i}
                 item={item}
@@ -1503,17 +1560,19 @@ function ListRows({
                 onRemove={() => onChange({ items: items.filter((_, j) => j !== i) })}
               />
             ))}
-            <Button
-              size="sm"
-              variant="ghost"
-              className="self-start"
-              disabled={items.length >= LIST_ROWS_MAX}
-              onClick={() =>
-                onChange({ items: [...items, ...newItems(layout, 1, items.length + 1)] })
-              }
-            >
-              <Plus /> Linha
-            </Button>
+            {items && (
+              <Button
+                size="sm"
+                variant="ghost"
+                className="self-start"
+                disabled={items.length >= LIST_ROWS_MAX}
+                onClick={() =>
+                  onChange({ items: [...items, ...newItems(layout, 1, items.length + 1)] })
+                }
+              >
+                <Plus /> Linha
+              </Button>
+            )}
           </div>
         </>
       ) : (
@@ -1635,6 +1694,7 @@ function ColumnEditor({
   columns,
   layout,
   example,
+  sum,
   onChange,
   onRemove,
 }: {
@@ -1642,8 +1702,10 @@ function ColumnEditor({
   n: number
   columns: ListColumn[]
   layout: SheetLayout
-  /** An item's key, to show how formulas name a cell. */
+  /** An item's key (or a dynamic list's), to show how formulas name a cell. */
   example: string
+  /** Formulas see the sum of the column. */
+  sum: boolean
   onChange: (column: ListColumn) => void
   onRemove: () => void
 }) {
@@ -1696,6 +1758,11 @@ function ColumnEditor({
           <Minus />
         </Button>
       </div>
+      {sum && column.type !== 'text' && (
+        <p className="text-muted text-xs">
+          @{example}_{column.key} é a soma desta coluna em todas as linhas.
+        </p>
+      )}
       {column.type === 'text' && (
         <p className="text-muted text-xs">As fórmulas não leem colunas de texto.</p>
       )}

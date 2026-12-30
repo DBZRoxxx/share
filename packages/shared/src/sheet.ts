@@ -63,6 +63,8 @@ const keySchema = z.string().regex(KEY_PATTERN, 'Chave: letras minúsculas, núm
 export const LIST_ROWS_MAX = 40
 export const LIST_COLUMNS_MAX = 6
 export const LIST_TEXT_MAX = 200
+/** The name of a line the player added. */
+export const LIST_NAME_MAX = 100
 /** `value` is what formulas see; without it, the option's position. */
 const optionsSchema = z
   .array(z.object({ label: z.string().trim().min(1).max(40), value: z.number().optional() }))
@@ -171,8 +173,12 @@ export const sheetFieldSchema = z.discriminatedUnion('type', [
      * Without it, one number with no heading (see `listColumns`).
      */
     columns: z.array(listColumnSchema).min(1).max(LIST_COLUMNS_MAX).optional(),
+    /** The player adds, names and removes the lines (`ListRow`); then it has no `items`. */
+    dynamic: z.boolean().optional(),
     /** The heading over the items' names. */
     nameLabel: z.string().trim().max(60).optional(),
+    /** Shows the items by name instead of in the order they were added (see `listItems`). */
+    sorted: z.boolean().optional(),
   }),
   z.object({ ...base, type: z.literal('roll'), roll: formula.min(1) }),
   z.object({ ...base, type: z.literal('image') }),
@@ -203,6 +209,17 @@ export type FieldValue =
   | { value: number; max?: number }
   /** A list with items: its cells (see `cellId`). */
   | Record<string, ListCell>
+  /** A dynamic list. */
+  | ListRow[]
+
+/** A line the player added to a dynamic list. */
+export interface ListRow {
+  /** Tells the lines apart; never changes. */
+  id: string
+  name: string
+  /** What was filled in, by column key. */
+  cells: Record<string, ListCell>
+}
 export type CharacterData = Record<string, FieldValue>
 
 /** Fields that hold no data. */
@@ -249,23 +266,89 @@ const PLAIN_COLUMNS: ListColumn[] = [{ key: VALUE_COLUMN, label: '', type: 'numb
 
 export const listColumns = (f: ListField): ListColumn[] => f.columns ?? PLAIN_COLUMNS
 
+const collator = new Intl.Collator('pt-BR', { sensitivity: 'base', numeric: true })
+/** Orders names as a person would, the empty ones last. */
+const byName = (a: string, b: string) =>
+  Number(!a.trim()) - Number(!b.trim()) || collator.compare(a, b)
+
+/** A list's items in the order the sheet shows them; unnamed ones go last when sorted. */
+export const listItems = (f: ListField): ListItem[] =>
+  f.sorted ? [...(f.items ?? [])].sort((a, b) => byName(a.label, b.label)) : (f.items ?? [])
+
 /** The name formulas use for a cell. */
 export const cellName = (item: ListItem, column: ListColumn) => `${item.key}_${column.key}`
 
 /** The columns formulas can read. */
 const numericColumns = (f: ListField) => listColumns(f).filter((c) => c.type !== 'text')
 
-/** The names a field owns: its key and, for a list, those of its items and their cells. */
+/** The name formulas use for the sum of a dynamic list's column. */
+export const columnSumName = (f: ListField, column: ListColumn) => `${f.key}_${column.key}`
+
+const ROW_ID = /^[\w-]{1,40}$/
+
+/** The lines of a dynamic list, without cells that no longer fit their column. */
+export function listRows(f: ListField, value: FieldValue | undefined): ListRow[] {
+  if (!Array.isArray(value)) return []
+  const rows: ListRow[] = []
+  for (const [i, row] of value.entries()) {
+    // Written before the list was dynamic: each line becomes a name.
+    if (typeof row === 'string') {
+      if (row.trim()) rows.push({ id: `l${i}`, name: row.slice(0, LIST_NAME_MAX), cells: {} })
+    } else if (typeof row === 'object' && row) {
+      const cells: Record<string, ListCell> = {}
+      for (const c of listColumns(f)) {
+        const v = row.cells[c.key]
+        if (fitsColumn(c, v)) cells[c.key] = v
+      }
+      rows.push({ id: row.id, name: row.name, cells })
+    }
+  }
+  return rows
+}
+
+/** The same lines by name, for a sorted list. */
+export const sortedRows = (rows: ListRow[]) => [...rows].sort((a, b) => byName(a.name, b.name))
+
+/** What a line of a dynamic list shows in a column. */
+export const rowCell = (row: ListRow, column: ListColumn): ListCell =>
+  row.cells[column.key] ?? (column.type === 'text' ? '' : 0)
+
+function cleanRows(f: ListField, value: unknown): ListRow[] | null {
+  if (!Array.isArray(value) || value.length > LIST_ROWS_MAX) return null
+  const out: ListRow[] = []
+  const ids = new Set<string>()
+  for (const row of value as unknown[]) {
+    if (typeof row !== 'object' || row === null) return null
+    const { id, name, cells } = row as Record<string, unknown>
+    if (typeof id !== 'string' || !ROW_ID.test(id) || ids.has(id)) return null
+    if (typeof name !== 'string' || name.length > LIST_NAME_MAX) return null
+    if (typeof cells !== 'object' || cells === null) return null
+    ids.add(id)
+    const clean: Record<string, ListCell> = {}
+    for (const c of listColumns(f)) {
+      if (!Object.hasOwn(cells, c.key)) continue
+      const v = (cells as Record<string, unknown>)[c.key]
+      if (!fitsColumn(c, v)) return null
+      clean[c.key] = v
+    }
+    out.push({ id, name, cells: clean })
+  }
+  return out
+}
+
+/** The names a field owns: its key and, for a list, those of its columns or of its items and their cells. */
 export const fieldKeys = (f: SheetField): string[] =>
-  f.type === 'list' && f.items
-    ? [
-        f.key,
-        ...f.items.flatMap((i) => [
-          i.key,
-          ...(f.columns ? numericColumns(f).map((c) => cellName(i, c)) : []),
-        ]),
-      ]
-    : [f.key]
+  f.type === 'list' && f.dynamic
+    ? [f.key, ...numericColumns(f).map((c) => columnSumName(f, c))]
+    : f.type === 'list' && f.items
+      ? [
+          f.key,
+          ...f.items.flatMap((i) => [
+            i.key,
+            ...(f.columns ? numericColumns(f).map((c) => cellName(i, c)) : []),
+          ]),
+        ]
+      : [f.key]
 
 /** Every name a formula can use: the keys plus the derived `_mod` and `_max`. */
 export function sheetKeys(fields: SheetField[]): Set<string> {
@@ -329,7 +412,15 @@ export function evaluateSheet(
     byKey.set(f.key, { field: f, part: 'value' })
     if (f.type === 'attribute') byKey.set(`${f.key}_mod`, { field: f, part: 'mod' })
     if (f.type === 'resource') byKey.set(`${f.key}_max`, { field: f, part: 'max' })
-    if (f.type === 'list')
+    if (f.type === 'list' && f.dynamic) {
+      const rows = listRows(f, data[f.key])
+      for (const c of numericColumns(f))
+        byKey.set(columnSumName(f, c), {
+          field: f,
+          part: 'value',
+          cell: () => rows.reduce((sum, row) => sum + cellNumber(c, rowCell(row, c)), 0),
+        })
+    } else if (f.type === 'list')
       for (const item of f.items ?? []) {
         const columns = numericColumns(f)
         // The item's own key is its first number, or its first choice when it has no number.
@@ -509,6 +600,7 @@ export function cleanValue(field: SheetField, value: unknown): FieldValue | null
         ? (value as boolean[])
         : null
     case 'list':
+      if (field.dynamic) return cleanRows(field, value)
       if (field.items) {
         if (typeof value !== 'object' || value === null || Array.isArray(value)) return null
         const out: Record<string, ListCell> = {}

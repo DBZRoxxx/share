@@ -5,11 +5,15 @@ import {
   evaluateSheet,
   initialData,
   listCell,
+  listItems,
+  listRows,
   layoutProblem,
   rollExpression,
   sheetLayoutSchema,
+  sortedRows,
   withCell,
   type ListColumn,
+  type ListRow,
   type SheetField,
   type SheetLayout,
 } from './sheet'
@@ -97,6 +101,31 @@ describe('sheetLayoutSchema', () => {
     expect(layoutProblem(sheet([list('luta'), field({ key: 'luta', type: 'text' })]))).toBe(
       'Chave repetida: luta',
     )
+  })
+
+  it('shows the items of a sorted list by name, leaving their order alone', () => {
+    const labels = ['mira', 'Ócio', '', 'Luta 10', 'atletismo', 'Luta 2', 'Ofício', 'Água']
+    const list = (sorted?: boolean) =>
+      field({
+        key: 'l',
+        type: 'list',
+        rows: 4,
+        sorted,
+        items: labels.map((label, i) => ({ key: `k${i}`, label })),
+      } as never) as Extract<SheetField, { type: 'list' }>
+    const parsed = sheetLayoutSchema.parse(sheet([list(true)])).fields[0] as ReturnType<typeof list>
+    expect(listItems(parsed).map((i) => i.label)).toEqual([
+      'Água',
+      'atletismo',
+      'Luta 2',
+      'Luta 10',
+      'mira',
+      'Ócio',
+      'Ofício',
+      '',
+    ])
+    expect(parsed.items!.map((i) => i.label)).toEqual(labels)
+    expect(listItems(list()).map((i) => i.label)).toEqual(labels)
   })
 
   it('rejects bad keys', () => {
@@ -287,6 +316,76 @@ describe('cleanValue', () => {
       'luta.nota': 'x',
     })
     expect(listCell(item, columns[1]!, stale)).toBe(0)
+  })
+})
+
+describe('dynamic lists', () => {
+  const list = field({
+    key: 'equips',
+    type: 'list',
+    rows: 4,
+    dynamic: true,
+    nameLabel: 'Nome',
+    columns: [
+      { key: 'dano', label: 'Dano', type: 'number' },
+      {
+        key: 'atributo',
+        label: 'Atributo',
+        type: 'select',
+        options: [{ label: 'Força' }, { label: 'Precisão', value: 3 }],
+      },
+      { key: 'nota', label: 'Nota', type: 'text' },
+    ],
+  } as never) as Extract<SheetField, { type: 'list' }>
+  const rows: ListRow[] = [
+    { id: 'a', name: 'Espada', cells: { dano: 5, atributo: 1, nota: 'velha' } },
+    { id: 'b', name: 'Arco', cells: { dano: 2 } },
+  ]
+
+  it('adds up each column for formulas', () => {
+    const layout = sheet([
+      list,
+      field({ key: 'total', type: 'number', formula: '@equips_dano + @equips_atributo' }),
+    ])
+    expect(sheetLayoutSchema.parse(layout).fields[0]).toEqual(list)
+    expect(evaluateSheet(layout, {}).total).toBe(0)
+    expect(evaluateSheet(layout, { equips: rows })).toMatchObject({ equips_dano: 7, total: 10 })
+    expect(layoutProblem(sheet([list, field({ key: 'equips_dano', type: 'text' })]))).toBe(
+      'Chave repetida: equips_dano',
+    )
+  })
+
+  it('checks the lines a player sends', () => {
+    expect(cleanValue(list, rows)).toEqual(rows)
+    expect(cleanValue(list, [])).toEqual([])
+    expect(cleanValue(list, [{ ...rows[0], extra: 1, cells: { dano: 1, gone: 2 } }])).toEqual([
+      { id: 'a', name: 'Espada', cells: { dano: 1 } },
+    ])
+    const bad: unknown[] = [
+      {},
+      null,
+      ['Espada'],
+      [rows[0], rows[0]],
+      [{ ...rows[0], id: 'x y' }],
+      [{ ...rows[0], name: 'x'.repeat(101) }],
+      [{ ...rows[0], cells: null }],
+      [{ ...rows[0], cells: { dano: 'muito' } }],
+      [{ ...rows[0], cells: { atributo: 2 } }],
+      Array.from({ length: 41 }, (_, i) => ({ id: `r${i}`, name: '', cells: {} })),
+    ]
+    for (const value of bad) expect(cleanValue(list, value)).toBeNull()
+  })
+
+  it('reads older values so that a change can be sent', () => {
+    expect(listRows(list, ['Espada', '', 'Arco'])).toEqual([
+      { id: 'l0', name: 'Espada', cells: {} },
+      { id: 'l2', name: 'Arco', cells: {} },
+    ])
+    expect(listRows(list, { linha_1: 3 })).toEqual([])
+    const stale = listRows(list, [{ id: 'a', name: 'Espada', cells: { dano: 'x', atributo: 9 } }])
+    expect(stale).toEqual([{ id: 'a', name: 'Espada', cells: {} }])
+    expect(cleanValue(list, stale)).toEqual(stale)
+    expect(sortedRows(rows).map((r) => r.name)).toEqual(['Arco', 'Espada'])
   })
 })
 
