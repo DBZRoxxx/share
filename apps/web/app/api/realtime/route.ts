@@ -6,6 +6,7 @@ import { portalMembers } from '@/db/schema'
 import { requireUser } from '@/lib/auth/require-user'
 import { cachedMemberPortals, rememberMemberPortals } from '@/lib/portals/member-cache'
 import { getRealtime } from '@/lib/realtime'
+import { REALTIME_FROM_HEADER, withServerStart } from '@/lib/realtime-start'
 import { routeKit } from '@/lib/route-kit'
 
 export const runtime = 'nodejs'
@@ -30,6 +31,7 @@ export async function GET(request: Request) {
   const realtime = getRealtime()
   if (!realtime) return kit.json<ErrorResponse>({ error: 'Tempo real indisponível.' }, 503)
 
+  const now = Date.now()
   const handler = handle({
     realtime,
     middleware: async ({ request, channels }) => {
@@ -58,7 +60,11 @@ export async function GET(request: Request) {
       if (!portalIds.every((id) => allowed.includes(id))) return deny()
     },
   })
-  return (await handler(request)) ?? new Response(null, { status: 204, headers: kit.CORS })
+  const response = await handler(new Request(withServerStart(request.url, now), request))
+  if (!response) return new Response(null, { status: 204, headers: kit.CORS })
+  response.headers.set(REALTIME_FROM_HEADER, String(now))
+  response.headers.set('Access-Control-Expose-Headers', REALTIME_FROM_HEADER)
+  return response
 }
 
 const deny = () =>

@@ -1,6 +1,7 @@
 import type { RollResult } from '@share/shared/chat'
 import type { TableDetail, TableNote } from '@share/shared/table'
 import { create } from 'zustand'
+import { createTickets } from '@/lib/latest'
 import { tableApi } from '@/lib/table-api'
 import { useAvatars } from './avatars'
 
@@ -36,14 +37,18 @@ interface TablesState {
   reset: () => void
 }
 
+const ticket = createTickets()
+
 const initial = { details: {}, notes: {}, dismissed: {}, secretRolls: [] }
 
 export const useTables = create<TablesState>()((set, get) => ({
   ...initial,
 
   load: async (channelId) => {
+    const fresh = ticket(channelId)
     try {
       const detail = await tableApi.get(channelId)
+      if (!fresh()) return get().details[channelId] ?? null
       get().set(detail)
       return detail
     } catch (error) {

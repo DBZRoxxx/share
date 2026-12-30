@@ -7,8 +7,11 @@ import {
 } from '@share/shared/table'
 import { RoomEvent, Track, type LocalParticipant, type Room } from 'livekit-client'
 import { useEffect, useMemo, useRef } from 'react'
+import { toast } from 'sonner'
 import { useIsolatedIds, useIsolation } from '@/stores/isolation'
 import { useTables } from '@/stores/tables'
+
+const RETRY_MS = 5000
 
 type TrackPermission = NonNullable<
   Parameters<LocalParticipant['setTrackSubscriptionPermissions']>[1]
@@ -43,14 +46,19 @@ export function useTableIsolation(room: Room, channelId: string | null) {
     [table],
   )
   const iAmMestre = canIsolate(table?.me ?? null)
+  /** The last list asked for: the server may not have answered yet. */
+  const asked = useRef<string | null>(null)
   const mine = useIsolation((s) => (channelId ? (s.mine[channelId] ?? '') : ''))
 
   // The mesa may not be open on screen (another screen during the call).
   useEffect(() => {
-    if (channelId && !useTables.getState().details[channelId]) {
-      void useTables.getState().load(channelId)
-    }
-  }, [channelId])
+    if (!channelId || loaded) return
+    // Without the mesa nobody knows who the Mestre is: keep trying.
+    const load = () => void useTables.getState().load(channelId)
+    load()
+    const timer = setInterval(load, RETRY_MS)
+    return () => clearInterval(timer)
+  }, [channelId, loaded])
 
   // The Mestre puts their list on their participant (again after reconnecting),
   // only with who is still a Jogador at the mesa; anyone else clears it.
@@ -62,10 +70,29 @@ export function useTableIsolation(room: Room, channelId: string | null) {
       ? formatIsolated(parseIsolated(mine).filter((id) => jogadores.has(id)))
       : ''
     const lp = room.localParticipant
-    if ((lp.attributes[TABLE_ISOLATED_ATTR] ?? '') === value) return
-    lp.setAttributes({ [TABLE_ISOLATED_ATTR]: value }).catch((error: unknown) =>
-      console.error('[isolation] could not update the muted list', error),
-    )
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let stopped = false
+    const send = (told: boolean) => {
+      if (stopped) return
+      const current = lp.attributes[TABLE_ISOLATED_ATTR] ?? ''
+      if (current === value && (asked.current ?? value) === value) return
+      asked.current = value
+      lp.setAttributes({ [TABLE_ISOLATED_ATTR]: value }).catch((error: unknown) => {
+        console.error('[isolation] could not update the muted list', error)
+        if (stopped) return
+        if (!told && iAmMestre) {
+          toast.error('Não deu para mudar quem está mutado. Tentando de novo…', {
+            id: 'isolation-failed',
+          })
+        }
+        timer = setTimeout(() => send(true), RETRY_MS)
+      })
+    }
+    send(false)
+    return () => {
+      stopped = true
+      clearTimeout(timer)
+    }
   }, [room, channelId, loaded, iAmMestre, mine, jogadoresKey])
 
   // Everyone reads who is muted from the Mestre's participant.

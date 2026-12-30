@@ -8,6 +8,7 @@ import {
 } from '@share/shared/portal'
 import { Realtime } from '@upstash/realtime'
 import { Redis } from '@upstash/redis'
+import { keepAlive } from './keep-alive'
 
 /**
  * Live updates for Portais over Upstash Realtime (Redis Streams + SSE, served
@@ -40,7 +41,11 @@ export function getRealtime() {
 }
 
 /** Best effort: a failed publish never fails the request; clients also poll. */
-export async function publishPortal(portalId: string, event: PortalEvent): Promise<void> {
+export function publishPortal(portalId: string, event: PortalEvent): Promise<void> {
+  return keepAlive(emitPortal(portalId, event))
+}
+
+async function emitPortal(portalId: string, event: PortalEvent): Promise<void> {
   const realtime = getRealtime()
   if (!realtime) return
   try {
@@ -50,7 +55,11 @@ export async function publishPortal(portalId: string, event: PortalEvent): Promi
   }
 }
 
-export async function publishUser(userId: string, event: UserEvent): Promise<void> {
+export function publishUser(userId: string, event: UserEvent): Promise<void> {
+  return keepAlive(emitUser(userId, event))
+}
+
+async function emitUser(userId: string, event: UserEvent): Promise<void> {
   const realtime = getRealtime()
   if (!realtime) return
   try {

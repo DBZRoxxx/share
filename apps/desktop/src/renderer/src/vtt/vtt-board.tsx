@@ -325,6 +325,8 @@ function ToolButton({
   )
 }
 
+/** A map that did not load is tried again after these. */
+const MAP_RETRY_MS = [3000, 10_000]
 const UNDO_MAX = 50
 
 /** One scene on the canvas. */
@@ -590,11 +592,21 @@ function Board({
     if (ready && fogResets > 0) engine.current?.clearExplored()
   }, [ready, fogResets])
 
-  // The map.
-  const mapAsset = scene?.mapAssetId ? assetById.get(scene.mapAssetId) : undefined
+  // The map. One sent after the mesa was opened is not in the library yet:
+  // fetch it again, and a couple more times if it is still missing.
+  const mapId = scene?.mapAssetId ?? null
+  const mapAsset = mapId ? assetById.get(mapId) : undefined
+  const mapMissing = !!mapId && !mapAsset
+  useEffect(() => {
+    if (!mapMissing) return
+    const load = () => void useVttAssets.getState().load(portalId)
+    const timers = [0, ...MAP_RETRY_MS].map((ms) => setTimeout(load, ms))
+    return () => timers.forEach(clearTimeout)
+  }, [mapMissing, mapId, portalId])
   useEffect(() => {
     if (!ready || !scene) return
     let alive = true
+    const timers: ReturnType<typeof setTimeout>[] = []
     if (!mapAsset) {
       engine.current?.setScene(scene, null)
       return
@@ -602,14 +614,22 @@ function Board({
     const known = loaded.current.get(mapAsset.id)
     engine.current?.setScene(scene, known ?? null)
     if (!known) {
-      void textureOf(portalId, mapAsset).then((t) => {
-        if (!alive || !t) return
-        loaded.current.set(mapAsset.id, t)
-        engine.current?.setScene(latest.current.scene ?? scene, t)
-      })
+      const load = (retries: number[]) =>
+        void textureOf(portalId, mapAsset).then((t) => {
+          if (!alive) return
+          if (!t) {
+            const [wait, ...rest] = retries
+            if (wait !== undefined) timers.push(setTimeout(() => load(rest), wait))
+            return
+          }
+          loaded.current.set(mapAsset.id, t)
+          engine.current?.setScene(latest.current.scene ?? scene, t)
+        })
+      load(MAP_RETRY_MS)
     }
     return () => {
       alive = false
+      timers.forEach(clearTimeout)
     }
   }, [ready, scene, mapAsset, portalId])
 

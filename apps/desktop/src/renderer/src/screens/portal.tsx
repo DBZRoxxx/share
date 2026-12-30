@@ -54,6 +54,7 @@ import { usePortalPerms } from '@/portal/permissions'
 import { usePortalUi } from '@/portal/portal-ui'
 import { VoiceDropZone, voiceDragProps } from '@/portal/voice-drag'
 import { TextChannelView } from '@/portal/text-channel'
+import { hideAside, showAside, useAsideTab } from '@/table/aside'
 import { sessionWhen } from '@/table/format'
 import { NewTableDialog } from '@/table/new-table-dialog'
 import { TableView } from '@/table/table-view'
@@ -67,6 +68,7 @@ import { useCall } from '@/stores/call'
 import { usePrefs } from '@/stores/prefs'
 import { useNav } from '@/stores/nav'
 import { isUnread, unreadMentions, usePortals } from '@/stores/portals'
+import { useTableUi } from '@/stores/table-ui'
 import { useTables } from '@/stores/tables'
 
 /** A Portal: its channels on the left, the open channel in the middle, members on the right. */
@@ -404,6 +406,9 @@ function ChannelRow({
         )}
       </button>
       {channel.kind === 'voice' && inCall && <CallChatButton portal={portal} channel={channel} />}
+      {isTable && inCall && (
+        <TableChatButton portal={portal} channel={channel} unread={unread && mentions === 0} />
+      )}
       {(canManage || isTable) && (
         <button
           type="button"
@@ -487,6 +492,51 @@ function CallChatButton({ portal, channel }: { portal: PortalSummary; channel: P
               {unread > 9 ? '9+' : unread}
             </span>
           )
+        )}
+      </button>
+    </Tooltip>
+  )
+}
+
+/**
+ * The mesa's chat, in the same place as a voice channel's: shows it beside the
+ * map or closes the panel. Only for the mesa the user is sitting at. Mentions
+ * already show on the row; other new messages put a dot here.
+ */
+function TableChatButton({
+  portal,
+  channel,
+  unread,
+}: {
+  portal: PortalSummary
+  channel: PortalChannel
+  unread: boolean
+}) {
+  const viewing = useNav((s) => s.view.name === 'portal' && s.view.channelId === channel.id)
+  const inLobby = useTableUi((s) => !!s.lobbyRoom)
+  const tab = useAsideTab(channel.id)
+  const open = viewing && !inLobby && tab === 'chat'
+  const label = open ? 'Fechar o chat' : 'Abrir o chat'
+  return (
+    <Tooltip content={label}>
+      <button
+        type="button"
+        aria-label={label}
+        aria-pressed={open}
+        onClick={() => {
+          if (open) return hideAside(channel.id)
+          useNav.getState().openPortal(portal.id, channel.id)
+          useTableUi.getState().setLobbyRoom(null)
+          showAside(channel.id, 'chat')
+        }}
+        className={cn('hover:text-fg relative rounded p-1', open ? 'text-fg' : 'text-muted')}
+      >
+        <MessageCircle className="size-3.5" />
+        {unread && !open && (
+          <span
+            className="bg-accent absolute top-0 right-0 size-2 rounded-full"
+            aria-label="Mensagens novas"
+          />
         )}
       </button>
     </Tooltip>

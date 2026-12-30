@@ -10,15 +10,21 @@ interface VttAssetsState {
   remove: (portalId: string, assetId: string) => void
 }
 
+/** One request at a time per Portal. */
+const loading = new Map<string, Promise<void>>()
+
 export const useVttAssets = create<VttAssetsState>()((set) => ({
   byPortal: {},
-  load: async (portalId) => {
-    try {
-      const { assets } = await vttApi.assets(portalId)
-      set((s) => ({ byPortal: { ...s.byPortal, [portalId]: assets } }))
-    } catch (error) {
-      console.warn('[vtt] assets not loaded', error)
-    }
+  load: (portalId) => {
+    const pending = loading.get(portalId)
+    if (pending) return pending
+    const request = vttApi
+      .assets(portalId)
+      .then(({ assets }) => set((s) => ({ byPortal: { ...s.byPortal, [portalId]: assets } })))
+      .catch((error: unknown) => console.warn('[vtt] assets not loaded', error))
+      .finally(() => loading.delete(portalId))
+    loading.set(portalId, request)
+    return request
   },
   add: (asset) =>
     set((s) => ({

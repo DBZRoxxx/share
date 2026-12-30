@@ -12,6 +12,10 @@ const URL_MARGIN_MS = 10 * 60_000
 
 const urls = new Map<string, { url: string; expiresAt: number }>()
 const textures = new Map<string, Promise<Texture | null>>()
+/** How many times each asset failed to load. */
+const failures = new Map<string, number>()
+const RETRY_AFTER_MS = 2500
+const TRIES = 3
 const waiting = new Map<string, { portalId: string; resolve: (url: string | null) => void }[]>()
 let batch: ReturnType<typeof setTimeout> | null = null
 
@@ -77,18 +81,25 @@ async function loadVideo(url: string): Promise<Texture> {
   return Texture.from(video)
 }
 
+/** A failed asset may be asked again a moment later, a few times. */
+function failed(assetId: string) {
+  const count = (failures.get(assetId) ?? 0) + 1
+  failures.set(assetId, count)
+  if (count < TRIES) setTimeout(() => textures.delete(assetId), RETRY_AFTER_MS)
+}
+
 /** The texture of an asset (null when it cannot be loaded). Same promise for every caller. */
 export function textureOf(portalId: string, asset: Pick<VttAsset, 'id' | 'contentType'>) {
   let pending = textures.get(asset.id)
   if (!pending) {
     pending = urlOf(portalId, asset.id)
       .then((url) => {
-        if (!url) return null
+        if (!url) throw new Error('sem endereço')
         return isVttVideo(asset.contentType) ? loadVideo(url) : loadImage(url)
       })
       .catch((error: unknown) => {
         console.warn('[vtt] texture not loaded', asset.id, error)
-        textures.delete(asset.id)
+        failed(asset.id)
         return null
       })
     textures.set(asset.id, pending)
@@ -100,6 +111,7 @@ export function textureOf(portalId: string, asset: Pick<VttAsset, 'id' | 'conten
 export function forgetTexture(assetId: string) {
   const pending = textures.get(assetId)
   textures.delete(assetId)
+  failures.delete(assetId)
   urls.delete(assetId)
   void pending?.then((t) => t?.destroy(true))
 }

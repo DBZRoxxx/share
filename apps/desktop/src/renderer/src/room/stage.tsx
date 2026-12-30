@@ -257,9 +257,6 @@ function StageToolbar({
   const hideNoCamera = usePrefs((s) => s.hideNoCamera)
   const layout = useRoomUi((s) => s.layout)
   const setLayout = useRoomUi((s) => s.setLayout)
-  const musicOpen = useRoomUi((s) => s.musicOpen)
-  const toggleMusic = useRoomUi((s) => s.toggleMusic)
-  const playing = useMusic((s) => !!s.room?.playing)
   const live = useLiveLayout((s) => !!liveChannelId && !!s.byChannel[liveChannelId]?.live)
   const loaded = useLiveLayout((s) => !!liveChannelId && !!s.loaded[liveChannelId])
   return (
@@ -311,20 +308,30 @@ function StageToolbar({
           <RotateCcw />
         </StageButton>
       )}
-      <StageButton
-        label={musicOpen ? 'Fechar música e watch party' : 'Música e watch party'}
-        active={musicOpen}
-        onClick={toggleMusic}
-      >
-        <ListMusic />
-        {playing && (
-          <span
-            className="bg-accent ring-bg absolute top-1 right-1 size-2 rounded-full ring-2"
-            aria-label="Tocando"
-          />
-        )}
-      </StageButton>
+      <MusicButton />
     </div>
+  )
+}
+
+/** Opens the music and watch party panel: top right corner of a voice call and of a mesa. */
+export function MusicButton() {
+  const open = useRoomUi((s) => s.musicOpen)
+  const playing = useMusic((s) => !!s.room?.playing)
+  return (
+    <StageButton
+      label={open ? 'Fechar música e watch party' : 'Música e watch party'}
+      shortcut="Ctrl+Shift+P"
+      active={open}
+      onClick={() => useRoomUi.getState().toggleMusic()}
+    >
+      <ListMusic />
+      {playing && (
+        <span
+          className="bg-accent ring-bg absolute top-1 right-1 size-2 rounded-full ring-2"
+          aria-label="Tocando"
+        />
+      )}
+    </StageButton>
   )
 }
 

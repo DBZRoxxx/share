@@ -3,6 +3,7 @@ import {
   canIsolate,
   canRunTable,
   canSeatPlayers,
+  parseIsolated,
   DEFAULT_PLAYER_LABEL,
   MESTRE_LABEL_MAX,
   type TableDetail,
@@ -18,7 +19,7 @@ import { cn } from '@/lib/utils'
 import { displayName, MediaTile, NameAvatar } from '@/room/media-tile'
 import { SeatBar } from '@/screens/characters'
 import type { useSeatBars } from '@/sheets/table-characters'
-import { useIsolatedIds, useIsolation } from '@/stores/isolation'
+import { useIsolatedIds, useIsolation, useMutedByMe } from '@/stores/isolation'
 import { useTables } from '@/stores/tables'
 import { NotesStack } from './notes'
 
@@ -84,6 +85,7 @@ export function AroundTable({
   const watching = participants.filter((p) => !known.has(p.identity))
   const isolated = useIsolatedIds()
   const mayIsolate = canIsolate(table.me)
+  const chosen = new Set(parseIsolated(useMutedByMe(table.channelId)))
 
   const seatProps = (member: TableMember): SeatProps => ({
     member,
@@ -131,6 +133,7 @@ export function AroundTable({
                           ? () => useIsolation.getState().toggle(table.channelId, m.userId)
                           : undefined
                       }
+                      muting={mayIsolate && chosen.has(m.userId)}
                     />
                   )}
                 </Seat>
@@ -325,13 +328,16 @@ function Portrait({
   variant,
   onRename,
   onIsolate,
+  muting = false,
 }: SeatProps & {
   label: string
   variant: 'mestre' | 'player'
   /** The Mestre's plate can be renamed by whoever runs the mesa. */
   onRename?: (label: string) => Promise<void>
-  /** The Mestre mutes (or unmutes) this Jogador, from the corner on hover. */
+  /** The Mestre mutes (or unmutes) this Jogador, from the corner. */
   onIsolate?: () => void
+  /** The Mestre chose to mute them (`isolated` once the call knows). */
+  muting?: boolean
 }) {
   const here = !!participant && !!track
   return (
@@ -381,10 +387,11 @@ function Portrait({
       {onIsolate && (
         <button
           type="button"
-          aria-pressed={isolated}
-          aria-label={isolated ? `Desmutar ${member.nickname}` : `Mutar ${member.nickname}`}
+          aria-pressed={muting}
+          aria-busy={muting !== isolated}
+          aria-label={muting ? `Desmutar ${member.nickname}` : `Mutar ${member.nickname}`}
           title={
-            isolated
+            muting
               ? 'Desmutar: volta a ouvir e ser ouvido pela mesa'
               : 'Mutar: só ouve (e é ouvido por) outros jogadores mutados'
           }
@@ -394,13 +401,12 @@ function Portrait({
             onIsolate()
           }}
           className={cn(
-            'absolute top-2 right-2 z-10 rounded-md p-0.5 backdrop-blur transition-opacity focus-visible:opacity-100',
-            isolated
-              ? 'bg-danger text-white opacity-100'
-              : 'bg-black/60 text-white opacity-0 group-hover/seat:opacity-100',
+            'absolute top-2 right-2 z-10 rounded-md p-0.5 backdrop-blur transition-colors',
+            muting ? 'bg-danger text-white' : 'bg-black/60 text-white hover:bg-black/80',
+            muting !== isolated && 'animate-pulse',
           )}
         >
-          {isolated ? <EarOff className="size-4" /> : <Ear className="size-4" />}
+          {muting ? <EarOff className="size-4" /> : <Ear className="size-4" />}
         </button>
       )}
       <Plate label={label} variant={variant} onRename={onRename} />

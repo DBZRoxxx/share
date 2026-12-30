@@ -8,7 +8,6 @@ import { Dialog, DialogContent, Field, Input } from '@/components/ui/primitives'
 import { sheetApi } from '@/lib/sheet-api'
 import { cn } from '@/lib/utils'
 import { useAuth } from '@/stores/auth'
-import { useNav } from '@/stores/nav'
 import { useSheets, useTableCharacters, useTableSheets } from '@/stores/sheets'
 
 /**
@@ -19,10 +18,13 @@ export function NewCharacterDialog({
   table,
   open,
   onClose,
+  onCreated,
 }: {
   table: TableDetail
   open: boolean
   onClose: () => void
+  /** Where to show the new character. */
+  onCreated: (characterId: string) => void
 }) {
   const sheets = useTableSheets(table.channelId).filter((s) => s.state === 'published')
   const myId = useAuth((s) => s.profile?.id ?? '')
@@ -45,7 +47,7 @@ export function NewCharacterDialog({
       void store.loadTableCharacters(table.channelId)
       onClose()
       setName('')
-      useNav.getState().openCharacter(created.character.id)
+      onCreated(created.character.id)
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Não deu para criar o personagem.')
     } finally {
@@ -57,7 +59,7 @@ export function NewCharacterDialog({
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       {open && (
         <DialogContent
-          title="Novo personagem"
+          title={mine.length ? 'Novo personagem' : 'Criar ficha'}
           description={`${table.name} · com qual ficha você quer jogar?`}
           className="w-[min(560px,calc(100vw-2rem))]"
         >
