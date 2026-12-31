@@ -324,7 +324,7 @@ function SheetRow({
           <span className="min-w-0 truncate text-sm font-semibold">{c.name}</span>
           {inPlay && (
             <span className="bg-accent/15 text-accent shrink-0 rounded-full px-1.5 py-px text-[10px] font-semibold">
-              Em jogo
+              {ofMestre ? 'Falando como' : 'Em jogo'}
             </span>
           )}
         </span>

@@ -57,11 +57,29 @@ const TONE_CARD: Record<RollTone, string> = {
 }
 
 /** A dice roll in the mesa chat: what it was for, every die, and the result. */
-export function RollCard({ roll }: { roll: Pick<Roll, 'expr' | 'label' | 'result'> }) {
+export function RollCard({
+  roll,
+  by,
+  own,
+}: {
+  roll: Pick<Roll, 'expr' | 'label' | 'result' | 'to'>
+  /** Who rolled. */
+  by: string
+  own: boolean
+}) {
   if (!roll.result) {
+    // Before they said for whom (up to 0.47), only the Mestre could.
+    const what =
+      roll.to === 'gm'
+        ? `${by} rolou para o Mestre`
+        : `${roll.to ? by : 'O Mestre'} rolou em segredo`
     return (
-      <div className="border-border bg-surface-2/60 text-muted inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-sm">
-        <EyeOff className="size-4" />O Mestre rolou em segredo{roll.label ? ` · ${roll.label}` : ''}
+      <div className="border-border bg-surface-2/60 text-muted inline-flex max-w-full items-center gap-2 rounded-xl border px-3 py-2 text-sm">
+        <EyeOff className="size-4 shrink-0" />
+        <span className="min-w-0 break-words">
+          {what}
+          {roll.label ? ` · ${roll.label}` : ''}
+        </span>
       </div>
     )
   }
@@ -73,8 +91,15 @@ export function RollCard({ roll }: { roll: Pick<Roll, 'expr' | 'label' | 'result
       className={cn(
         'inline-flex max-w-full flex-col gap-1.5 rounded-xl border px-3 py-2',
         TONE_CARD[tone],
+        roll.to && 'border-dashed',
       )}
     >
+      {roll.to && (
+        <p className="text-muted flex items-center gap-1.5 text-[11px] font-semibold">
+          <EyeOff className="size-3.5 shrink-0" />
+          {roll.to === 'self' ? 'Só você vê' : own ? 'Só você e o Mestre' : `Só você e ${by}`}
+        </p>
+      )}
       <div className="flex items-start gap-2 text-xs">
         <Icon className={cn('size-4 shrink-0', TONE_TEXT[tone])} />
         <span className="min-w-0 break-words">

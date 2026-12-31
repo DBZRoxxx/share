@@ -533,12 +533,15 @@ export const tableMembers = pgTable(
      */
     seat: integer('seat'),
     /**
-     * Their character in play, the one on their portrait. Null: none chosen
-     * (the oldest they have, see lib/sheets/in-play.ts).
+     * Their character in play: on their portrait and in the chat. Null: none
+     * chosen (a Jogador's oldest, the Mestre as themselves; see
+     * lib/sheets/in-play.ts).
      */
     characterId: uuid('character_id').references((): AnyPgColumn => characters.id, {
       onDelete: 'set null',
     }),
+    /** The color of their 3D dice, `#rrggbb`; null: the usual one. */
+    diceColor: text('dice_color'),
     joinedAt: timestamp('joined_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -547,6 +550,10 @@ export const tableMembers = pgTable(
     uniqueIndex('table_members_seat')
       .on(t.channelId, t.seat)
       .where(sql`${t.seat} is not null`),
+    check(
+      'table_members_dice_color',
+      sql`${t.diceColor} is null or ${t.diceColor} ~ '^#[0-9a-f]{6}$'`,
+    ),
     check('table_members_seat_range', sql`${t.seat} is null or ${t.seat} between 0 and 19`),
     /** One Mestre per mesa at a time. */
     uniqueIndex('table_members_one_mestre')

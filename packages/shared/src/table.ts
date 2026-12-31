@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { DICE_EXPR_MAX, diceProblem } from './dice'
 import type { ProfileStatus } from './profile'
-import type { RollResult } from './chat-protocol'
+import type { ChatEnvelope, RollResult } from './chat-protocol'
 
 /**
  * Mesas: where a Portal plays. A mesa is a channel of kind `table` with its
@@ -149,8 +149,26 @@ export const rollRequestSchema = z.object({
       if (problem) ctx.addIssue({ code: 'custom', message: `${problem}.` })
     }),
   label: z.string().trim().max(80).optional(),
+  /** Who sees the result: everyone, the roller and the Mestre, or the roller alone. */
+  mode: z.enum(['public', 'gm', 'self']).optional(),
+  /** How apps up to 0.47 ask for a Mestre's `self` roll. */
   secret: z.boolean().default(false),
 })
+export type RollMode = NonNullable<z.infer<typeof rollRequestSchema>['mode']>
+
+export const diceColorSchema = z.string().regex(/^#[0-9a-f]{6}$/, 'Cor inválida')
+
+/** What a person chooses for themselves at a mesa. */
+export const tableMeSchema = z
+  .object({
+    /** The color of their dice (null: the usual one). */
+    diceColor: diceColorSchema.nullable(),
+    /** The character they play and speak as; null (the Mestre only): as themselves. */
+    characterId: z.string().uuid().nullable(),
+  })
+  .partial()
+  .refine((v) => v.diceColor !== undefined || v.characterId !== undefined, 'Nada para mudar')
+export type TableMeUpdate = z.infer<typeof tableMeSchema>
 
 export const tableNoteSchema = z.object({
   to: z.array(z.string().uuid()).min(1).max(20),
@@ -183,7 +201,7 @@ export const canAdminTable = (me: TableSeat | null) => !!me?.admin
 export const canRunTable = (me: TableSeat | null) => !!me && (me.tag === 'mestre' || me.admin)
 /** Drags the Jogadores' portraits to change their order in the column. */
 export const canSeatPlayers = canRunTable
-/** Rolls hidden from the players. */
+/** Rolls with `secret` (apps up to 0.47); with `mode`, whoever rolls may roll privately. */
 export const canRollSecret = (me: TableSeat | null) => me?.tag === 'mestre'
 /** Rolls at all (spectators watch). */
 export const canRoll = (me: TableSeat | null) => !!me && me.tag !== 'espectador'
@@ -212,9 +230,15 @@ export interface TableMember {
   admin: boolean
   /** Place at the mesa (Jogadores only), fixed across sessions. */
   seat: number | null
-  /** A Jogador's character in play, shown on their portrait. Always null for the Mestre. */
+  /**
+   * A Jogador's character in play: on their portrait and in the chat. For the
+   * Mestre, the character they speak as, told only to the Mestre.
+   */
   characterId: string | null
   characterName: string | null
+  characterPortraitUrl: string | null
+  /** The color of their dice, `#rrggbb` (null: the usual one). */
+  diceColor: string | null
 }
 
 export interface TableSession {
@@ -259,9 +283,11 @@ export interface NotesResponse {
 export interface RollResponse {
   expr: string
   label?: string
-  /** Hidden rolls: the result, only in this response and to the other Mestres. */
+  /** The whole result, whoever else sees it. */
   result: RollResult
   secret: boolean
+  /** The roll as the roller sees it in the chat. */
+  envelope?: ChatEnvelope & { seq: number }
 }
 
 /** LiveKit participant attribute with the person's tag at the mesa. */

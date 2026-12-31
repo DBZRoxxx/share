@@ -200,8 +200,8 @@ describe('chat events', () => {
       const m = local()
       expect(m.map((x) => x.payload.id)).toEqual(['mine', 'x', 'y'])
       const r = applyChatEvent(m, { ...text('mine', 2000), seq: 3 })
-      expect(r.status).toBe('retimed')
-      if (r.status !== 'retimed') return
+      expect(r.status).toBe('updated')
+      if (r.status !== 'updated') return
       expect(r.messages.map((x) => x.payload.id)).toEqual(['x', 'y', 'mine'])
       expect(r.messages[2]!.payload.ts).toBe(2000)
     })
@@ -211,7 +211,7 @@ describe('chat events', () => {
       m = apply(m, action({ id: 'r', kind: 'react', target: 'mine', emoji: '👍' }, 'bia'))
       m = apply(m, action({ id: 'e', kind: 'edit', target: 'mine', text: 'editada' }))
       const r = applyChatEvent(m, { ...text('mine', 2000), seq: 3 })
-      if (r.status !== 'retimed') throw new Error(r.status)
+      if (r.status !== 'updated') throw new Error(r.status)
       const mine = r.messages.find((x) => x.payload.id === 'mine')!
       expect(mine.reactions).toEqual({ bia: '👍' })
       expect(mine.payload).toMatchObject({ text: 'editada', ts: 2000 })
@@ -325,5 +325,56 @@ describe('chat helpers', () => {
     expect(sanitizeFileName('a<b>:c?.txt')).toBe('a_b_c_.txt')
     expect(sanitizeFileName('CON.txt')).toBe('_CON.txt')
     expect(sanitizeFileName('...')).toBe('arquivo')
+  })
+})
+
+describe('characters and private rolls at a mesa', () => {
+  const as = { id: 'c1', name: 'Lyra', portraitUrl: null }
+  const result = { terms: [], modifier: 17, total: 17 }
+  const roll = (extra: object = {}) => ({
+    v: 1 as const,
+    id: 'r1',
+    ts: 5,
+    kind: 'roll' as const,
+    expr: '1d20',
+    label: 'Furtividade',
+    result: null,
+    to: 'gm' as const,
+    ...extra,
+  })
+  const apply = (messages: ChatMessage[], event: ReturnType<typeof roll>, seq?: number) =>
+    applyChatEvent(messages, { seq, from: 'ana', fromName: 'Ana', as, event })
+  const messagesOf = (r: ReturnType<typeof applyChatEvent>) => {
+    if (!('messages' in r)) throw new Error(r.status)
+    return r.messages
+  }
+
+  it('keeps who the author spoke as', () => {
+    expect(messagesOf(apply([], roll(), 1))[0]).toMatchObject({ fromName: 'Ana', as })
+  })
+
+  it('takes the result of a private roll whether it comes after or before', () => {
+    const hidden = messagesOf(apply([], roll(), 1))
+    const after = apply(hidden, roll({ result }), 1)
+    expect(after.status).toBe('updated')
+    expect(messagesOf(after)).toMatchObject([{ as, payload: { to: 'gm', result } }])
+
+    const seen = messagesOf(apply([], roll({ result }), 1))
+    expect(apply(seen, roll(), 1).status).toBe('duplicate')
+  })
+
+  it('takes the character the server wrote over the one guessed here', () => {
+    const text = { v: 1 as const, id: 't', ts: 1, kind: 'text' as const, text: 'oi' }
+    const mine = { from: 'ana', fromName: 'Ana', event: text }
+    const local = messagesOf(applyChatEvent([], { ...mine, as }))
+    const other = { ...as, id: 'c2', name: 'Érica' }
+    expect(messagesOf(applyChatEvent(local, { ...mine, seq: 1, as: other }))[0]!.as).toEqual(other)
+    const none = messagesOf(applyChatEvent(local, { ...mine, seq: 1 }))[0]!
+    expect(none.as).toBeUndefined()
+  })
+
+  it('never tells the result of a private roll in a quote', () => {
+    expect(messageSnippet(roll({ result })).snippet).toBe('Furtividade: rolagem oculta')
+    expect(messageSnippet(roll({ result, to: undefined })).snippet).toBe('Furtividade: 1d20 = 17')
   })
 })

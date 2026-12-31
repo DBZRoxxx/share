@@ -9,7 +9,7 @@ import {
   type SheetField,
   type SheetLayout,
 } from '@share/shared/sheet'
-import type { TableDetail } from '@share/shared/table'
+import type { RollMode, TableDetail } from '@share/shared/table'
 import {
   Check,
   Copy,
@@ -35,7 +35,6 @@ import {
   MenuTrigger,
 } from '@/components/ui/primitives'
 import { sheetApi } from '@/lib/sheet-api'
-import { tableApi } from '@/lib/table-api'
 import { cn } from '@/lib/utils'
 import { NameAvatar } from '@/room/media-tile'
 import { rollSummary } from '@/room/roll-summary'
@@ -43,10 +42,20 @@ import { useAuth } from '@/stores/auth'
 import { useSheets } from '@/stores/sheets'
 import { openSheets } from '@/stores/table-ui'
 import { useTables } from '@/stores/tables'
+import { rollAtTable } from '@/table/table-rolls'
 import { isFaithful, useSheetBackgrounds } from './backgrounds'
 import { sheetImage } from './sheet-image'
 import { boxStyle, FieldBody, SheetPaper } from './sheet-view'
 import { useFitScale } from './use-fit'
+
+/** Who may see a roll from the sheet: for the Mestre, "para o Mestre" is the same as "oculta". */
+const ROLL_MODES: readonly RollMode[] = ['self', 'gm', 'public']
+const MESTRE_ROLL_MODES: readonly RollMode[] = ['self', 'public']
+const ROLL_SEEN: Record<RollMode, string> = {
+  self: 'só você vê',
+  gm: 'só você e o Mestre veem',
+  public: 'enviado à mesa',
+}
 
 const useAuthId = () => useAuth((s) => s.profile?.id ?? '')
 
@@ -154,7 +163,7 @@ function CharacterHeader({
   const putInPlay = async () => {
     try {
       useTables.getState().set(await sheetApi.putInPlay(c.id))
-      toast(`${c.name} está em jogo.`)
+      toast(ofMestre ? `Você fala como ${c.name}.` : `${c.name} está em jogo.`)
     } catch (e) {
       toast.error(errorText(e))
     }
@@ -187,10 +196,14 @@ function CharacterHeader({
         </div>
         {inPlay && (
           <span
-            title="É o personagem no portrait"
+            title={
+              ofMestre
+                ? 'Você fala e rola como este personagem no chat'
+                : 'É o personagem no portrait e no chat'
+            }
             className="bg-accent/15 text-accent rounded-full px-2 py-0.5 text-[10px] font-semibold tracking-wide whitespace-nowrap uppercase"
           >
-            Em jogo
+            {ofMestre ? 'Falando como' : 'Em jogo'}
           </span>
         )}
         {!ofMestre && <StatusChip status={c.status} />}
@@ -239,9 +252,9 @@ function CharacterHeader({
               </button>
             </MenuTrigger>
             <MenuContent align="end">
-              {owner?.tag === 'jogador' && !inPlay && (
+              {(owner?.tag === 'jogador' || (ofMestre && isOwner)) && !inPlay && (
                 <MenuItem onSelect={() => void putInPlay()}>
-                  <UserRound /> Colocar em jogo
+                  <UserRound /> {ofMestre ? 'Falar como' : 'Colocar em jogo'}
                 </MenuItem>
               )}
               {isMestre && (
@@ -531,16 +544,13 @@ function SheetFill({ response }: { response: CharacterResponse }) {
   const mayEdit = (f: SheetField) =>
     !isStatic(f) && (f.editableBy === 'mestre' ? isMestre : isOwner || isMestre)
 
-  const roll = async (label: string, expr: string) => {
-    const full = `${label} · ${c.name}`.slice(0, 80)
-    try {
-      const res = await tableApi.roll(c.channelId, { expr, label: full })
-      toast(`${label}: ${rollSummary(res.result).text}`, {
-        description: `${res.result.detail?.expr ?? res.expr} · enviado à mesa`,
-      })
-    } catch (e) {
-      toast.error(errorText(e, 'Não deu para rolar.'))
-    }
+  const roll = async (label: string, expr: string, mode: RollMode = 'public') => {
+    // Without the sheet's name: a Mestre may not want to say whose roll it is.
+    const res = await rollAtTable(c.channelId, expr, label.slice(0, 80), mode)
+    if (!res) return
+    toast(`${label}: ${rollSummary(res.result).text}`, {
+      description: `${res.result.detail?.expr ?? res.expr} · ${ROLL_SEEN[mode]}`,
+    })
   }
   const uploadImage = async (key: string, file: File) => {
     try {
@@ -577,7 +587,8 @@ function SheetFill({ response }: { response: CharacterResponse }) {
                     handlers={{
                       editable: mayEdit(f),
                       onChange: (v) => change(f.key, v),
-                      onRoll: (l, e) => void roll(l, e),
+                      onRoll: (l, e, mode) => void roll(l, e, mode),
+                      rollModes: isMestre ? MESTRE_ROLL_MODES : ROLL_MODES,
                       onImage: (file) => uploadImage(f.key, file),
                     }}
                   />

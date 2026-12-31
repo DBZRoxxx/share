@@ -194,7 +194,8 @@ export const chatPayloadSchema = z.discriminatedUnion('kind', [
   }),
   /**
    * A dice roll at a mesa. Only the server writes these (clients can't fake a
-   * result); `result` is null for the Mestre's hidden rolls.
+   * result). `to` is who sees a private one: the roller alone (`self`) or with
+   * the Mestre (`gm`). For anyone else its `result` is null.
    */
   z.object({
     ...messageBase,
@@ -202,6 +203,7 @@ export const chatPayloadSchema = z.discriminatedUnion('kind', [
     expr: z.string().max(80),
     label: z.string().trim().max(80).optional(),
     result: rollResultSchema.nullable(),
+    to: z.enum(['self', 'gm']).optional().catch(undefined),
   }),
 ])
 
@@ -240,12 +242,24 @@ export const CHAT_ACTION_KINDS = [
 export const isChatAction = (event: ChatEvent): event is ChatAction =>
   (CHAT_ACTION_KINDS as readonly string[]).includes(event.kind)
 
+/**
+ * The character someone speaks as at a mesa, as it was when they sent the
+ * message (the server writes it).
+ */
+export interface ChatSpeaker {
+  id: string
+  name: string
+  portraitUrl: string | null
+}
+
 /** An event with its author, as stored on the server and replayed by clients. */
 export interface ChatEnvelope {
   /** Server order; absent for events received live before the server saw them. */
   seq?: number
   from: string
   fromName: string
+  /** Messages at a mesa: the character the author spoke as. */
+  as?: ChatSpeaker
   event: ChatEvent
 }
 
@@ -284,6 +298,8 @@ export interface ChatMessage {
   from: string
   /** Display name at the time the message was sent (for authors who already left). */
   fromName: string
+  /** At a mesa, the character they spoke as. */
+  as?: ChatSpeaker
   /** identity → emoji */
   reactions?: Record<string, string>
   editedAt?: number
@@ -333,15 +349,19 @@ export function mergeChatMessages(
 export type ApplyResult =
   | { status: 'applied'; messages: ChatMessage[] }
   /**
-   * Already known, but the server stored it with another time (the author's
-   * clock was off): the message moved. Not a new or changed message.
+   * Already known, but the server's copy says more: another time (the author's
+   * clock was off), the character they spoke as, or the result of a private
+   * roll. Not a new message.
    */
-  | { status: 'retimed'; messages: ChatMessage[] }
+  | { status: 'updated'; messages: ChatMessage[] }
   /** Already known; nothing changed. */
   | { status: 'duplicate' }
   /** The target message is not known (yet). */
   | { status: 'pending' }
   | { status: 'rejected'; reason: string }
+
+const sameSpeaker = (a: ChatSpeaker | undefined, b: ChatSpeaker | undefined) =>
+  a?.id === b?.id && a?.name === b?.name && a?.portraitUrl === b?.portraitUrl
 
 /**
  * Folds one event into the message list. Pure and idempotent, used both for
@@ -350,22 +370,38 @@ export type ApplyResult =
  */
 export function applyChatEvent(
   messages: ChatMessage[],
-  { seq, from, fromName, event }: ChatEnvelope,
+  { seq, from, fromName, as, event }: ChatEnvelope,
   max = CHAT_HISTORY_MAX,
 ): ApplyResult {
   if (!isChatAction(event)) {
     const known = messages.findIndex((m) => m.payload.id === event.id)
     if (known !== -1) {
       const current = messages[known]!
-      // The server's copy (with seq) has the time everyone else sees: take it.
-      if (seq === undefined || current.payload.ts === event.ts) return { status: 'duplicate' }
-      const moved = { ...current, payload: { ...current.payload, ts: event.ts } }
+      // The server's copy (with seq) has what everyone else sees: take it.
+      if (seq === undefined) return { status: 'duplicate' }
+      const { payload } = current
+      // A private roll comes twice to those who see it: with and without its result.
+      const result =
+        payload.kind === 'roll' && !payload.result && event.kind === 'roll' ? event.result : null
+      if (payload.ts === event.ts && !result && sameSpeaker(current.as, as)) {
+        return { status: 'duplicate' }
+      }
+      const { as: _before, ...message } = current
+      const updated: ChatMessage = {
+        ...message,
+        ...(as && { as }),
+        payload: { ...payload, ts: event.ts, ...(result && { result }) } as ChatPayload,
+      }
       const rest = messages.filter((_, i) => i !== known)
-      return { status: 'retimed', messages: mergeChatMessages(rest, [moved], max) }
+      return { status: 'updated', messages: mergeChatMessages(rest, [updated], max) }
     }
     return {
       status: 'applied',
-      messages: mergeChatMessages(messages, [{ payload: event, from, fromName }], max),
+      messages: mergeChatMessages(
+        messages,
+        [{ payload: event, from, fromName, ...(as && { as }) }],
+        max,
+      ),
     }
   }
 
@@ -430,7 +466,11 @@ export function messageSnippet(payload: ChatPayload): { kind: ReplyTo['kind']; s
     case 'gif':
       return { kind: 'gif', snippet: 'GIF' }
     case 'roll': {
-      const what = payload.result ? `${payload.expr} = ${payload.result.total}` : 'rolagem oculta'
+      // Replies carry this to everyone: a private roll never tells its result.
+      const what =
+        payload.result && !payload.to
+          ? `${payload.expr} = ${payload.result.total}`
+          : 'rolagem oculta'
       return { kind: 'text', snippet: clip(payload.label ? `${payload.label}: ${what}` : what) }
     }
     case 'file': {

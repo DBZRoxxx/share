@@ -99,7 +99,7 @@ export async function PATCH(request: Request, { params }: Params) {
     steps.push(
       ctx.db
         .update(tableMembers)
-        .set({ tag: 'jogador', seat: handed })
+        .set({ tag: 'jogador', seat: handed, characterId: null })
         .where(
           and(eq(tableMembers.channelId, ctx.channel.id), inArray(tableMembers.userId, previous)),
         ),
@@ -108,7 +108,12 @@ export async function PATCH(request: Request, { params }: Params) {
   steps.push(
     ctx.db
       .update(tableMembers)
-      .set({ ...body, ...(seat !== undefined && { seat }) })
+      .set({
+        ...body,
+        ...(seat !== undefined && { seat }),
+        // A new Mestre starts speaking as themselves.
+        ...(handOver && { characterId: null }),
+      })
       .where(at(ctx.target.userId)),
   )
   const [first, ...more] = steps

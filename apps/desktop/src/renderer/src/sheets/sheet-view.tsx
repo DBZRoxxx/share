@@ -20,9 +20,16 @@ import {
   type SheetNumbers,
   withCell,
 } from '@share/shared/sheet'
-import { Dices, ImagePlus, Loader2, Minus, Plus } from 'lucide-react'
+import type { RollMode } from '@share/shared/table'
+import { Crown, Dices, EyeOff, ImagePlus, Loader2, Minus, Plus, Users } from 'lucide-react'
 import { useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { confirmAction } from '@/components/confirm-dialog'
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger,
+} from '@/components/ui/primitives'
 import { cn } from '@/lib/utils'
 import { stackText } from './stack-text'
 
@@ -114,8 +121,10 @@ export interface FieldHandlers {
   /** The caller may change this field. */
   editable: boolean
   onChange: (value: FieldValue | null) => void
-  /** Rolls a dice expression with a label ("Furtividade"). */
-  onRoll?: (label: string, expr: string) => void
+  /** Rolls a dice expression with a label ("Furtividade"); a click rolls in public. */
+  onRoll?: (label: string, expr: string, mode?: RollMode) => void
+  /** Who may see the result, offered on right click (none: no menu). */
+  rollModes?: readonly RollMode[]
   /** Uploads an image for an image field; the field shows it is busy until it settles. */
   onImage?: (file: File) => Promise<void>
 }
@@ -179,10 +188,10 @@ export function FieldBody({
     ) : null
   const inputClass =
     'w-full min-w-0 bg-transparent outline-none placeholder:text-ink/30 focus:bg-ink/5 disabled:opacity-100'
-  const roll = (rollLabel: string, template: string | undefined) => {
+  const roll = (template: string | undefined, mode?: RollMode) => {
     if (!template || !handlers.onRoll) return
     const expr = rollExpression(template, numbers)
-    if (expr) handlers.onRoll(rollLabel, expr)
+    if (expr) handlers.onRoll(f.label, expr, mode)
   }
 
   switch (f.type) {
@@ -278,7 +287,12 @@ export function FieldBody({
             />
           )}
           {rollable && (
-            <RollCorner size={label * 1.6} label={f.label} onRoll={() => roll(f.label, f.roll)} />
+            <RollCorner
+              size={label * 1.6}
+              label={f.label}
+              modes={handlers.rollModes}
+              onRoll={(mode) => roll(f.roll, mode)}
+            />
           )}
         </div>
       )
@@ -293,17 +307,22 @@ export function FieldBody({
       const k = Math.min(1, (f.h * scale - 4) / (tall + f.w * scale * 0.06))
       return (
         <div className="border-ink/60 flex h-full flex-col items-center justify-between rounded-md border-2 py-[3%]">
-          <button
-            type="button"
-            disabled={!rollable}
-            onClick={() => roll(f.label, f.roll)}
-            className="enabled:hover:text-accent flex items-center gap-0.5 font-semibold tracking-wide uppercase disabled:cursor-default"
-            style={{ fontSize: label * k }}
-            title={rollable ? `Rolar ${f.label}` : undefined}
+          <RollMenu
+            modes={rollable ? handlers.rollModes : undefined}
+            onRoll={(mode) => roll(f.roll, mode)}
           >
-            {f.label}
-            {rollable && <Dices style={{ width: label * k, height: label * k }} />}
-          </button>
+            <button
+              type="button"
+              disabled={!rollable}
+              onClick={() => roll(f.roll)}
+              className="enabled:hover:text-accent flex items-center gap-0.5 font-semibold tracking-wide uppercase disabled:cursor-default"
+              style={{ fontSize: label * k }}
+              title={rollable ? `Rolar ${f.label}` : undefined}
+            >
+              {f.label}
+              {rollable && <Dices style={{ width: label * k, height: label * k }} />}
+            </button>
+          </RollMenu>
           {preview ? (
             <span className="font-bold" style={{ fontSize: text * 1.5 * k }}>
               {n}
@@ -319,15 +338,20 @@ export function FieldBody({
             />
           )}
           {f.mod ? (
-            <button
-              type="button"
-              disabled={!rollable}
-              onClick={() => roll(f.label, f.roll)}
-              className="border-ink/60 bg-parchment enabled:hover:bg-ink/10 rounded-full border px-[10%] font-semibold"
-              style={{ fontSize: text * 0.9 * k }}
+            <RollMenu
+              modes={rollable ? handlers.rollModes : undefined}
+              onRoll={(mode) => roll(f.roll, mode)}
             >
-              {signed(mod)}
-            </button>
+              <button
+                type="button"
+                disabled={!rollable}
+                onClick={() => roll(f.roll)}
+                className="border-ink/60 bg-parchment enabled:hover:bg-ink/10 rounded-full border px-[10%] font-semibold"
+                style={{ fontSize: text * 0.9 * k }}
+              >
+                {signed(mod)}
+              </button>
+            </RollMenu>
           ) : (
             <span />
           )}
@@ -552,21 +576,26 @@ export function FieldBody({
       const expr = rollExpression(f.roll, numbers)
       const rollable = !!handlers.onRoll && !preview && !!expr
       return (
-        <button
-          type="button"
-          disabled={!rollable}
-          onClick={() => roll(f.label, f.roll)}
-          title={expr ? `Rolar ${expr}` : 'Rolagem inválida'}
-          className="group enabled:hover:bg-ink/10 flex h-full w-full items-center gap-[2%] rounded-sm px-[1%] text-left disabled:cursor-default"
-          style={{ fontSize: fit(f, text, f.h * scale * 0.62) }}
+        <RollMenu
+          modes={rollable ? handlers.rollModes : undefined}
+          onRoll={(mode) => roll(f.roll, mode)}
         >
-          <Dices
-            className="shrink-0 opacity-60 group-enabled:group-hover:opacity-100"
-            style={{ width: '1em', height: '1em' }}
-          />
-          <span className="min-w-0 flex-1 truncate">{f.label}</span>
-          <span className="shrink-0 font-semibold tabular-nums opacity-80">{rollHint(expr)}</span>
-        </button>
+          <button
+            type="button"
+            disabled={!rollable}
+            onClick={() => roll(f.roll)}
+            title={expr ? `Rolar ${expr}` : 'Rolagem inválida'}
+            className="group enabled:hover:bg-ink/10 flex h-full w-full items-center gap-[2%] rounded-sm px-[1%] text-left disabled:cursor-default"
+            style={{ fontSize: fit(f, text, f.h * scale * 0.62) }}
+          >
+            <Dices
+              className="shrink-0 opacity-60 group-enabled:group-hover:opacity-100"
+              style={{ width: '1em', height: '1em' }}
+            />
+            <span className="min-w-0 flex-1 truncate">{f.label}</span>
+            <span className="shrink-0 font-semibold tabular-nums opacity-80">{rollHint(expr)}</span>
+          </button>
+        </RollMenu>
       )
     }
 
@@ -586,18 +615,65 @@ export function FieldBody({
 }
 
 /** A small dice in the corner of a field that rolls it. */
-function RollCorner({ size, label, onRoll }: { size: number; label: string; onRoll: () => void }) {
+function RollCorner({
+  size,
+  label,
+  modes,
+  onRoll,
+}: {
+  size: number
+  label: string
+  modes: FieldHandlers['rollModes']
+  onRoll: (mode?: RollMode) => void
+}) {
   return (
-    <button
-      type="button"
-      onClick={onRoll}
-      aria-label={`Rolar ${label}`}
-      title={`Rolar ${label}`}
-      className="hover:text-accent absolute top-0 right-0 rounded-sm opacity-60 hover:opacity-100"
-      style={{ padding: size * 0.15 }}
-    >
-      <Dices style={{ width: size, height: size }} />
-    </button>
+    <RollMenu modes={modes} onRoll={onRoll}>
+      <button
+        type="button"
+        onClick={() => onRoll()}
+        aria-label={`Rolar ${label}`}
+        title={`Rolar ${label}`}
+        className="hover:text-accent absolute top-0 right-0 rounded-sm opacity-60 hover:opacity-100"
+        style={{ padding: size * 0.15 }}
+      >
+        <Dices style={{ width: size, height: size }} />
+      </button>
+    </RollMenu>
+  )
+}
+
+const ROLL_MODES: Record<RollMode, { label: string; icon: typeof Dices }> = {
+  self: { label: 'Rolagem oculta', icon: EyeOff },
+  gm: { label: 'Rolagem para o Mestre', icon: Crown },
+  public: { label: 'Rolagem pública', icon: Users },
+}
+
+/** Something that rolls when clicked: right click chooses who sees the result. */
+function RollMenu({
+  modes,
+  onRoll,
+  children,
+}: {
+  modes: FieldHandlers['rollModes']
+  onRoll: (mode: RollMode) => void
+  /** The button that rolls. */
+  children: ReactNode
+}) {
+  if (!modes?.length) return children
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
+      <ContextMenuContent>
+        {modes.map((mode) => {
+          const { label, icon: Icon } = ROLL_MODES[mode]
+          return (
+            <ContextMenuItem key={mode} onSelect={() => onRoll(mode)}>
+              <Icon /> {label}
+            </ContextMenuItem>
+          )
+        })}
+      </ContextMenuContent>
+    </ContextMenu>
   )
 }
 
@@ -626,10 +702,10 @@ function BareFieldBody({
   const editable = handlers.editable && !preview
   const input =
     'h-full w-full min-w-0 bg-transparent px-[3%] outline-none hover:bg-sky-500/5 focus:bg-sky-500/10 disabled:opacity-100'
-  const roll = (template: string | undefined) => {
+  const roll = (template: string | undefined, mode?: RollMode) => {
     if (!template || !handlers.onRoll) return
     const expr = rollExpression(template, numbers)
-    if (expr) handlers.onRoll(f.label, expr)
+    if (expr) handlers.onRoll(f.label, expr, mode)
   }
   const dice = Math.min(box * 0.7, 4 * scale)
 
@@ -675,17 +751,22 @@ function BareFieldBody({
       const rollable = !!template && !!handlers.onRoll && !preview
       if (computed || preview) {
         return (
-          <button
-            type="button"
-            disabled={!rollable}
-            onClick={() => roll(template)}
-            title={rollable ? `Rolar ${f.label}` : undefined}
-            className="enabled:hover:bg-accent/15 flex h-full w-full items-center gap-[4%] px-[3%] font-semibold disabled:cursor-default"
-            style={{ fontSize: text, justifyContent: alignFlex(align) }}
+          <RollMenu
+            modes={rollable ? handlers.rollModes : undefined}
+            onRoll={(mode) => roll(template, mode)}
           >
-            {n ?? ''}
-            {rollable && <Dices className="opacity-50" style={{ width: dice, height: dice }} />}
-          </button>
+            <button
+              type="button"
+              disabled={!rollable}
+              onClick={() => roll(template)}
+              title={rollable ? `Rolar ${f.label}` : undefined}
+              className="enabled:hover:bg-accent/15 flex h-full w-full items-center gap-[4%] px-[3%] font-semibold disabled:cursor-default"
+              style={{ fontSize: text, justifyContent: alignFlex(align) }}
+            >
+              {n ?? ''}
+              {rollable && <Dices className="opacity-50" style={{ width: dice, height: dice }} />}
+            </button>
+          </RollMenu>
         )
       }
       return (
@@ -699,7 +780,12 @@ function BareFieldBody({
             onCommit={(v) => handlers.onChange(v)}
           />
           {rollable && (
-            <RollCorner size={dice * 0.6} label={f.label} onRoll={() => roll(template)} />
+            <RollCorner
+              size={dice * 0.6}
+              label={f.label}
+              modes={handlers.rollModes}
+              onRoll={(mode) => roll(template, mode)}
+            />
           )}
         </div>
       )
@@ -859,15 +945,20 @@ function BareFieldBody({
       const expr = rollExpression(f.roll, numbers)
       const rollable = !!handlers.onRoll && !preview && !!expr
       return (
-        <button
-          type="button"
-          disabled={!rollable}
-          onClick={() => roll(f.roll)}
-          title={expr ? `Rolar ${expr}` : 'Rolagem inválida'}
-          className="enabled:hover:bg-accent/15 flex h-full w-full items-center justify-end px-[2%] disabled:cursor-default"
+        <RollMenu
+          modes={rollable ? handlers.rollModes : undefined}
+          onRoll={(mode) => roll(f.roll, mode)}
         >
-          <Dices className="opacity-50" style={{ width: dice, height: dice }} />
-        </button>
+          <button
+            type="button"
+            disabled={!rollable}
+            onClick={() => roll(f.roll)}
+            title={expr ? `Rolar ${expr}` : 'Rolagem inválida'}
+            className="enabled:hover:bg-accent/15 flex h-full w-full items-center justify-end px-[2%] disabled:cursor-default"
+          >
+            <Dices className="opacity-50" style={{ width: dice, height: dice }} />
+          </button>
+        </RollMenu>
       )
     }
 

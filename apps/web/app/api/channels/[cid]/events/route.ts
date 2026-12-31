@@ -1,5 +1,6 @@
 import type { ErrorResponse } from '@share/shared'
 import {
+  CHAT_ACTION_KINDS,
   chatPostSchema,
   isChatAction,
   type ChatEventsResponse,
@@ -18,6 +19,8 @@ import {
 import { canView } from '@/lib/portals/permissions'
 import { deliverMessages } from '@/lib/portals/deliver'
 import { routeKit } from '@/lib/route-kit'
+import { fillPrivateRolls } from '@/lib/tables/private-rolls'
+import { speakerAt } from '@/lib/tables/speaker'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -28,6 +31,10 @@ export const OPTIONS = kit.OPTIONS
 type Params = { params: Promise<{ cid: string }> }
 
 const notText = () => kit.json<ErrorResponse>({ error: 'Este canal não tem mensagens.' }, 400)
+
+/** Whether an event of a request is a message, not an action on one. */
+const isMessage = (raw: unknown) =>
+  !(CHAT_ACTION_KINDS as readonly unknown[]).includes((raw as { kind?: unknown } | null)?.kind)
 
 /** Events after `?after=<seq>`, a page at a time. */
 export async function GET(request: Request, { params }: Params) {
@@ -40,8 +47,12 @@ export async function GET(request: Request, { params }: Params) {
   if (!Number.isSafeInteger(after) || after < 0) {
     return kit.json<ErrorResponse>({ error: 'Cursor inválido' }, 400)
   }
+  const page = await listChannelEvents(ctx.db, ctx.channel.id, after)
+  if (ctx.channel.kind === 'table') {
+    page.events = await fillPrivateRolls(ctx.db, ctx.channel.id, ctx.user.id, page.events)
+  }
   return kit.json<ChatEventsResponse>({
-    ...(await listChannelEvents(ctx.db, ctx.channel.id, after)),
+    ...page,
     now: Date.now(),
   })
 }
@@ -63,7 +74,12 @@ export async function POST(request: Request, { params }: Params) {
 
   const channelId = ctx.channel.id
   const perms = ctx.kind === 'portal' ? ctx.perms : null
+  const speaker =
+    ctx.channel.kind === 'table' && body.events.some(isMessage)
+      ? await speakerAt(ctx.db, channelId, ctx.user.id)
+      : null
   const { planned, rejected } = await planEvents({
+    speaker,
     caller: { roomId: channelId, identity: ctx.user.id, name: ctx.user.nickname },
     raw: body.events,
     getMeta: (fields) => getChannelMeta(ctx.db, channelId, fields),

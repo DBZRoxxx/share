@@ -29,6 +29,8 @@ declare module '@3d-dice/dice-box-threejs' {
     volume: number
     initialize(): Promise<void>
     loadSounds(): Promise<void>
+    /** Changes the color of the next dice. */
+    updateConfig(config: { theme_customColorset: DiceBoxColorset }): Promise<void>
     /** `2d20+1d6@14,3,5`: the dice land on these values, in order. */
     roll(notation: string): Promise<unknown>
     clearDice(): void

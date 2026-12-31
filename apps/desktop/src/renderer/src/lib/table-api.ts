@@ -1,8 +1,10 @@
 import type {
   NotesResponse,
+  RollMode,
   RollResponse,
   TableCreate,
   TableDetail,
+  TableMeUpdate,
   TableNote,
   TableTag,
   TableUpdate,
@@ -20,12 +22,15 @@ export const tableApi = {
   join: (id: string) => apiCall<TableDetail>(`/api/tables/${id}/join`, send('POST')),
   setMember: (id: string, userId: string, change: { tag?: TableTag; admin?: boolean }) =>
     apiCall<TableDetail>(`/api/tables/${id}/members/${userId}`, send('PATCH', change)),
+  /** What the user chooses for themselves: the color of their dice, who they speak as. */
+  me: (id: string, change: TableMeUpdate) =>
+    apiCall<TableDetail>(`/api/tables/${id}/me`, send('PATCH', change)),
   /** The Jogadores top to bottom in the column of cameras (every one of them). */
   orderSeats: (id: string, order: string[]) =>
     apiCall<TableDetail>(`/api/tables/${id}/seats`, send('PUT', { order })),
   removeMember: (id: string, userId: string) =>
     apiCall<void>(`/api/tables/${id}/members/${userId}`, send('DELETE')),
-  roll: (id: string, input: { expr: string; label?: string; secret?: boolean }) =>
+  roll: (id: string, input: { expr: string; label?: string; mode?: RollMode }) =>
     apiCall<RollResponse>(`/api/tables/${id}/roll`, send('POST', input)),
   notes: (id: string) => apiCall<NotesResponse>(`/api/tables/${id}/notes`),
   note: (id: string, to: string[], text: string) =>

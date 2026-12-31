@@ -29,6 +29,7 @@ import {
 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
+import { ColorChoice } from '@/components/color-choice'
 import { Button } from '@/components/ui/button'
 import {
   Field,
@@ -507,61 +508,13 @@ function DisplayTab({
         <p className="text-muted -mt-1 text-xs">
           Os membros usam a cor da classe mais alta que têm.
         </p>
-        <div className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Cor">
-          <button
-            type="button"
-            role="radio"
-            aria-checked={draft.color === null}
-            aria-label="Sem cor"
-            title="Sem cor"
-            disabled={disabled}
-            onClick={() => setDraft((d) => ({ ...d, color: null }))}
-            className={cn(
-              'border-border bg-surface-2 flex size-8 items-center justify-center rounded-lg border',
-              draft.color === null && 'ring-accent ring-2',
-            )}
-          >
-            <X className="text-muted size-4" />
-          </button>
-          {CLASS_COLORS.map((color) => (
-            <button
-              key={color}
-              type="button"
-              role="radio"
-              aria-checked={draft.color === color}
-              aria-label={`Cor ${color}`}
-              disabled={disabled}
-              onClick={() => setDraft((d) => ({ ...d, color }))}
-              className={cn(
-                'size-8 rounded-lg ring-offset-2 ring-offset-[var(--color-surface)] transition',
-                draft.color === color ? 'ring-accent ring-2' : 'hover:scale-110',
-              )}
-              style={{ background: color }}
-            />
-          ))}
-          <label
-            title="Outra cor"
-            className={cn(
-              'border-border relative flex size-8 cursor-pointer items-center justify-center overflow-hidden rounded-lg border',
-              draft.color && !CLASS_COLORS.includes(draft.color) && 'ring-accent ring-2',
-            )}
-            style={{
-              background:
-                draft.color && !CLASS_COLORS.includes(draft.color)
-                  ? draft.color
-                  : 'conic-gradient(red, yellow, lime, aqua, blue, magenta, red)',
-            }}
-          >
-            <input
-              type="color"
-              disabled={disabled}
-              value={draft.color ?? '#e0a43a'}
-              onChange={(e) => setDraft((d) => ({ ...d, color: e.target.value.toLowerCase() }))}
-              className="absolute inset-0 cursor-pointer opacity-0"
-              aria-label="Outra cor"
-            />
-          </label>
-        </div>
+        <ColorChoice
+          value={draft.color}
+          onChange={(color) => setDraft((d) => ({ ...d, color }))}
+          colors={CLASS_COLORS}
+          none="Sem cor"
+          disabled={disabled}
+        />
         <p className="mt-2 text-sm">
           Prévia:{' '}
           <span className="font-semibold" style={{ color: draft.color ?? undefined }}>

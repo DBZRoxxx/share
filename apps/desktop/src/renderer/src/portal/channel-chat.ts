@@ -1,4 +1,10 @@
-import { CHAT_BATCH_MAX, isChatAction, type ChatEnvelope, type ChatEvent } from '@share/shared/chat'
+import {
+  CHAT_BATCH_MAX,
+  isChatAction,
+  type ChatEnvelope,
+  type ChatEvent,
+  type ChatSpeaker,
+} from '@share/shared/chat'
 import { ChatApiError } from '@/lib/chat-api'
 import { channelApi } from '@/lib/portal-api'
 import { pollDue } from '@/lib/poll'
@@ -16,6 +22,13 @@ const MAX_BACKOFF_MS = 30_000
 const KEEP_OPEN = 8
 
 type StoredEnvelope = ChatEnvelope & { seq: number }
+
+/** Who is writing here: the user and, at a mesa, the character they speak as. */
+export interface ChannelAuthor {
+  id: string
+  name: string
+  as?: ChatSpeaker
+}
 
 /**
  * Local-first sync of one text channel, like the room chat (room/chat-sync.ts)
@@ -46,7 +59,7 @@ export class ChannelConversation implements ChatSender {
 
   constructor(
     readonly roomId: string,
-    private readonly me: () => { id: string; name: string },
+    private readonly me: () => ChannelAuthor,
     /** Newest seq the server has for this channel changed (for unread marks). */
     private readonly onSeq: (seq: number) => void,
   ) {
@@ -116,7 +129,12 @@ export class ChannelConversation implements ChatSender {
 
   send(event: ChatEvent) {
     const me = this.me()
-    const envelope: ChatEnvelope = { from: me.id, fromName: me.name, event }
+    const envelope: ChatEnvelope = {
+      from: me.id,
+      fromName: me.name,
+      ...(me.as && !isChatAction(event) && { as: me.as }),
+      event,
+    }
     const chat = this.store.getState()
     chat.apply([envelope])
     chat.setUnsynced([event.id], true)
@@ -221,7 +239,7 @@ const open = new Map<string, ChannelConversation>()
 /** The conversation of a text channel, opening it if needed. */
 export function openChannel(
   channelId: string,
-  me: () => { id: string; name: string },
+  me: () => ChannelAuthor,
   onSeq: (channelId: string, seq: number) => void,
 ): ChannelConversation {
   let conversation = open.get(channelId)

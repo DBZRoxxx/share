@@ -18,6 +18,7 @@ import {
   tableSeatOrderSchema,
   type TableSeat,
   normalizeSystems,
+  tableMeSchema,
 } from './table'
 
 const seat = (userId: string, tag: TableSeat['tag'], admin = false): TableSeat => ({
@@ -125,5 +126,20 @@ describe('isolation', () => {
     expect(sameVoiceGroup('m', 'j', muted)).toBe(false)
     expect(sameVoiceGroup('j', 'j3', muted)).toBe(false)
     expect(sameVoiceGroup('m', 'j', new Set())).toBe(true)
+  })
+})
+
+describe('tableMeSchema', () => {
+  const ok = (v: unknown) => tableMeSchema.safeParse(v).success
+  it('takes a color, a character, or none of them', () => {
+    expect(ok({ diceColor: '#12ab9f' })).toBe(true)
+    expect(ok({ diceColor: null })).toBe(true)
+    expect(ok({ characterId: '00000000-0000-4000-8000-000000000001' })).toBe(true)
+    expect(ok({ characterId: null })).toBe(true)
+  })
+  it('refuses anything else', () => {
+    for (const v of [{}, { diceColor: 'red' }, { diceColor: '#12AB9F' }, { characterId: 'x' }]) {
+      expect(ok(v)).toBe(false)
+    }
   })
 })

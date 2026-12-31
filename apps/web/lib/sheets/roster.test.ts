@@ -1,7 +1,7 @@
 import { CHARACTER_NAME_MAX } from '@share/shared/sheet'
 import { describe, expect, it, vi } from 'vitest'
 import { copyData, copyName } from './copy'
-import { inPlayId } from './in-play'
+import { inPlayId, speakingId } from './in-play'
 
 describe('inPlayId', () => {
   it('is the chosen character while it is theirs', () => {
@@ -11,6 +11,21 @@ describe('inPlayId', () => {
     expect(inPlayId(null, ['a', 'b'])).toBe('a')
     expect(inPlayId('gone', ['a', 'b'])).toBe('a')
     expect(inPlayId('gone', [])).toBeNull()
+  })
+})
+
+describe('speakingId', () => {
+  it('is a Jogador’s character in play', () => {
+    expect(speakingId('jogador', 'b', ['a', 'b'])).toBe('b')
+    expect(speakingId('jogador', null, ['a', 'b'])).toBe('a')
+  })
+  it('is the Mestre’s only when chosen', () => {
+    expect(speakingId('mestre', null, ['a', 'b'])).toBeNull()
+    expect(speakingId('mestre', 'b', ['a', 'b'])).toBe('b')
+    expect(speakingId('mestre', 'gone', ['a', 'b'])).toBeNull()
+  })
+  it('is nobody for an Espectador', () => {
+    expect(speakingId('espectador', 'a', ['a'])).toBeNull()
   })
 })
 

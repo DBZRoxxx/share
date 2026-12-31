@@ -5,7 +5,7 @@ import { keepAlive } from '@/lib/keep-alive'
 import { publishPortal, publishUser } from '@/lib/realtime'
 import { mestreIds } from '@/lib/tables/store'
 
-/** A character's name changed (created, renamed, deleted): portraits at the mesa show it. */
+/** A character's name or portrait changed (created, renamed, deleted): the mesa shows them. */
 export function notifyCharacterName(db: Db, channelId: string): Promise<void> {
   return keepAlive(tellMesa(db, channelId))
 }

@@ -5,6 +5,7 @@ import {
   type Attachment,
   type ChatEvent,
   type ChatMessage,
+  type ChatSpeaker,
   type Gif,
   type ReplyTo,
 } from '@share/shared/chat'
@@ -42,7 +43,7 @@ export interface ChatActions {
 export interface RollSuggestion {
   label: string
   expr: string
-  /** Whose it is (a character's name), shown beside it. */
+  /** Whose it is (a character's name): shown beside it, never sent with the roll. */
   hint?: string
 }
 
@@ -85,11 +86,26 @@ export interface ChatBackend {
   canMentionHere?: boolean
   /** A name color for someone (their Class's), instead of the one from their id. */
   nameColor?: (identity: string) => string | null
+  /** Mesas: the character someone plays now (null: none, or not known). */
+  characterOf?: (identity: string) => ChatSpeaker | null
+  /** Mesas: today's portrait of the characters the user sees, by character id. */
+  portraits?: ReadonlyMap<string, string>
+  /** Mesas: who the user writes as, when they have characters there. */
+  speaking?: ChatSpeaking
   /** Dice rolls with `/r` (mesa chats, for those who may roll). */
   roll?: {
     suggestions: RollSuggestion[]
-    run: (expr: string, label: string | null) => Promise<boolean>
+    run: (expr: string, label: string | null) => Promise<unknown>
   }
+}
+
+export interface ChatSpeaking {
+  /** Null: as themselves. */
+  current: ChatSpeaker | null
+  characters: ChatSpeaker[]
+  /** The Mestre may speak as themselves; a Jogador with characters is always one of them. */
+  mayBeSelf: boolean
+  choose: (characterId: string | null) => void
 }
 
 export interface MentionTarget {
@@ -131,7 +147,12 @@ const base = () => ({ v: 1 as const, id: newId(), ts: serverNow() })
 
 /** Quote for a reply to `m`. */
 export function replyQuote(m: ChatMessage): ReplyTo {
-  return { id: m.payload.id, from: m.from, fromName: m.fromName, ...messageSnippet(m.payload) }
+  return {
+    id: m.payload.id,
+    from: m.from,
+    fromName: (m.as?.name ?? m.fromName).slice(0, 64),
+    ...messageSnippet(m.payload),
+  }
 }
 
 /** The chat actions of one conversation, sending through whatever `sender` returns. */
