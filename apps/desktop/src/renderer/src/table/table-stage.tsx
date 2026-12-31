@@ -117,34 +117,22 @@ export function TableStage({
   ) : tab ? (
     <aside className="border-border bg-surface flex w-80 shrink-0 flex-col border-l">
       <div className="m-3 mb-2 flex items-center gap-1">
-        <div className="bg-surface-2 flex flex-1 rounded-xl p-1">
-          <div className="flex flex-[2]" role="tablist">
-            {(['chat', 'dice'] as const).map((t) => (
-              <button
-                key={t}
-                type="button"
-                role="tab"
-                aria-selected={tab === t}
-                onClick={() => showAside(id, t)}
-                className={cn(
-                  'flex-1 rounded-lg py-1.5 text-sm font-medium',
-                  tab === t ? 'bg-surface-3 text-fg' : 'text-muted hover:text-fg',
-                )}
-              >
-                {t === 'chat' ? 'Chat' : 'Dados'}
-              </button>
-            ))}
-          </div>
-          {sheet && (
+        <div className="bg-surface-2 flex flex-1 rounded-xl p-1" role="tablist">
+          {(['chat', 'dice'] as const).map((t) => (
             <button
+              key={t}
               type="button"
-              title={`${sheet.label} (abre em uma janela)`}
-              onClick={sheet.onClick}
-              className="text-muted hover:text-fg flex-1 rounded-lg py-1.5 text-sm font-medium"
+              role="tab"
+              aria-selected={tab === t}
+              onClick={() => showAside(id, t)}
+              className={cn(
+                'flex-1 rounded-lg py-1.5 text-sm font-medium',
+                tab === t ? 'bg-surface-3 text-fg' : 'text-muted hover:text-fg',
+              )}
             >
-              {table.me?.tag === 'mestre' ? 'Fichas' : 'Ficha'}
+              {t === 'chat' ? 'Chat' : 'Dados'}
             </button>
-          )}
+          ))}
         </div>
         <button
           type="button"

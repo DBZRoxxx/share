@@ -1,4 +1,5 @@
 import type { RollResult } from '@share/shared/chat'
+import { diceOf } from '@share/shared/dice'
 
 /** Dice the box has; others (a d3, a d7) are left out of the animation. */
 const SIDES = new Set([4, 6, 8, 10, 12, 20])
@@ -8,7 +9,8 @@ const MAX_DICE = 20
 /**
  * The box's notation for a server roll: `2d20+1d6@14,3,5`, the dice landing
  * on these values. A d100 is two dice, tens and units (57: 50 and 7; 100:
- * "00" and "0"). Null when nothing can be shown.
+ * "00" and "0"). Rerolled dice stay out, explosions roll with the rest, and
+ * each lands on what it showed. Null when nothing can be shown.
  */
 export function diceNotation(result: RollResult): string | null {
   const sets: string[] = []
@@ -21,7 +23,15 @@ export function diceNotation(result: RollResult): string | null {
     values.push(...take)
     count += take.length
   }
-  for (const t of result.terms) {
+  const terms = result.detail
+    ? diceOf(result.detail.parts)
+        .filter(({ part }) => part.die === 'd')
+        .map(({ part }) => ({
+          sides: part.sides,
+          results: part.dice.filter((d) => d.out !== 'reroll').map((d) => d.was ?? d.v),
+        }))
+    : result.terms
+  for (const t of terms) {
     if (t.sides === 100) {
       const tens: number[] = []
       const units: number[] = []

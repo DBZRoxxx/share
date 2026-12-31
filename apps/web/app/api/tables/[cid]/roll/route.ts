@@ -1,6 +1,6 @@
 import { randomInt } from 'node:crypto'
 import type { ErrorResponse } from '@share/shared'
-import { rollDice } from '@share/shared/dice'
+import { DiceError, rollDice, type DiceRoll } from '@share/shared/dice'
 import { has, P } from '@share/shared/permissions'
 import { canRoll, canRollSecret, rollRequestSchema, type RollResponse } from '@share/shared/table'
 import { metaKey } from '@/lib/chat-plan'
@@ -39,10 +39,15 @@ export async function POST(request: Request, { params }: Params) {
   if (body.secret && !canRollSecret(ctx.seat)) {
     return forbiddenAtTable(kit.CORS, 'Só o Mestre rola escondido.')
   }
-  const roll = rollDice(body.expr, (sides) => randomInt(1, sides + 1))
-  if (!roll) return kit.json<ErrorResponse>({ error: 'Expressão de dados inválida.' }, 400)
+  let roll: DiceRoll
+  try {
+    roll = rollDice(body.expr, (sides) => randomInt(1, sides + 1))
+  } catch (error) {
+    // What only shows while rolling: `(2d100)d6` came to too many dice.
+    if (!(error instanceof DiceError)) throw error
+    return kit.json<ErrorResponse>({ error: `${error.message}.` }, 400)
+  }
   const { expr, ...result } = roll
-  const resultOut = { terms: result.terms, modifier: result.modifier, total: result.total }
 
   const id = `roll-${crypto.randomUUID()}`
   const event = {
@@ -52,7 +57,7 @@ export async function POST(request: Request, { params }: Params) {
     kind: 'roll' as const,
     expr,
     ...(body.label ? { label: body.label } : {}),
-    result: body.secret ? null : resultOut,
+    result: body.secret ? null : result,
   }
   const stored = await appendChannelEvents(ctx.db, ctx.channel.id, ctx.user.id, [
     {
@@ -76,10 +81,10 @@ export async function POST(request: Request, { params }: Params) {
           from: { id: ctx.user.id, nickname: ctx.user.nickname },
           expr,
           label: body.label,
-          result: resultOut,
+          result,
         }),
       ),
     )
   }
-  return kit.json<RollResponse>({ expr, label: body.label, result: resultOut, secret: body.secret })
+  return kit.json<RollResponse>({ expr, label: body.label, result, secret: body.secret })
 }

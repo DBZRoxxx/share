@@ -1,4 +1,5 @@
-import type { VttItem } from '@share/shared/vtt'
+import { WALL_IN_THE_WAY, type VttItem } from '@share/shared/vtt'
+import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const api = vi.hoisted(() => ({ items: vi.fn(), ops: vi.fn(), scenes: vi.fn() }))
@@ -63,6 +64,23 @@ describe('scene items', () => {
     useVtt.getState().commit('mesa', 's4', 'me', [{ opId: 'o', type: 'delete', id: 'x' } as never])
     await vi.advanceTimersByTimeAsync(100)
     expect(ids('s4').sort()).toEqual(['mine', 'theirs'])
+  })
+
+  it('says why a change was refused, but not that a wall was in the way', async () => {
+    const refuse = async (scene: string, ...errors: string[]) => {
+      api.items.mockResolvedValue({ items: [], seq: 1 })
+      await useVtt.getState().loadItems('mesa', scene)
+      const rejected = errors.map((error) => ({ opId: 'o', error }))
+      api.ops.mockResolvedValueOnce({ items: [], seq: 1, rejected })
+      const op = { opId: 'o', type: 'delete', id: 'x' } as never
+      useVtt.getState().commit('mesa', scene, 'me', [op])
+      await vi.advanceTimersByTimeAsync(100)
+      expect(api.ops).toHaveBeenCalled()
+    }
+    await refuse('s6', WALL_IN_THE_WAY)
+    expect(toast.error).not.toHaveBeenCalled()
+    await refuse('s7', WALL_IN_THE_WAY, 'Este token está travado.')
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith('Este token está travado.')
   })
 
   it('asks for the changes, never the whole scene, when it has few of them', async () => {

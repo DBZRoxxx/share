@@ -38,6 +38,7 @@ import { sheetApi } from '@/lib/sheet-api'
 import { tableApi } from '@/lib/table-api'
 import { cn } from '@/lib/utils'
 import { NameAvatar } from '@/room/media-tile'
+import { rollSummary } from '@/room/roll-summary'
 import { useAuth } from '@/stores/auth'
 import { useSheets } from '@/stores/sheets'
 import { openSheets } from '@/stores/table-ui'
@@ -534,7 +535,9 @@ function SheetFill({ response }: { response: CharacterResponse }) {
     const full = `${label} · ${c.name}`.slice(0, 80)
     try {
       const res = await tableApi.roll(c.channelId, { expr, label: full })
-      toast(`${label}: ${res.result.total}`, { description: `${res.expr} · enviado à mesa` })
+      toast(`${label}: ${rollSummary(res.result).text}`, {
+        description: `${res.result.detail?.expr ?? res.expr} · enviado à mesa`,
+      })
     } catch (e) {
       toast.error(errorText(e, 'Não deu para rolar.'))
     }

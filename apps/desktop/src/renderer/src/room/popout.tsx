@@ -23,6 +23,16 @@ function copyStyles(target: Document) {
 }
 
 /**
+ * Makes the window's elements count as this app's `Node`s. Each window has
+ * classes of its own, and the menus and dialogs ignore a click outside them on
+ * something that is not `instanceof Node`: in a separate window they never closed.
+ */
+function joinNodes(win: Window) {
+  const theirs = (win as Window & typeof globalThis).Node
+  if (theirs !== Node) Object.setPrototypeOf(theirs.prototype, Node.prototype)
+}
+
+/**
  * Renders children into a separate native window (opened by the main process
  * via setWindowOpenHandler). Closing the window calls `onClose`; unmounting
  * closes the window.
@@ -56,6 +66,7 @@ export function PopoutWindow({
     doc.documentElement.lang = 'pt-BR'
     doc.documentElement.style.colorScheme = 'dark'
     copyStyles(doc)
+    joinNodes(win)
     doc.body.style.margin = '0'
     doc.body.style.background = '#000'
     doc.body.style.overflow = 'hidden'

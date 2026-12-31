@@ -3,6 +3,7 @@ import {
   compact,
   mergeServer,
   view,
+  WALL_IN_THE_WAY,
   type Items,
   type Pending,
   type VttItem,
@@ -215,7 +216,9 @@ export const useVtt = create<VttState>()((set, get) => {
         // Everything in the snapshot is answered (collapsed ones by their last one).
         pending: s.pending.filter((p) => !sent.has(p.op.opId)),
       }))
-      if (res.rejected.length) toast.error(res.rejected[0]!.error)
+      // A wall in the way says nothing: the token going back shows it.
+      const refused = res.rejected.find((r) => r.error !== WALL_IN_THE_WAY)
+      if (refused) toast.error(refused.error)
       // Someone else wrote in between: their hint would now look old.
       if (res.seq > before + 1) void refresh(channelId, sceneId, before)
     } catch (error) {

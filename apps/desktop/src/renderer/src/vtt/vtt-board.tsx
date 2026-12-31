@@ -415,7 +415,6 @@ function Board({
     const walls = force && me.gm ? [] : moveWalls(wallsOf(now.values()))
     const cell = here?.grid.size ?? 100
     const ops: VttOp[] = []
-    let blocked = 0
     for (const m of moves) {
       const item = now.get(m.id)
       if (!item) continue
@@ -425,7 +424,6 @@ function Board({
         const to = { x: m.x + half.x, y: m.y + half.y }
         if (moveBlocked(from, to, walls)) {
           // It slides back to where it was, for everyone.
-          blocked++
           broadcastVtt(channelId, { t: 'drop', sceneId, id: m.id })
           continue
         }
@@ -436,11 +434,6 @@ function Board({
         item: toInput(item, { x: m.x, y: m.y }),
       })
       if (item.kind === 'token') broadcastVtt(channelId, { t: 'drop', sceneId, id: m.id })
-    }
-    if (blocked) {
-      toast.error('Uma parede bloqueia o caminho.', {
-        description: me.gm ? 'Segure Ctrl ao soltar para atravessar.' : undefined,
-      })
     }
     if (ops.length) commit(ops)
   }

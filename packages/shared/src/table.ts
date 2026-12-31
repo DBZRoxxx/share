@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { DICE_EXPR_MAX, parseDice } from './dice'
+import { DICE_EXPR_MAX, diceProblem } from './dice'
 import type { ProfileStatus } from './profile'
 import type { RollResult } from './chat-protocol'
 
@@ -144,7 +144,10 @@ export const rollRequestSchema = z.object({
     .string()
     .trim()
     .max(DICE_EXPR_MAX)
-    .refine((v) => parseDice(v) !== null, 'Expressão de dados inválida (ex.: 1d20+5)'),
+    .superRefine((v, ctx) => {
+      const problem = diceProblem(v)
+      if (problem) ctx.addIssue({ code: 'custom', message: `${problem}.` })
+    }),
   label: z.string().trim().max(80).optional(),
   secret: z.boolean().default(false),
 })
