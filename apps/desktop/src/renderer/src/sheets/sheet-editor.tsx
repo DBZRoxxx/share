@@ -17,6 +17,7 @@ import {
   SHEET_PAGES_MAX,
   SHEET_SIZES,
   SHEET_TEXT_PX,
+  rollProblem,
   sheetLayoutSchema,
   type CharacterData,
   type FieldType,
@@ -1019,10 +1020,9 @@ function PreviewPages({
 /** A formula's error, or null. */
 function formulaError(source: string | undefined, roll = false): string | null {
   if (!source?.trim()) return null
+  if (roll) return rollProblem(source)
   try {
-    if (roll)
-      for (const part of source.match(/\{([^{}]*)\}/g) ?? []) parseFormula(part.slice(1, -1))
-    else parseFormula(source)
+    parseFormula(source)
     return null
   } catch (e) {
     return e instanceof FormulaError ? e.message : 'Fórmula inválida'

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { CHAT_TEXT_MAX, gifSchema } from './chat'
+import type { RollDetail, RolledDice, RollPart } from './dice'
 
 /**
  * Chat protocol since v0.3: messages (text, GIF, file) and actions on them
@@ -79,7 +80,84 @@ export type Attachment = z.infer<typeof attachmentSchema>
 
 const messageBase = { ...base, replyTo: replyToSchema.optional() }
 
-/** A dice roll as rolled by the server (see dice.ts). */
+const flavorSchema = z.string().max(40).optional()
+const hitSchema = z.enum(['success', 'failure']).optional()
+
+const rolledModifiersSchema = z
+  .array(
+    z.object({
+      m: z.enum([
+        ...(['k', 'kh', 'kl', 'd', 'dl', 'dh', 'r', 'rr', 'x', 'xo', 'min', 'max'] as const),
+        ...(['cs', 'cf', 'even', 'odd', 'df', 'sf', 'ms', 'c'] as const),
+      ]),
+      limit: z.number().optional(),
+      op: z.enum(['=', '>', '>=', '<', '<=']).optional(),
+      to: z.number().optional(),
+    }),
+  )
+  .max(10)
+
+const rolledDiceSchema: z.ZodType<RolledDice> = z.object({
+  t: z.literal('dice'),
+  count: z.number(),
+  die: z.enum(['d', 'c', 'f']),
+  sides: z.number(),
+  mods: rolledModifiersSchema,
+  dice: z
+    .array(
+      z.object({
+        v: z.number(),
+        was: z.number().optional(),
+        out: z.enum(['drop', 'reroll']).optional(),
+        boom: z.boolean().optional(),
+        extra: z.boolean().optional(),
+        hit: hitSchema,
+        n: z.number().optional(),
+      }),
+    )
+    .max(200),
+  total: z.number(),
+  base: z.number().optional(),
+  flavor: flavorSchema,
+})
+
+const rollPartSchema: z.ZodType<RollPart> = z.lazy(() =>
+  z.union([
+    z.object({ t: z.literal('op'), v: z.string().max(10) }),
+    z.object({ t: z.literal('num'), v: z.number(), flavor: flavorSchema }),
+    rolledDiceSchema,
+    z.object({
+      t: z.literal('pool'),
+      items: z
+        .array(
+          z.object({
+            parts: z.array(rollPartSchema).max(200),
+            total: z.number(),
+            out: z.boolean().optional(),
+            hit: hitSchema,
+          }),
+        )
+        .max(10),
+      mods: rolledModifiersSchema,
+      total: z.number(),
+      flavor: flavorSchema,
+    }),
+  ]),
+)
+
+const rollDetailSchema: z.ZodType<RollDetail> = z.object({
+  expr: z.string().max(400),
+  total: z.number(),
+  parts: z.array(rollPartSchema).max(200),
+  setup: z.array(rolledDiceSchema).max(10).optional(),
+  capped: z.boolean().optional(),
+})
+
+/**
+ * A dice roll as rolled by the server (see dice.ts). `terms`, `modifier` and
+ * `total` are what apps up to 0.46 read, and their limits stay for them;
+ * `detail` is everything that happened (rolls made before it have none).
+ */
 export const rollResultSchema = z.object({
   terms: z
     .array(
@@ -94,6 +172,8 @@ export const rollResultSchema = z.object({
     .max(10),
   modifier: z.number().int(),
   total: z.number().int(),
+  /** One this app can't read (a newer one's) leaves the plain result. */
+  detail: rollDetailSchema.optional().catch(undefined),
 })
 
 export type RollResult = z.infer<typeof rollResultSchema>

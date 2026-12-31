@@ -129,19 +129,33 @@ export function evaluateFormula(source: string, resolve: (key: string) => number
   return Number.isFinite(value) ? value : 0
 }
 
+/** Dice inside braces make them a dice pool (`{4d6, 3d8}kh`), not a formula. */
+const isPool = (inside: string) =>
+  /(?:^|[^a-z0-9_])\d*d(?=[\d(cf])/i.test(inside.replace(/@[a-z][a-z0-9_]*/g, '1'))
+
+/** The formulas in braces of a roll template (dice pools left out). */
+export function rollFormulas(template: string): string[] {
+  return [...template.matchAll(/\{([^{}]*)\}/g)].map((m) => m[1]!).filter((f) => !isPool(f))
+}
+
 /**
- * Fills `{formula}` parts of a roll template with their values, giving a dice
- * expression: `1d20+{@des_mod+@prof}` → `1d20+5`. Signs are tidied (`+-2` → `-2`).
+ * Fills a roll template with the character's numbers, giving a dice
+ * expression: `{formula}` parts and `@key` alone, as Foundry writes it
+ * (`1d20+{@des_mod+@prof}` → `1d20+5`, `3d12cs<=@poder` → `3d12cs<=8`).
+ * Signs are tidied (`+-2` → `-2`); `[labels]` stay as written.
  */
 export function renderRoll(template: string, resolve: (key: string) => number): string {
-  const filled = template.replace(/\{([^{}]*)\}/g, (_, f: string) =>
-    String(Math.trunc(evaluateFormula(f.trim(), resolve))),
-  )
-  return filled
+  const labels: string[] = []
+  const value = (formula: string) => String(Math.trunc(evaluateFormula(formula, resolve)) + 0)
+  return template
+    .replace(/\[[^[\]]*\]/g, (label) => `[${labels.push(label) - 1}]`)
+    .replace(/\{([^{}]*)\}/g, (all, f: string) => (isPool(f) ? all : value(f.trim())))
+    .replace(/@[a-z][a-z0-9_]*/g, value)
     .replace(/\s+/g, '')
     .replace(/\+-/g, '-')
     .replace(/-\+/g, '-')
     .replace(/--/g, '+')
     .replace(/\+\+/g, '+')
-    .replace(/[+-]0(?![\dd])/g, '')
+    .replace(/(?<=[\w)\]}])[+-]0(?![\d.*/d[])/gi, '')
+    .replace(/\[(\d+)\]/g, (_, n: string) => labels[Number(n)]!)
 }

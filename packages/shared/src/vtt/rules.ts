@@ -18,6 +18,9 @@ export interface MoveContext {
   cell: number
 }
 
+/** A refusal the app keeps quiet about: the token going back already says it. */
+export const WALL_IN_THE_WAY = 'Há uma parede no caminho.'
+
 /** Only the Mestre makes these. */
 const GM_KINDS = new Set(['token', 'wall', 'light'])
 
@@ -61,7 +64,7 @@ export function opProblem(
       const half = (current.data.w * move.cell) / 2
       const from = { x: current.data.x + half, y: current.data.y + half }
       const to = { x: next.data.x + half, y: next.data.y + half }
-      if (moveBlocked(from, to, move.walls)) return 'Há uma parede no caminho.'
+      if (moveBlocked(from, to, move.walls)) return WALL_IN_THE_WAY
     }
     return null
   }

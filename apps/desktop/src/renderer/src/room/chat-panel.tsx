@@ -439,9 +439,9 @@ function Composer() {
     if (!text) return
     // `/r 1d20+5 Ataque` rolls at the mesa instead of sending text.
     const command = chat.roll ? rollCommand(text) : null
-    if (command === 'invalid') {
-      toast.error('Depois do /r vêm os dados.', {
-        description: 'Exemplos: /r 1d20+5 Ataque, /r 2d6',
+    if (command && 'problem' in command) {
+      toast.error(`${command.problem}.`, {
+        description: 'Exemplos: /r 1d20+5 Ataque, /r 2d20kh, /r 6d10cs>=8',
       })
       return
     }

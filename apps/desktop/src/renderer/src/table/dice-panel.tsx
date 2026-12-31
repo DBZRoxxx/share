@@ -1,4 +1,4 @@
-import { parseDice } from '@share/shared/dice'
+import { diceProblem, splitLabel } from '@share/shared/dice'
 import { canRoll, canRollSecret, TABLE_SYSTEMS, type TableDetail } from '@share/shared/table'
 import { Dices, EyeOff, Loader2, Volume2 } from 'lucide-react'
 import { useMemo, useState, type FormEvent } from 'react'
@@ -6,7 +6,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/primitives'
 import { cn } from '@/lib/utils'
-import { RollDetail } from '@/room/roll-card'
+import { RollBody } from '@/room/roll-card'
 import { usePrefs } from '@/stores/prefs'
 import { useTables } from '@/stores/tables'
 import { rollAtTable } from './table-rolls'
@@ -30,8 +30,9 @@ export function DicePanel({ table }: { table: TableDetail }) {
   const maySecret = canRollSecret(table.me)
 
   const roll = async (e: string, l?: string) => {
-    if (!parseDice(e)) {
-      toast.error('Expressão inválida. Exemplos: 1d20+5, 2d6, 2d20kh1.')
+    const problem = diceProblem(e)
+    if (problem) {
+      toast.error(`${problem}.`, { description: 'Exemplos: 1d20+5, 2d20kh, 6d10cs>=8' })
       return
     }
     setBusy(true)
@@ -41,7 +42,9 @@ export function DicePanel({ table }: { table: TableDetail }) {
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    if (expr.trim()) void roll(expr.trim(), label)
+    if (!expr.trim()) return
+    const { expr: dice, label: written } = splitLabel(expr)
+    void roll(dice, label.trim() || written || undefined)
   }
 
   if (!mayRoll) {
@@ -125,11 +128,8 @@ export function DicePanel({ table }: { table: TableDetail }) {
                   <div className="flex items-center gap-2">
                     <span className="font-semibold">{r.label ?? r.expr}</span>
                     <span className="text-muted">{r.from}</span>
-                    <span className="font-display text-accent ml-auto text-lg font-bold">
-                      {r.result.total}
-                    </span>
                   </div>
-                  <RollDetail result={r.result} className="mt-1" />
+                  <RollBody result={r.result} className="mt-1.5" />
                 </li>
               ))}
           </ul>

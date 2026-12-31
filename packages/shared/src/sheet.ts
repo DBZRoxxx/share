@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { parseDice } from './dice'
+import { diceProblem, parseDice } from './dice'
 import { hexColorSchema } from './live-layout'
 import type { SheetPdfInfo } from './sheet-import'
 import {
@@ -9,6 +9,7 @@ import {
   formulaRefs,
   parseFormula,
   renderRoll,
+  rollFormulas,
 } from './sheet-formula'
 
 /**
@@ -366,7 +367,7 @@ export function fieldFormulaProblem(f: SheetField, keys: Set<string>): string | 
   for (const source of formulasOf(f)) {
     try {
       if (source.kind === 'roll') {
-        for (const part of source.text.match(/\{([^{}]*)\}/g) ?? []) parseFormula(part.slice(1, -1))
+        for (const formula of rollFormulas(source.text)) parseFormula(formula)
       } else {
         parseFormula(source.text)
       }
@@ -559,6 +560,16 @@ export const resourceValue = (value: FieldValue | undefined) =>
   value && typeof value === 'object' && !Array.isArray(value)
     ? (value as { value: number; max?: number })
     : null
+
+/** What is wrong with a roll template, or null: its formulas, then the dice (as if every field were 2). */
+export function rollProblem(template: string): string | null {
+  try {
+    for (const formula of rollFormulas(template)) parseFormula(formula)
+    return diceProblem(renderRoll(template, () => 2))
+  } catch (error) {
+    return error instanceof FormulaError ? error.message : 'Fórmula inválida'
+  }
+}
 
 /** The dice expression of a roll field or attribute, or null when it is not valid dice. */
 export function rollExpression(template: string, numbers: SheetNumbers): string | null {

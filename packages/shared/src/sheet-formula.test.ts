@@ -69,6 +69,34 @@ describe('evaluateFormula', () => {
 })
 
 describe('renderRoll', () => {
+  const nums: Record<string, number> = { forca: 3, fraco: -2, zero: 0, meio: 2.7, d8: 4 }
+  const fill = (t: string) => renderRoll(t, (k) => nums[k] ?? 0)
+
+  it('takes a field without braces, as Foundry writes it', () => {
+    expect(fill('1d20 + @forca')).toBe('1d20+3')
+    expect(fill('1d20+@fraco')).toBe('1d20-2')
+    expect(fill('1d20-@fraco')).toBe('1d20+2')
+    expect(fill('(@forca)d10cs>=@forca')).toBe('(3)d10cs>=3')
+    expect(fill('4d6kh@meio')).toBe('4d6kh2')
+    expect(fill('1d20+@zero')).toBe('1d20')
+  })
+
+  it('leaves dice pools alone, filling what is in them', () => {
+    expect(fill('{4d6, 3d8}kh')).toBe('{4d6,3d8}kh')
+    expect(fill('{{@forca}d6, 1d8+@forca}kh+{@forca}')).toBe('{3d6,1d8+3}kh+3')
+    expect(fill('{(@forca)d6,10}kh')).toBe('{(3)d6,10}kh')
+    // A field named like a die is still a formula.
+    expect(fill('1d20+{@d8}')).toBe('1d20+4')
+    expect(fill('1d20+{round(@meio)}')).toBe('1d20+3')
+  })
+
+  it('keeps labels and numbers that only look like a zero to drop', () => {
+    expect(fill('2d6[dano de fogo]+@forca[bônus + 0]')).toBe('2d6[dano de fogo]+3[bônus + 0]')
+    expect(fill('1d20+0.5')).toBe('1d20+0.5')
+    expect(fill('1d20+{@zero}*2')).toBe('1d20+0*2')
+    expect(fill('3d6cs>=@zero')).toBe('3d6cs>=0')
+  })
+
   it('fills the braces', () => {
     expect(renderRoll('1d20+{@des_mod + @prof}', at)).toBe('1d20+5')
     expect(renderRoll('{max(@agi, 1)}d20kh1+{@tr_x}', at)).toBe('1d20kh1+5')

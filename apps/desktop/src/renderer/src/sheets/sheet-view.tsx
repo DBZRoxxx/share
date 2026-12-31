@@ -24,6 +24,7 @@ import { Dices, ImagePlus, Loader2, Minus, Plus } from 'lucide-react'
 import { useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { confirmAction } from '@/components/confirm-dialog'
 import { cn } from '@/lib/utils'
+import { stackText } from './stack-text'
 
 /**
  * Drawing a sheet: a parchment page measured in millimetres, and the body of
@@ -56,6 +57,7 @@ const baseMm = (f: SheetField, factor: number) =>
 const fit = (f: SheetField, text: number, max: number) =>
   typeof f.size === 'number' ? text : Math.min(text, max)
 const LABEL_MM = 2.3
+
 /** A resource's bar without a color of its own. */
 export const BAR_COLOR = '#9a2b1f'
 
@@ -156,11 +158,21 @@ export function FieldBody({
   const label = LABEL_MM * scale
   const align = f.align ?? 'left'
   const editable = handlers.editable && !preview
-  const labelEl = (className?: string) =>
+  // The label over one line of `size` px, in what the box has left for them.
+  const stack = (size = text, taken = 2) =>
+    stackText(f.label ? label : 0, size, f.h * scale - taken)
+  const labelEl = (className?: string, fitted?: ReturnType<typeof stackText>) =>
     f.label ? (
       <span
-        className={cn('block truncate font-semibold tracking-wide uppercase opacity-70', className)}
-        style={{ fontSize: label, lineHeight: 1.4, textAlign: align }}
+        className={cn(
+          'block shrink-0 truncate font-semibold tracking-wide uppercase opacity-70',
+          className,
+        )}
+        style={{
+          fontSize: fitted?.label ?? label,
+          lineHeight: fitted ? `${fitted.labelHeight}px` : 1.4,
+          textAlign: align,
+        }}
       >
         {f.label}
       </span>
@@ -184,19 +196,26 @@ export function FieldBody({
         </div>
       )
 
-    case 'text':
+    case 'text': {
+      const fitted = stack()
+      const line = {
+        fontSize: fitted.text,
+        height: fitted.textHeight,
+        lineHeight: `${fitted.textHeight}px`,
+        textAlign: align,
+      }
       return (
         <div className="border-ink/40 flex h-full flex-col justify-end border-b">
-          {labelEl()}
+          {labelEl('', fitted)}
           {preview ? (
-            <span className="truncate" style={{ fontSize: text, textAlign: align }}>
+            <span className="shrink-0 truncate" style={line}>
               {typeof value === 'string' ? value : ''}
             </span>
           ) : (
             <input
               aria-label={f.label || f.key}
-              className={inputClass}
-              style={{ fontSize: text, textAlign: align }}
+              className={cn(inputClass, 'shrink-0')}
+              style={line}
               value={typeof value === 'string' ? value : ''}
               disabled={!editable}
               maxLength={500}
@@ -205,6 +224,7 @@ export function FieldBody({
           )}
         </div>
       )
+    }
 
     case 'longtext':
       return (
@@ -212,7 +232,7 @@ export function FieldBody({
           {labelEl('mb-0.5')}
           <textarea
             aria-label={f.label || f.key}
-            className={cn(inputClass, 'flex-1 resize-none leading-snug')}
+            className={cn(inputClass, 'min-h-0 flex-1 resize-none leading-snug')}
             style={{ fontSize: text * 0.9 }}
             value={typeof value === 'string' ? value : ''}
             disabled={!editable}
@@ -228,6 +248,13 @@ export function FieldBody({
       const computed = isComputed(f)
       const n = computed ? numbers[f.key] : (asNumber(value) ?? f.default)
       const rollable = !!f.roll && !!handlers.onRoll && !preview
+      const fitted = stack()
+      const line = {
+        fontSize: fitted.text,
+        height: fitted.textHeight,
+        lineHeight: `${fitted.textHeight}px`,
+        textAlign: align,
+      }
       return (
         <div
           className={cn(
@@ -235,9 +262,9 @@ export function FieldBody({
             computed && 'bg-ink/5',
           )}
         >
-          {labelEl()}
+          {labelEl('', fitted)}
           {computed || preview ? (
-            <span className="truncate font-semibold" style={{ fontSize: text, textAlign: align }}>
+            <span className="shrink-0 truncate font-semibold" style={line}>
               {n ?? ''}
             </span>
           ) : (
@@ -245,8 +272,8 @@ export function FieldBody({
               label={f.label || f.key}
               value={n}
               disabled={!editable}
-              className={cn(inputClass, 'font-semibold')}
-              style={{ fontSize: text, textAlign: align }}
+              className={cn(inputClass, 'shrink-0 font-semibold')}
+              style={line}
               onCommit={(v) => handlers.onChange(v)}
             />
           )}
@@ -261,6 +288,9 @@ export function FieldBody({
       const n = asNumber(value) ?? f.default ?? 0
       const mod = numbers[`${f.key}_mod`] ?? n
       const rollable = !!f.roll && !!handlers.onRoll && !preview
+      // The label, the score and the modifier under it shrink together.
+      const tall = label * 1.5 + text * 1.5 * 1.5 + (f.mod ? text * 0.9 * 1.5 + 2 : 0)
+      const k = Math.min(1, (f.h * scale - 4) / (tall + f.w * scale * 0.06))
       return (
         <div className="border-ink/60 flex h-full flex-col items-center justify-between rounded-md border-2 py-[3%]">
           <button
@@ -268,14 +298,14 @@ export function FieldBody({
             disabled={!rollable}
             onClick={() => roll(f.label, f.roll)}
             className="enabled:hover:text-accent flex items-center gap-0.5 font-semibold tracking-wide uppercase disabled:cursor-default"
-            style={{ fontSize: label }}
+            style={{ fontSize: label * k }}
             title={rollable ? `Rolar ${f.label}` : undefined}
           >
             {f.label}
-            {rollable && <Dices style={{ width: label, height: label }} />}
+            {rollable && <Dices style={{ width: label * k, height: label * k }} />}
           </button>
           {preview ? (
-            <span className="font-bold" style={{ fontSize: text * 1.5 }}>
+            <span className="font-bold" style={{ fontSize: text * 1.5 * k }}>
               {n}
             </span>
           ) : (
@@ -284,7 +314,7 @@ export function FieldBody({
               value={n}
               disabled={!editable}
               className={cn(inputClass, 'text-center font-bold')}
-              style={{ fontSize: text * 1.5 }}
+              style={{ fontSize: text * 1.5 * k }}
               onCommit={(v) => handlers.onChange(v)}
             />
           )}
@@ -294,7 +324,7 @@ export function FieldBody({
               disabled={!rollable}
               onClick={() => roll(f.label, f.roll)}
               className="border-ink/60 bg-parchment enabled:hover:bg-ink/10 rounded-full border px-[10%] font-semibold"
-              style={{ fontSize: text * 0.9 }}
+              style={{ fontSize: text * 0.9 * k }}
             >
               {signed(mod)}
             </button>
@@ -315,12 +345,23 @@ export function FieldBody({
           ...(f.max ? {} : { max: next.max ?? max }),
         })
       const pct = max > 0 ? Math.max(0, Math.min(1, current / max)) : 0
+      const pad = Math.min(f.w * 0.015, f.h * 0.04) * scale
+      // Besides the text: the borders, the padding and the bar.
+      const fitted = stack(text * 1.2, 5 + 2 * pad + Math.max(4, f.h * scale * 0.08))
+      const icon = fitted.text / 1.2
       return (
-        <div className="border-ink/60 flex h-full flex-col justify-between rounded-md border-2 px-[2%] py-[1.5%]">
-          {labelEl()}
+        <div
+          className="border-ink/60 flex h-full flex-col justify-between rounded-md border-2 px-[2%]"
+          style={{ paddingBlock: pad }}
+        >
+          {labelEl('', fitted)}
           <div
-            className="flex items-center justify-center gap-[3%]"
-            style={{ fontSize: text * 1.2 }}
+            className="flex shrink-0 items-center justify-center gap-[3%]"
+            style={{
+              fontSize: fitted.text,
+              height: fitted.textHeight,
+              lineHeight: `${fitted.textHeight}px`,
+            }}
           >
             {editable && (
               <button
@@ -329,7 +370,7 @@ export function FieldBody({
                 onClick={() => set({ value: current - 1 })}
                 className="hover:bg-ink/10 rounded-full"
               >
-                <Minus style={{ width: text, height: text }} />
+                <Minus style={{ width: icon, height: icon }} />
               </button>
             )}
             {preview ? (
@@ -362,11 +403,11 @@ export function FieldBody({
                 onClick={() => set({ value: current + 1 })}
                 className="hover:bg-ink/10 rounded-full"
               >
-                <Plus style={{ width: text, height: text }} />
+                <Plus style={{ width: icon, height: icon }} />
               </button>
             )}
           </div>
-          <div className="bg-ink/15 h-[8%] min-h-1 overflow-hidden rounded-full">
+          <div className="bg-ink/15 h-[8%] min-h-1 shrink-0 overflow-hidden rounded-full">
             <div
               className="h-full rounded-full"
               style={{ width: `${pct * 100}%`, background: f.color ?? BAR_COLOR }}
@@ -384,7 +425,7 @@ export function FieldBody({
           className="flex h-full items-center gap-[3%]"
           style={{ justifyContent: alignFlex(align) }}
         >
-          {labelEl('mr-1')}
+          {labelEl('mr-1 shrink')}
           {Array.from({ length: f.count }, (_, i) => (
             <button
               key={i}
@@ -411,16 +452,25 @@ export function FieldBody({
 
     case 'select': {
       const index = typeof value === 'number' ? value : 0
+      const fitted = stack(fit(f, text, f.h * scale * 0.6))
       return (
         <div className="border-ink/40 flex h-full flex-col justify-end border-b">
-          {labelEl()}
+          {labelEl('', fitted)}
           <select
             aria-label={f.label || f.key}
             disabled={!editable}
             value={index}
             onChange={(e) => handlers.onChange(Number(e.target.value))}
-            className={cn(inputClass, 'cursor-pointer appearance-none disabled:cursor-default')}
-            style={{ fontSize: fit(f, text, f.h * scale * 0.6), textAlign: align }}
+            className={cn(
+              inputClass,
+              'shrink-0 cursor-pointer appearance-none disabled:cursor-default',
+            )}
+            style={{
+              fontSize: fitted.text,
+              height: fitted.textHeight,
+              lineHeight: `${fitted.textHeight}px`,
+              textAlign: align,
+            }}
           >
             {f.options.map((o, i) => (
               <option key={i} value={i} className="bg-surface text-fg">
