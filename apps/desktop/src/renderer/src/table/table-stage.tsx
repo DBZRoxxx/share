@@ -41,8 +41,7 @@ import { useCall } from '@/stores/call'
 import { useIsolatedIds } from '@/stores/isolation'
 import { openSheets, useTableUi } from '@/stores/table-ui'
 import { VttBoard } from '@/vtt/vtt-board'
-import { hideAside, showAside, useAsideTab } from './aside'
-import { DicePanel } from './dice-panel'
+import { hideAside, showAside, useAsideOpen } from './aside'
 import { AroundTable, type Spot } from './table-seats'
 import { NoteComposer, writeNote } from './notes'
 
@@ -79,11 +78,11 @@ export function TableStage({
   const bars = useSeatBars(table)
   const full = useTableUi((s) => s.fullscreen)
   useWindowFullscreen(full)
-  // Tavernly's chat and dice stay next to the map; the sheets open in their window.
-  const tab = useAsideTab(id)
+  // Tavernly's chat stays next to the map; the sheets open in their window.
+  const chatOpen = useAsideOpen(id)
   const entry = useSheetEntry(table)
   const sheetsOpen = useTableUi((s) => s.sheets?.channelId === id)
-  const toggleChat = () => (tab === 'chat' ? hideAside(id) : showAside(id, 'chat'))
+  const toggleChat = () => (chatOpen ? hideAside(id) : showAside(id))
   const sheet: SheetButtonProps | null = entry && {
     label: entry.label,
     create: entry.create,
@@ -114,42 +113,22 @@ export function TableStage({
   // The side panel sits under the Mestre, in the top right corner of the mesa.
   const panel = showCallPanel ? (
     <WatchPartyPanel className="m-2 ml-0" />
-  ) : tab ? (
+  ) : chatOpen ? (
     <aside className="border-border bg-surface flex w-80 shrink-0 flex-col border-l">
       <div className="m-3 mb-2 flex items-center gap-1">
-        <div className="bg-surface-2 flex flex-1 rounded-xl p-1" role="tablist">
-          {(['chat', 'dice'] as const).map((t) => (
-            <button
-              key={t}
-              type="button"
-              role="tab"
-              aria-selected={tab === t}
-              onClick={() => showAside(id, t)}
-              className={cn(
-                'flex-1 rounded-lg py-1.5 text-sm font-medium',
-                tab === t ? 'bg-surface-3 text-fg' : 'text-muted hover:text-fg',
-              )}
-            >
-              {t === 'chat' ? 'Chat' : 'Dados'}
-            </button>
-          ))}
-        </div>
+        <h2 className="font-display flex-1 px-1 font-bold">Chat</h2>
         <button
           type="button"
-          aria-label="Fechar o painel"
+          aria-label="Fechar o chat"
           onClick={() => hideAside(id)}
           className="text-muted hover:bg-surface-2 hover:text-fg rounded-lg p-1.5"
         >
           <X className="size-4" />
         </button>
       </div>
-      {tab === 'chat' ? (
-        <ChatProvider value={chat}>
-          <ChatPanel />
-        </ChatProvider>
-      ) : (
-        <DicePanel table={table} />
-      )}
+      <ChatProvider value={chat}>
+        <ChatPanel />
+      </ChatProvider>
     </aside>
   ) : null
 
@@ -168,7 +147,7 @@ export function TableStage({
           full ? (
             <FullscreenControls
               table={table}
-              chat={{ active: tab === 'chat', toggle: toggleChat }}
+              chat={{ active: chatOpen, toggle: toggleChat }}
               sheet={sheet}
             />
           ) : undefined
@@ -403,10 +382,10 @@ function FullscreenControls({
           {media.deafened ? <HeadphoneOff /> : <Headphones />}
         </button>
       </Tooltip>
-      <Tooltip content={chat.active ? 'Esconder o chat' : 'Chat e dados'}>
+      <Tooltip content={chat.active ? 'Esconder o chat' : 'Chat'}>
         <button
           type="button"
-          aria-label={chat.active ? 'Esconder o chat' : 'Chat e dados'}
+          aria-label={chat.active ? 'Esconder o chat' : 'Chat'}
           aria-pressed={chat.active}
           onClick={chat.toggle}
           className={button(chat.active)}

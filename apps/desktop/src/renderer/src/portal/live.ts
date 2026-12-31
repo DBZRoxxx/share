@@ -184,13 +184,8 @@ function onUserEvent(event: UserEvent) {
       onTableNote(event.note)
       return
     case 'secret-roll':
-      useTables.getState().addSecretRoll({
-        channelId: event.channelId,
-        from: event.from.nickname,
-        expr: event.expr,
-        label: event.label,
-        result: event.result,
-      })
+      // The chat already says there was a roll: this one brings its result.
+      if (event.envelope) loadedChannel(event.channelId)?.receive([event.envelope])
       return
     case 'character':
       useSheets.getState().onCharacterEvent(event.id, event.channelId, !!event.deleted)

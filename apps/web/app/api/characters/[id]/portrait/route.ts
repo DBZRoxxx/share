@@ -8,7 +8,7 @@ import { forbidden } from '@/lib/portals/access'
 import { publicBlobAuth } from '@/lib/public-blob'
 import { routeKit } from '@/lib/route-kit'
 import { requireCharacter } from '@/lib/sheets/access'
-import { notifyCharacter } from '@/lib/sheets/notify'
+import { notifyCharacter, notifyCharacterName } from '@/lib/sheets/notify'
 import { publishedTemplate, toCharacter } from '@/lib/sheets/store'
 
 export const runtime = 'nodejs'
@@ -52,7 +52,8 @@ export async function POST(request: Request, { params }: Params) {
   }
   try {
     const ext = type === 'image/png' ? 'png' : type === 'image/jpeg' ? 'jpg' : 'webp'
-    // Random suffix: the URL is only known to the owner and the Mestre.
+    // Random suffix: only the owner and the Mestre know the URL, and of the
+    // portrait of a character in play, the mesa.
     const blob = await put(`characters/${ctx.character.id}/${key}.${ext}`, Buffer.from(bytes), {
       access: 'public',
       ...auth,
@@ -72,6 +73,7 @@ export async function POST(request: Request, { params }: Params) {
       void del(old, auth).catch(() => undefined)
     }
     void notifyCharacter(ctx.db, row!)
+    if (isPortrait) void notifyCharacterName(ctx.db, ctx.channel.id)
     return kit.json<CharacterResponse>({
       character: toCharacter(row!, ctx.ownerName),
       template,

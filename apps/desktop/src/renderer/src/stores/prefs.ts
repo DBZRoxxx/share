@@ -98,12 +98,18 @@ export const DEFAULT_AUDIO: AudioPrefs = {
 export interface DicePrefs {
   /** 3D dice roll on screen when someone rolls at the mesa. */
   animate: boolean
+  /** How loud (0 to 1) at each mesa, by channel id. */
+  volumes: Record<string, number>
+  /** For the mesas without a volume of their own: what was set for all of them before. */
   sound: boolean
-  /** 0 to 1. */
   volume: number
 }
 
-export const DEFAULT_DICE: DicePrefs = { animate: true, sound: true, volume: 0.6 }
+export const DEFAULT_DICE: DicePrefs = { animate: true, volumes: {}, sound: true, volume: 0.6 }
+
+/** How loud the dice are at a mesa on this computer, 0 to 1. */
+export const diceVolume = (dice: DicePrefs, channelId: string): number =>
+  dice.volumes[channelId] ?? (dice.sound ? dice.volume : 0)
 
 /** The painel de sons on this computer. */
 export interface SoundboardPrefs {

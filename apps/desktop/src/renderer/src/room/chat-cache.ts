@@ -94,6 +94,12 @@ export async function saveEnvelopes(roomId: string, envelopes: ChatEnvelope[], c
       const existing = await store.get([roomId, envelope.event.id])
       if (existing?.envelope.seq !== undefined) continue
     }
+    // Nor a private roll with its result by the copy without it.
+    const { event } = envelope
+    if (event.kind === 'roll' && event.to && !event.result) {
+      const existing = (await store.get([roomId, event.id]))?.envelope.event
+      if (existing?.kind === 'roll' && existing.result) continue
+    }
     await store.put({ roomId, id: envelope.event.id, envelope })
   }
   const rooms = tx.objectStore('rooms')

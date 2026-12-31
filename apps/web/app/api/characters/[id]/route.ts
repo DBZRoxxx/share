@@ -66,7 +66,9 @@ export async function PATCH(request: Request, { params }: Params) {
     .where(eq(characters.id, ctx.character.id))
     .returning()
   void notifyCharacter(ctx.db, row!)
-  if (body.name !== undefined) void notifyCharacterName(ctx.db, ctx.channel.id)
+  if (body.name !== undefined || set.portraitUrl === null) {
+    void notifyCharacterName(ctx.db, ctx.channel.id)
+  }
   return kit.json<CharacterResponse>(characterResponse(ctx, row!))
 }
 

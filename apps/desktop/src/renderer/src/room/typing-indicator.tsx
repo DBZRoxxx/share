@@ -10,18 +10,23 @@ import { typingSentence, type TypingSummary } from './typing-logic'
 export function TypingIndicator({ summary }: { summary: TypingSummary }) {
   const chat = useChatBackend()
   if (!summary.people.length) return null
-  const photoOf = (id: string) =>
-    chat.mentionPeople?.find((p) => p.id === id)?.avatarUrl ?? undefined
+  // At a mesa, those who play a character type as it.
+  const people = summary.people.map(({ id, name }) => {
+    const as = chat.characterOf?.(id)
+    if (as) return { id, seed: as.id, name: as.name, photo: as.portraitUrl }
+    const photo = chat.mentionPeople?.find((p) => p.id === id)?.avatarUrl ?? undefined
+    return { id, seed: id, name, photo }
+  })
   return (
     <div
       role="status"
       className="animate-fade-in pointer-events-none absolute bottom-2 left-3 z-10 flex items-center gap-1"
     >
-      <span className="sr-only">{typingSentence(summary)}</span>
+      <span className="sr-only">{typingSentence({ ...summary, people })}</span>
       <span className="flex shrink-0 -space-x-1.5" aria-hidden="true">
-        {summary.people.map((p) => (
+        {people.map((p) => (
           <span key={p.id} className="ring-surface rounded-full ring-1">
-            <NameAvatar seed={p.id} name={p.name} size="2xs" src={photoOf(p.id)} />
+            <NameAvatar seed={p.seed} name={p.name} size="2xs" src={p.photo} />
           </span>
         ))}
       </span>

@@ -1,16 +1,19 @@
 import type { RollResult } from '@share/shared/chat'
 import type DiceBox from '@3d-dice/dice-box-threejs'
+import type { DiceBoxColorset } from '@3d-dice/dice-box-threejs'
 import { useEffect } from 'react'
 import type { ChatStore } from '@/room/chat-store'
-import { usePrefs } from '@/stores/prefs'
+import { diceVolume, usePrefs } from '@/stores/prefs'
 import { useTables } from '@/stores/tables'
+import { DEFAULT_DICE_COLOR, diceInk } from './dice-color'
 import { diceNotation } from './dice-notation'
 
 /**
  * 3D dice rolling on screen when someone rolls at the mesa, like Foundry's
- * Dice So Nice: the dice land on the server's result (they only show it),
- * with the sound of dice on felt. One dice box for the whole app, laid over
- * the mesa's tabletop (the felt, `data-dice-area`), that never takes a click.
+ * Dice So Nice: the dice land on the server's result (they only show it), in
+ * the color of whoever rolled, with the sound of dice on felt. One dice box
+ * for the whole app, laid over the mesa's tabletop (the felt,
+ * `data-dice-area`), that never takes a click.
  */
 
 /** How long the dice stay after landing. */
@@ -74,6 +77,20 @@ function fitHost() {
   if (resized) window.dispatchEvent(new Event('resize'))
 }
 
+/** The box keeps the colors it made by name: each one has its own. */
+const colorset = (color: string): DiceBoxColorset => {
+  const ink = diceInk(color)
+  return {
+    name: `share-${color.slice(1)}`,
+    foreground: ink,
+    background: color,
+    outline: ink,
+    texture: 'none',
+    material: 'plastic',
+  }
+}
+let shownColor = DEFAULT_DICE_COLOR
+
 async function theBox(): Promise<DiceBox | null> {
   if (!ready) {
     ready = (async () => {
@@ -82,20 +99,12 @@ async function theBox(): Promise<DiceBox | null> {
       host().replaceChildren()
       fitHost()
       const { default: Box } = await import('@3d-dice/dice-box-threejs')
-      const prefs = usePrefs.getState().dice
       const created = new Box(`#${HOST_ID}`, {
         assetPath: './dice/',
-        sounds: prefs.sound,
-        volume: Math.round(prefs.volume * 100),
+        // Loaded when a roll is to be heard (see play).
+        sounds: false,
         theme_surface: 'green-felt',
-        theme_customColorset: {
-          name: 'share',
-          foreground: '#1a120a',
-          background: '#e0a43a',
-          outline: '#1a120a',
-          texture: 'none',
-          material: 'plastic',
-        },
+        theme_customColorset: colorset(DEFAULT_DICE_COLOR),
         shadows: true,
         light_intensity: 0.9,
         gravity_multiplier: 400,
@@ -106,7 +115,8 @@ async function theBox(): Promise<DiceBox | null> {
       for (const canvas of host().querySelectorAll('canvas')) {
         Object.assign(canvas.style, { position: 'absolute', inset: '0' })
       }
-      soundsLoaded = prefs.sound
+      soundsLoaded = false
+      shownColor = DEFAULT_DICE_COLOR
       return created
     })().catch((error: unknown) => {
       console.warn('[dice] no 3D dice', error)
@@ -117,24 +127,30 @@ async function theBox(): Promise<DiceBox | null> {
   return ready
 }
 
-/** Rolls the dice of a result on screen (when the person wants them). */
-export function showRoll(result: RollResult) {
-  const prefs = usePrefs.getState().dice
-  if (!prefs.animate || document.hidden) return
+/** Rolls the dice of someone's result at a mesa on screen (when the user wants them). */
+function showRoll(channelId: string, from: string, result: RollResult) {
+  if (!usePrefs.getState().dice.animate || document.hidden) return
   const notation = diceNotation(result)
   if (!notation) return
-  queue = queue.then(() => play(notation)).catch(() => {})
+  const color = useTables
+    .getState()
+    .details[channelId]?.members.find((m) => m.userId === from)?.diceColor
+  queue = queue.then(() => play(notation, channelId, color ?? DEFAULT_DICE_COLOR)).catch(() => {})
 }
 
-async function play(notation: string) {
+async function play(notation: string, channelId: string, color: string) {
   const b = await theBox()
   if (!b) return
-  const prefs = usePrefs.getState().dice
-  b.sounds = prefs.sound
-  b.volume = Math.round(prefs.volume * 100)
-  if (prefs.sound && !soundsLoaded) {
+  const volume = diceVolume(usePrefs.getState().dice, channelId)
+  b.sounds = volume > 0
+  b.volume = Math.round(volume * 100)
+  if (volume > 0 && !soundsLoaded) {
     await b.loadSounds().catch(() => {})
     soundsLoaded = true
+  }
+  if (color !== shownColor) {
+    await b.updateConfig({ theme_customColorset: colorset(color) })
+    shownColor = color
   }
   const el = host()
   fitHost()
@@ -147,28 +163,21 @@ async function play(notation: string) {
   }, LINGER_MS)
 }
 
-/** Rolls arriving at a mesa (its chat, and the viewer's own hidden rolls) roll on screen. */
+/** Rolls arriving at a mesa's chat roll on screen (private ones for those who see the result). */
 export function useDiceRolls(channelId: string, store: ChatStore) {
   useEffect(() => {
     // What is already there (history) does not roll; only what arrives now.
     const seen = new Set(store.getState().messages.map((m) => m.payload.id))
-    const offChat = store.subscribe((state) => {
+    return store.subscribe((state) => {
       for (const m of state.messages) {
-        if (seen.has(m.payload.id)) continue
-        seen.add(m.payload.id)
         const p = m.payload
-        if (p.kind === 'roll' && p.result && Date.now() - p.ts < 20_000) showRoll(p.result)
+        // The result of a private roll may still be coming.
+        if (seen.has(p.id) || (p.kind === 'roll' && p.to && !p.result)) continue
+        seen.add(p.id)
+        if (p.kind === 'roll' && p.result && Date.now() - p.ts < 20_000) {
+          showRoll(channelId, m.from, p.result)
+        }
       }
     })
-    let secrets = useTables.getState().secretRolls.length
-    const offSecret = useTables.subscribe((state) => {
-      const fresh = state.secretRolls.slice(secrets)
-      secrets = state.secretRolls.length
-      for (const r of fresh) if (r.channelId === channelId) showRoll(r.result)
-    })
-    return () => {
-      offChat()
-      offSecret()
-    }
   }, [channelId, store])
 }

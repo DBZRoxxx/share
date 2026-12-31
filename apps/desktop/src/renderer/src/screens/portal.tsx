@@ -54,7 +54,7 @@ import { usePortalPerms } from '@/portal/permissions'
 import { usePortalUi } from '@/portal/portal-ui'
 import { VoiceDropZone, voiceDragProps } from '@/portal/voice-drag'
 import { TextChannelView } from '@/portal/text-channel'
-import { hideAside, showAside, useAsideTab } from '@/table/aside'
+import { hideAside, showAside, useAsideOpen } from '@/table/aside'
 import { sessionWhen } from '@/table/format'
 import { NewTableDialog } from '@/table/new-table-dialog'
 import { TableView } from '@/table/table-view'
@@ -514,8 +514,8 @@ function TableChatButton({
 }) {
   const viewing = useNav((s) => s.view.name === 'portal' && s.view.channelId === channel.id)
   const inLobby = useTableUi((s) => !!s.lobbyRoom)
-  const tab = useAsideTab(channel.id)
-  const open = viewing && !inLobby && tab === 'chat'
+  const aside = useAsideOpen(channel.id)
+  const open = viewing && !inLobby && aside
   const label = open ? 'Fechar o chat' : 'Abrir o chat'
   return (
     <Tooltip content={label}>
@@ -527,7 +527,7 @@ function TableChatButton({
           if (open) return hideAside(channel.id)
           useNav.getState().openPortal(portal.id, channel.id)
           useTableUi.getState().setLobbyRoom(null)
-          showAside(channel.id, 'chat')
+          showAside(channel.id)
         }}
         className={cn('hover:text-fg relative rounded p-1', open ? 'text-fg' : 'text-muted')}
       >

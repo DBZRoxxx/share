@@ -36,6 +36,7 @@ import { useNav } from '@/stores/nav'
 import { usePortals } from '@/stores/portals'
 import { TableSheets } from '@/sheets/table-sheets'
 import { useTables } from '@/stores/tables'
+import { MyDice } from './my-dice'
 
 const save = (p: Promise<TableDetail>) =>
   p
@@ -48,7 +49,7 @@ const save = (p: Promise<TableDetail>) =>
       return null
     })
 
-/** Configurar a mesa: members and tags, systems, Foundry, the next session. */
+/** Configurar a mesa: members and tags, the user's own dice, systems, the next session. */
 export function TableSettingsDialog({ table }: { table: TableDetail }) {
   const open = usePortalUi((s) => s.tableSettings === table.channelId)
   const portalBits = usePortals(
@@ -73,6 +74,7 @@ export function TableSettingsDialog({ table }: { table: TableDetail }) {
           <Tabs defaultValue="members" className="flex min-h-0 flex-1 flex-col">
             <TabsList className="mx-6 mb-4 self-start">
               <TabsTrigger value="members">Membros</TabsTrigger>
+              <TabsTrigger value="dice">Meus dados</TabsTrigger>
               {runs && <TabsTrigger value="systems">Sistemas e fichas</TabsTrigger>}
               {runs && <TabsTrigger value="session">Sessão</TabsTrigger>}
               {mayDelete && <TabsTrigger value="danger">Apagar</TabsTrigger>}
@@ -80,6 +82,9 @@ export function TableSettingsDialog({ table }: { table: TableDetail }) {
             <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6">
               <TabsContent value="members">
                 <Members table={table} />
+              </TabsContent>
+              <TabsContent value="dice">
+                <MyDice table={table} />
               </TabsContent>
               <TabsContent value="systems">
                 <div className="flex flex-col gap-6">

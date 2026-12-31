@@ -1,24 +1,11 @@
-import type { RollResult } from '@share/shared/chat'
 import type { TableDetail, TableNote } from '@share/shared/table'
 import { create } from 'zustand'
 import { createTickets } from '@/lib/latest'
 import { tableApi } from '@/lib/table-api'
 import { useAvatars } from './avatars'
 
-/** A hidden roll the user can see (their own, or another Mestre's). */
-export interface SecretRoll {
-  id: string
-  channelId: string
-  from: string
-  expr: string
-  label?: string
-  result: RollResult
-  at: number
-}
-
 /**
- * Mesas the user opened: their details, the notes passed at them and hidden
- * rolls. Updated by the Portal's realtime events (portal/live.ts).
+ * Mesas the user opened: their details and the notes passed at them. Updated by the Portal's realtime events (portal/live.ts).
  */
 interface TablesState {
   details: Record<string, TableDetail>
@@ -26,20 +13,17 @@ interface TablesState {
   notes: Record<string, TableNote[]>
   /** Notes the user closed (by id). */
   dismissed: Record<string, true>
-  secretRolls: SecretRoll[]
   load: (channelId: string) => Promise<TableDetail | null>
   set: (detail: TableDetail) => void
   loadNotes: (channelId: string) => Promise<void>
   addNote: (note: TableNote) => void
   dismiss: (id: string) => void
-  addSecretRoll: (roll: Omit<SecretRoll, 'id' | 'at'>) => void
-  dropSecretRoll: (id: string) => void
   reset: () => void
 }
 
 const ticket = createTickets()
 
-const initial = { details: {}, notes: {}, dismissed: {}, secretRolls: [] }
+const initial = { details: {}, notes: {}, dismissed: {} }
 
 export const useTables = create<TablesState>()((set, get) => ({
   ...initial,
@@ -80,14 +64,6 @@ export const useTables = create<TablesState>()((set, get) => ({
     }),
 
   dismiss: (id) => set((s) => ({ dismissed: { ...s.dismissed, [id]: true } })),
-
-  addSecretRoll: (roll) =>
-    set((s) => ({
-      secretRolls: [...s.secretRolls, { ...roll, id: crypto.randomUUID(), at: Date.now() }].slice(
-        -20,
-      ),
-    })),
-  dropSecretRoll: (id) => set((s) => ({ secretRolls: s.secretRolls.filter((r) => r.id !== id) })),
 
   reset: () => set(initial),
 }))

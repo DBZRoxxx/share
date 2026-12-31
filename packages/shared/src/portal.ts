@@ -494,7 +494,7 @@ export type UserEvent =
     }
   /** A note (whisper at a mesa) sent to or by the person. */
   | { type: 'table-note'; note: TableNote }
-  /** A Mestre rolled in secret (to the mesa's Mestres only). */
+  /** Someone rolled for the Mestre (to the mesa's Mestre only). */
   | {
       type: 'secret-roll'
       channelId: string
@@ -502,6 +502,8 @@ export type UserEvent =
       expr: string
       label?: string
       result: RollResult
+      /** The roll in the mesa's chat, with its result. */
+      envelope?: ChatEnvelope & { seq: number }
     }
   /** A character changed or was deleted (to its owner and the mesa's Mestre only). */
   | { type: 'character'; id: string; channelId: string; deleted?: boolean }

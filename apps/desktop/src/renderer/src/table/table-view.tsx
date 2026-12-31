@@ -26,7 +26,7 @@ import { UserHoverCard } from '@/components/user-hover-card'
 import { Button } from '@/components/ui/button'
 import { tableApi } from '@/lib/table-api'
 import { cn } from '@/lib/utils'
-import { openChannel } from '@/portal/channel-chat'
+import { openChannel, type ChannelAuthor } from '@/portal/channel-chat'
 import { callTarget } from '@/portal/join-channel'
 import { useNameColors } from '@/portal/permissions'
 import { usePortalUi } from '@/portal/portal-ui'
@@ -45,11 +45,14 @@ import { sessionWhen } from './format'
 import { TableSettingsDialog } from './table-settings'
 import { TableStage } from './table-stage'
 import { useDiceRolls } from './dice-fx'
+import { speakerOf, useSpeaking } from './speaking'
 import { rollAtTable, useRollSuggestions } from './table-rolls'
 
-const me = () => {
+const authorAt = (channelId: string): ChannelAuthor => {
   const profile = useAuth.getState().profile
-  return { id: profile?.id ?? '', name: profile?.nickname ?? 'Você' }
+  const id = profile?.id ?? ''
+  const as = speakerOf(useTables.getState().details[channelId], id)
+  return { id, name: profile?.nickname ?? 'Você', ...(as && { as }) }
 }
 const onSeq = (channelId: string, seq: number) => usePortals.getState().bumpChannel(channelId, seq)
 
@@ -75,8 +78,16 @@ export function TableView({ portal, channel }: { portal: PortalSummary; channel:
       )
   }, [channel.id])
 
-  const conversation = useMemo(() => openChannel(channel.id, me, onSeq), [channel.id])
-  const names = useMemo(() => new Map(detail?.members.map((m) => [m.userId, m.nickname])), [detail])
+  const conversation = useMemo(
+    () => openChannel(channel.id, () => authorAt(channel.id), onSeq),
+    [channel.id],
+  )
+  // At the mesa people go by their character.
+  const names = useMemo(
+    () => new Map(detail?.members.map((m) => [m.userId, m.characterName ?? m.nickname])),
+    [detail],
+  )
+  const { speaking, portraits } = useSpeaking(detail, myId)
   const bits = channel.permissions
   const canSend = has(bits, P.SEND_MESSAGES)
   const mayRoll = !!detail && canRoll(detail.me) && canSend
@@ -93,6 +104,9 @@ export function TableView({ portal, channel }: { portal: PortalSummary; channel:
       actions: makeChatActions(() => conversation),
       me: myId,
       nameOf: (identity) => names.get(identity) ?? null,
+      characterOf: (identity) => speakerOf(detail, identity),
+      portraits,
+      speaking,
       placeholder: mayRoll ? 'Mensagem ou /r' : 'Escreva à mesa',
       audience: 'na mesa',
       reading,
@@ -116,7 +130,10 @@ export function TableView({ portal, channel }: { portal: PortalSummary; channel:
       channel.id,
       conversation,
       myId,
+      detail,
       names,
+      portraits,
+      speaking,
       mayRoll,
       rollSuggestions,
       reading,

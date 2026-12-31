@@ -18,7 +18,7 @@ import {
   type TableRow,
 } from '@/db/schema'
 import { getRedis } from '@/lib/chat-db'
-import { inPlayId } from '@/lib/sheets/in-play'
+import { speakingId } from '@/lib/sheets/in-play'
 import { getPresence } from '@/lib/social/presence'
 
 /** A scheduled session stays up until 12 hours after its time, then is past. */
@@ -61,13 +61,19 @@ export async function tableDetail(
         admin: tableMembers.admin,
         seat: tableMembers.seat,
         characterId: tableMembers.characterId,
+        diceColor: tableMembers.diceColor,
       })
       .from(tableMembers)
       .innerJoin(users, eq(users.id, tableMembers.userId))
       .where(eq(tableMembers.channelId, channel.id)),
-    // Only names: the sheets themselves stay private to their owner and the Mestre.
+    // Only names and portraits: the sheets stay private to their owner and the Mestre.
     db
-      .select({ id: characters.id, ownerId: characters.ownerId, name: characters.name })
+      .select({
+        id: characters.id,
+        ownerId: characters.ownerId,
+        name: characters.name,
+        portraitUrl: characters.portraitUrl,
+      })
       .from(characters)
       .where(eq(characters.channelId, channel.id))
       .orderBy(asc(characters.createdAt)),
@@ -93,18 +99,22 @@ export async function tableDetail(
   const order = { mestre: 0, jogador: 1, espectador: 2 } as const
   const members: TableMember[] = rows
     .map((r) => {
-      // The Mestre plays everyone else: the names of their characters are not
-      // for the players to read.
-      const own = r.tag === 'mestre' ? [] : characterRows.filter((c) => c.ownerId === r.userId)
-      const characterId = inPlayId(
+      // The Mestre plays everyone else: who they are about to speak as is not
+      // for the players to know.
+      const told = r.tag !== 'mestre' || r.userId === me
+      const own = told ? characterRows.filter((c) => c.ownerId === r.userId) : []
+      const characterId = speakingId(
+        r.tag,
         r.characterId,
         own.map((c) => c.id),
       )
+      const character = own.find((c) => c.id === characterId)
       return {
         ...r,
         status: effectivePresence(r.status, live.get(r.userId) ?? null).status,
         characterId,
-        characterName: own.find((c) => c.id === characterId)?.name ?? null,
+        characterName: character?.name ?? null,
+        characterPortraitUrl: character?.portraitUrl ?? null,
       }
     })
     .sort((a, b) => order[a.tag] - order[b.tag] || a.nickname.localeCompare(b.nickname))

@@ -114,6 +114,8 @@ export interface MessageRowProps {
   onOpenImage: (file: Attachment, url: string) => void
   /** Display names of people in the room, for reaction tooltips. */
   nameOf: (identity: string) => string
+  /** The picture of the character it was sent as (at a mesa). */
+  portrait: string | null
 }
 
 export const MessageRow = memo(function MessageRow({
@@ -126,9 +128,11 @@ export const MessageRow = memo(function MessageRow({
   onDelete,
   onOpenImage,
   nameOf,
+  portrait,
 }: MessageRowProps) {
   const chat = useChatBackend()
-  const { payload } = message
+  const { payload, as } = message
+  const author = as?.name ?? message.fromName
   const [menuOpen, setMenuOpen] = useState(false)
   const [reactOpen, setReactOpen] = useState(false)
   const toolbarVisible = menuOpen || reactOpen
@@ -179,7 +183,7 @@ export const MessageRow = memo(function MessageRow({
   } else if (payload.kind === 'roll') {
     body = (
       <>
-        <RollCard roll={payload} />
+        <RollCard roll={payload} by={author} own={own} />
         {inlineMeta && <div>{inlineMeta}</div>}
       </>
     )
@@ -236,7 +240,11 @@ export const MessageRow = memo(function MessageRow({
               onClick={() => !own && openUserCard(message.from)}
               className={cn('block rounded-full', !own && 'cursor-pointer')}
             >
-              <NameAvatar seed={message.from} name={message.fromName} size="xs" />
+              {as ? (
+                <NameAvatar seed={as.id} name={as.name} size="xs" src={portrait} />
+              ) : (
+                <NameAvatar seed={message.from} name={message.fromName} size="xs" />
+              )}
             </button>
           </UserHoverCard>
         )}
@@ -251,7 +259,7 @@ export const MessageRow = memo(function MessageRow({
                 className={cn(!own && 'hover:underline')}
                 style={{ color: chat.nameColor?.(message.from) ?? authorColor(message.from) }}
               >
-                {message.fromName}
+                {author}
               </button>
             </UserHoverCard>
             {own && <span className="text-muted font-normal"> (você)</span>}

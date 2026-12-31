@@ -1,6 +1,6 @@
 import type { ErrorResponse } from '@share/shared'
 import type { TableDetail } from '@share/shared/table'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, or } from 'drizzle-orm'
 import { tableMembers } from '@/db/schema'
 import { routeKit } from '@/lib/route-kit'
 import { requireCharacter } from '@/lib/sheets/access'
@@ -15,7 +15,10 @@ export const OPTIONS = kit.OPTIONS
 
 type Params = { params: Promise<{ id: string }> }
 
-/** Puts a character in play: the one on its owner's portrait. Its owner or the Mestre. */
+/**
+ * Puts a character in play: the one on its owner's portrait, and who they speak
+ * as in the chat. Its owner or the Mestre (only the Mestre speaks as their own).
+ */
 export async function POST(request: Request, { params }: Params) {
   const limited = kit.limit(request)
   if (limited) return limited
@@ -28,7 +31,10 @@ export async function POST(request: Request, { params }: Params) {
       and(
         eq(tableMembers.channelId, ctx.channel.id),
         eq(tableMembers.userId, ctx.character.ownerId),
-        eq(tableMembers.tag, 'jogador'),
+        or(
+          eq(tableMembers.tag, 'jogador'),
+          and(eq(tableMembers.tag, 'mestre'), eq(tableMembers.userId, ctx.user.id)),
+        ),
       ),
     )
     .returning({ userId: tableMembers.userId })

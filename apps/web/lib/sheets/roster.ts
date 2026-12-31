@@ -70,14 +70,19 @@ export async function settleInPlay(
 ): Promise<void> {
   const at = and(eq(tableMembers.channelId, channelId), eq(tableMembers.userId, userId))
   const [[member], own] = await Promise.all([
-    db.select({ characterId: tableMembers.characterId }).from(tableMembers).where(at).limit(1),
+    db
+      .select({ characterId: tableMembers.characterId, tag: tableMembers.tag })
+      .from(tableMembers)
+      .where(at)
+      .limit(1),
     db
       .select({ id: characters.id })
       .from(characters)
       .where(and(eq(characters.channelId, channelId), eq(characters.ownerId, userId)))
       .orderBy(asc(characters.createdAt)),
   ])
-  if (!member) return
+  // The Mestre speaks as a character only by choosing it.
+  if (!member || member.tag === 'mestre') return
   // Last, even when it is older than the ones they already had.
   const before = own.map((c) => c.id).filter((id) => id !== characterId)
   const next = inPlayId(member.characterId, [...before, characterId])

@@ -1,4 +1,4 @@
-import { chatEventSchema, isChatAction, type ChatEvent } from '@share/shared/chat'
+import { chatEventSchema, isChatAction, type ChatEvent, type ChatSpeaker } from '@share/shared/chat'
 import type { RoomCaller } from './room-auth'
 
 /** Client clocks further off than this get the server time. */
@@ -11,6 +11,7 @@ export const MAX_CLOCK_SKEW_MS = 30_000
  *   f:<fileId>  message that owns the attachment
  *   p:<fileId>  blob pathname once uploaded
  *   r:<msgId>   set for dice rolls (written by the server only)
+ *   pr:<msgId>  a private roll's result and who sees it (lib/tables/private-rolls.ts)
  */
 export const metaKey = {
   author: (msgId: string) => `m:${msgId}`,
@@ -18,6 +19,7 @@ export const metaKey = {
   owner: (fileId: string) => `f:${fileId}`,
   path: (fileId: string) => `p:${fileId}`,
   roll: (msgId: string) => `r:${msgId}`,
+  privateRoll: (msgId: string) => `pr:${msgId}`,
 }
 
 export interface PlannedEvent {
@@ -41,6 +43,7 @@ export interface Plan {
  */
 export async function planEvents({
   caller,
+  speaker,
   raw,
   getMeta,
   findUpload,
@@ -48,6 +51,8 @@ export async function planEvents({
   now = Date.now(),
 }: {
   caller: RoomCaller
+  /** The character the caller speaks as (at a mesa), written on their messages. */
+  speaker?: ChatSpeaker | null
   raw: unknown[]
   getMeta: (fields: string[]) => Promise<Map<string, string>>
   /** Pathname of the uploaded blob for an attachment, or null if missing. */
@@ -146,7 +151,12 @@ export async function planEvents({
     for (const [k, v] of writes) meta.set(k, v)
     planned.push({
       id: event.id,
-      member: JSON.stringify({ from: caller.identity, fromName: caller.name, event }),
+      member: JSON.stringify({
+        from: caller.identity,
+        fromName: caller.name,
+        ...(speaker && !isChatAction(event) && { as: speaker }),
+        event,
+      }),
       meta: writes,
       deleteFileId,
     })

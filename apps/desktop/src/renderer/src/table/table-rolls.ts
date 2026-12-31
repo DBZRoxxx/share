@@ -1,39 +1,36 @@
-import { TABLE_SYSTEMS, type TableDetail } from '@share/shared/table'
+import {
+  TABLE_SYSTEMS,
+  type RollMode,
+  type RollResponse,
+  type TableDetail,
+} from '@share/shared/table'
 import { evaluateSheet, rollExpression, type SheetLayout } from '@share/shared/sheet'
 import type { CharacterData } from '@share/shared/sheet'
 import { useEffect, useMemo } from 'react'
 import { toast } from 'sonner'
 import { tableApi } from '@/lib/table-api'
+import { loadedChannel } from '@/portal/channel-chat'
 import type { RollSuggestion } from '@/room/chat-context'
 import { useSheets, useTableCharacters } from '@/stores/sheets'
-import { useTables } from '@/stores/tables'
 
-/** Rolls at a mesa (the result lands in its chat; a hidden one only for the roller). */
+/**
+ * Rolls at a mesa: the result lands in its chat, for whoever `mode` says. Null
+ * when it did not work (the user is told).
+ */
 export async function rollAtTable(
   channelId: string,
   expr: string,
   label?: string | null,
-  secret = false,
-): Promise<boolean> {
+  mode: RollMode = 'public',
+): Promise<RollResponse | null> {
   try {
-    const res = await tableApi.roll(channelId, {
-      expr,
-      label: label?.trim() || undefined,
-      secret,
-    })
-    if (res.secret) {
-      useTables.getState().addSecretRoll({
-        channelId,
-        from: 'Você',
-        expr: res.expr,
-        label: res.label,
-        result: res.result,
-      })
-    }
-    return true
+    const res = await tableApi.roll(channelId, { expr, label: label?.trim() || undefined, mode })
+    // Everyone gets a private roll without its result; the roller has it here.
+    if (res.envelope) loadedChannel(channelId)?.receive([res.envelope])
+    return res
   } catch (error) {
     toast.error(error instanceof Error ? error.message : 'Não deu para rolar.')
-    return false
+    return null
   }
 }
 
@@ -80,7 +77,7 @@ export function useRollSuggestions(table: TableDetail | null, me: string): RollS
         if (!template) continue
         const expr = rollExpression(template, numbers)
         const name = f.label || f.key
-        if (expr) out.push({ label: `${name} · ${c.name}`.slice(0, 80), expr, hint: c.name })
+        if (expr) out.push({ label: name.slice(0, 80), expr, hint: c.name })
       }
     }
     const system = TABLE_SYSTEMS[table?.systems[0] ?? 'dnd5e']

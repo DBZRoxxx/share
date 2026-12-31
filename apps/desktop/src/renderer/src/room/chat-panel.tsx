@@ -23,13 +23,27 @@ import {
   UploadCloud,
   X,
 } from 'lucide-react'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
   DialogClose,
   DialogContent,
+  Menu,
+  MenuContent,
+  MenuLabel,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuTrigger,
   Popover,
   PopoverContent,
   PopoverTrigger,
@@ -38,10 +52,12 @@ import {
 import { cn } from '@/lib/utils'
 import { formatBytes } from './attachments'
 import { ImageViewer } from './chat-attachment'
+import { chatPortraits, isGrouped } from './chat-authors'
 import { MessageRow, Quote } from './chat-message'
 import {
   useChatBackend,
   useChatState,
+  type ChatSpeaking,
   type MentionTarget,
   type RollSuggestion,
 } from './chat-context'
@@ -53,15 +69,6 @@ import { useTypers } from './typing'
 import { TypingIndicator } from './typing-indicator'
 import { EmojiPicker } from './emoji-picker'
 import { GifPicker } from './gif-picker'
-
-/** Consecutive messages from the same person sent in the same minute (as the clock shows it) are grouped. */
-function isGrouped(prev: ChatMessage | undefined, m: ChatMessage): boolean {
-  return (
-    !!prev &&
-    prev.from === m.from &&
-    Math.floor(prev.payload.ts / 60_000) === Math.floor(m.payload.ts / 60_000)
-  )
-}
 
 export function ChatPanel() {
   const messages = useChatState((s) => s.messages)
@@ -223,6 +230,10 @@ export function ChatPanel() {
     setShowJump(false)
   }
 
+  const portraits = useMemo(
+    () => chatPortraits(messages, chat.portraits),
+    [messages, chat.portraits],
+  )
   const rows: ReactNode[] = []
   messages.forEach((m, i) => {
     const prev = messages[i - 1]
@@ -242,6 +253,7 @@ export function ChatPanel() {
         onDelete={setToDelete}
         onOpenImage={openImage}
         nameOf={nameOf}
+        portrait={m.as ? (portraits.get(m.as.id) ?? null) : null}
       />,
     )
   })
@@ -501,7 +513,7 @@ function Composer() {
         .filter(
           (s) =>
             !query ||
-            s.label.toLowerCase().includes(query) ||
+            `${s.label} ${s.hint ?? ''}`.toLowerCase().includes(query) ||
             s.expr.toLowerCase().startsWith(query),
         )
         .slice(0, 12)
@@ -578,7 +590,7 @@ function Composer() {
           </p>
           <ul className="max-h-64 overflow-y-auto p-1">
             {suggestions.map((s, i) => (
-              <li key={s.expr + s.label}>
+              <li key={`${s.expr}${s.label}${s.hint ?? ''}`}>
                 <button
                   type="button"
                   role="option"
@@ -592,7 +604,7 @@ function Composer() {
                   )}
                 >
                   <span className="min-w-0 flex-1 truncate">
-                    {s.hint ? s.label.replace(` · ${s.hint}`, '') : s.label}
+                    {s.label}
                     {s.hint && <span className="text-muted ml-1.5 text-xs">{s.hint}</span>}
                   </span>
                   <span className="text-muted font-mono text-xs">{s.expr}</span>
@@ -672,6 +684,7 @@ function Composer() {
       {staged.length > 0 && !editing && <StagedTray staged={staged} />}
 
       <div className="border-border bg-surface-2 focus-within:border-accent flex items-end gap-1 rounded-2xl border p-1.5 transition-colors">
+        {!editing && chat.speaking && <SpeakAs speaking={chat.speaking} />}
         {!editing && canAttach && (
           <ComposerButton
             label="Anexar arquivo (até 100 MB)"
@@ -814,6 +827,61 @@ function Composer() {
         </p>
       )}
     </div>
+  )
+}
+
+/** At a mesa: who the user writes and rolls as, and choosing another of their characters. */
+function SpeakAs({ speaking }: { speaking: ChatSpeaking }) {
+  const chat = useChatBackend()
+  const { current, characters, mayBeSelf, choose } = speaking
+  const self = chat.myName ?? 'Você'
+  const label = `Falando como ${current?.name ?? self}`
+  return (
+    <Menu>
+      <Tooltip content={label}>
+        <MenuTrigger asChild>
+          <button
+            type="button"
+            aria-label={label}
+            className="hover:bg-surface-3 data-[state=open]:bg-surface-3 flex size-8 shrink-0 items-center justify-center rounded-xl transition-colors"
+          >
+            {current ? (
+              <NameAvatar
+                seed={current.id}
+                name={current.name}
+                size="xs"
+                src={current.portraitUrl}
+              />
+            ) : (
+              <NameAvatar seed={chat.me} name={self} size="xs" />
+            )}
+          </button>
+        </MenuTrigger>
+      </Tooltip>
+      <MenuContent side="top" align="start" className="max-h-80 max-w-72 overflow-y-auto">
+        <MenuLabel>Falar e rolar como</MenuLabel>
+        <MenuRadioGroup
+          value={current?.id ?? ''}
+          onValueChange={(id) => id !== (current?.id ?? '') && choose(id || null)}
+        >
+          {mayBeSelf && (
+            <MenuRadioItem value="">
+              <NameAvatar seed={chat.me} name={self} size="xs" />
+              <span className="ml-2.5 min-w-0">
+                <span className="block truncate">{self}</span>
+                <span className="text-muted block text-xs">Mestre</span>
+              </span>
+            </MenuRadioItem>
+          )}
+          {characters.map((c) => (
+            <MenuRadioItem key={c.id} value={c.id}>
+              <NameAvatar seed={c.id} name={c.name} size="xs" src={c.portraitUrl} />
+              <span className="ml-2.5 min-w-0 truncate">{c.name}</span>
+            </MenuRadioItem>
+          ))}
+        </MenuRadioGroup>
+      </MenuContent>
+    </Menu>
   )
 }
 
