@@ -15,7 +15,9 @@ export function useFitScale(widthMm: number, { padding = 48, min = 1.6, max = 4.
       setScale(Math.max(min, Math.min(max, s)))
     }
     fit()
-    const observer = new ResizeObserver(fit)
+    // The window it is in, which may be a separate one.
+    const { ResizeObserver: Observer } = el.ownerDocument.defaultView ?? window
+    const observer = new Observer(fit)
     observer.observe(el)
     return () => observer.disconnect()
   }, [widthMm, padding, min, max])

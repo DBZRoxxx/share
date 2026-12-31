@@ -13,15 +13,12 @@ interface SheetsState {
   tableSheets: Record<string, TableSheet[]>
   tableCharacters: Record<string, CharacterSummary[]>
   characters: Record<string, CharacterResponse>
-  /** The character open in the drawer during a session, by mesa. */
-  drawer: Record<string, string | null>
   loadTableSheets: (channelId: string) => Promise<void>
   setTableSheets: (channelId: string, sheets: TableSheet[]) => void
   loadTableCharacters: (channelId: string) => Promise<void>
   loadCharacter: (id: string) => Promise<CharacterResponse | null>
   setCharacter: (response: CharacterResponse) => void
   dropCharacter: (id: string) => void
-  openDrawer: (channelId: string, characterId: string | null) => void
   /** A `sheets` event: a mesa's sheets changed (maybe a new version for its characters). */
   onSheetsEvent: (channelId: string) => void
   /** A `character` event: refetch what is loaded. */
@@ -31,7 +28,7 @@ interface SheetsState {
 
 const ticket = createTickets()
 
-const initial = { tableSheets: {}, tableCharacters: {}, characters: {}, drawer: {} }
+const initial = { tableSheets: {}, tableCharacters: {}, characters: {} }
 
 export const useSheets = create<SheetsState>()((set, get) => ({
   ...initial,
@@ -78,7 +75,18 @@ export const useSheets = create<SheetsState>()((set, get) => ({
       // The answer to an older change than the one shown (saves overlap).
       const known = s.characters[id]
       if (known && known.character.updatedAt > updatedAt) return s
-      return { characters: { ...s.characters, [id]: response } }
+      // Lists show the change at once, without waiting for the event about it.
+      const { channelId, data: _data, ...changed } = response.character
+      const list = s.tableCharacters[channelId]
+      return {
+        characters: { ...s.characters, [id]: response },
+        ...(list && {
+          tableCharacters: {
+            ...s.tableCharacters,
+            [channelId]: list.map((c) => (c.id === id ? { ...c, ...changed } : c)),
+          },
+        }),
+      }
     }),
   dropCharacter: (id) =>
     set((s) => {
@@ -93,9 +101,6 @@ export const useSheets = create<SheetsState>()((set, get) => ({
         ),
       }
     }),
-
-  openDrawer: (channelId, characterId) =>
-    set((s) => ({ drawer: { ...s.drawer, [channelId]: characterId } })),
 
   onSheetsEvent: (channelId) => {
     const s = get()

@@ -19,6 +19,19 @@ async function tellMesa(db: Db, channelId: string): Promise<void> {
   if (row?.portalId) await publishPortal(row.portalId, { type: 'table', channelId })
 }
 
+/** A character went to someone else: it is gone for whoever had it. */
+export function notifyCharacterGone(
+  userId: string,
+  character: { id: string; channelId: string },
+): Promise<void> {
+  return publishUser(userId, {
+    type: 'character',
+    id: character.id,
+    channelId: character.channelId,
+    deleted: true,
+  })
+}
+
 /** Tells the owner and the mesa's Mestre that a character changed. Nobody else hears of it. */
 export function notifyCharacter(
   db: Db,

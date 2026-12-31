@@ -1,4 +1,5 @@
 import type { ErrorResponse } from '@share/shared'
+import type { CharacterResponse } from '@share/shared/sheet'
 import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { getDb } from '@/db'
@@ -15,6 +16,7 @@ import { jsonResponse } from '@/lib/http'
 import { requirePortal, type PortalContext } from '@/lib/portals/access'
 import { canManageMedia, canView } from '@/lib/portals/permissions'
 import { requireTable, type TableContext } from '@/lib/tables/access'
+import { publishedTemplate, toCharacter } from './store'
 
 const uuid = z.string().uuid()
 
@@ -116,3 +118,17 @@ export async function requireCharacter(
     .limit(1)
   return { ...ctx, ...row, link: link ?? null, isOwner, isMestre }
 }
+
+/** The character (as just written, when given) with the sheet it is drawn on. */
+export const characterResponse = (
+  ctx: CharacterContext,
+  row = ctx.character,
+  ownerName = ctx.ownerName,
+): CharacterResponse => ({
+  character: toCharacter(row, ownerName),
+  template: publishedTemplate(
+    ctx.template,
+    ctx.link ?? { publishedLayout: null, publishedVersion: null },
+  ),
+  isMestre: ctx.isMestre,
+})

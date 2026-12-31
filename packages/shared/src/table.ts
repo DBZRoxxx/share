@@ -209,7 +209,8 @@ export interface TableMember {
   admin: boolean
   /** Place at the mesa (Jogadores only), fixed across sessions. */
   seat: number | null
-  /** Their character at this mesa (latest changed), shown on their portrait. */
+  /** A Jogador's character in play, shown on their portrait. Always null for the Mestre. */
+  characterId: string | null
   characterName: string | null
 }
 

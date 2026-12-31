@@ -12,6 +12,7 @@ import type {
   SheetReviewSave,
 } from '@share/shared/sheet-import'
 import type { ErrorResponse } from '@share/shared'
+import type { TableDetail } from '@share/shared/table'
 import { upload } from '@vercel/blob/client'
 import { useAuth } from '@/stores/auth'
 import { AccountError } from './account-api'
@@ -44,15 +45,23 @@ export const sheetApi = {
 
   tableCharacters: (channelId: string) =>
     apiCall<CharactersResponse>(`/api/tables/${channelId}/characters`),
-  createCharacter: (channelId: string, templateId: string, name: string) =>
+  /** `ownerId`: the Jogador it is for, when the Mestre makes it for one. */
+  createCharacter: (channelId: string, templateId: string, name: string, ownerId?: string) =>
     apiCall<CharacterResponse>(
       `/api/tables/${channelId}/characters`,
-      send('POST', { templateId, name }),
+      send('POST', { templateId, name, ownerId }),
     ),
   character: (id: string) => apiCall<CharacterResponse>(`/api/characters/${id}`),
   patchCharacter: (id: string, patch: { name?: string; data?: Record<string, unknown> }) =>
     apiCall<CharacterResponse>(`/api/characters/${id}`, send('PATCH', patch)),
   deleteCharacter: (id: string) => apiCall<void>(`/api/characters/${id}`, send('DELETE')),
+  duplicateCharacter: (id: string) =>
+    apiCall<CharacterResponse>(`/api/characters/${id}/duplicate`, send('POST')),
+  /** The Mestre hands it to a Jogador (or takes it for themselves). */
+  setOwner: (id: string, userId: string) =>
+    apiCall<CharacterResponse>(`/api/characters/${id}/owner`, send('POST', { userId })),
+  /** Puts it on its owner's portrait. */
+  putInPlay: (id: string) => apiCall<TableDetail>(`/api/characters/${id}/play`, send('POST')),
   uploadImage: (id: string, field: string, image: Blob) =>
     apiCall<CharacterResponse>(
       `/api/characters/${id}/portrait?field=${encodeURIComponent(field)}`,

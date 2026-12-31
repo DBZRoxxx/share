@@ -39,11 +39,8 @@ import { useCall } from '@/stores/call'
 import { usePortals } from '@/stores/portals'
 import { NewCharacterDialog } from '@/sheets/new-character'
 import { LobbyCharacters, useTableFichas } from '@/sheets/table-characters'
-import { useNav } from '@/stores/nav'
-import { useSheets } from '@/stores/sheets'
-import { useTableUi } from '@/stores/table-ui'
+import { openSheets, useTableUi } from '@/stores/table-ui'
 import { useTables } from '@/stores/tables'
-import { showAside } from './aside'
 import { sessionWhen } from './format'
 import { TableSettingsDialog } from './table-settings'
 import { TableStage } from './table-stage'
@@ -150,12 +147,7 @@ export function TableView({ portal, channel }: { portal: PortalSummary; channel:
         table={detail}
         open={creating}
         onClose={() => useTableUi.getState().setCreating(null)}
-        onCreated={(id) => {
-          if (!playing) return useNav.getState().openCharacter(id)
-          // At the mesa: beside the map, without leaving it.
-          useSheets.getState().openDrawer(channel.id, id)
-          showAside(channel.id, 'sheet')
-        }}
+        onCreated={(id) => openSheets(channel.id, id)}
       />
     </>
   )

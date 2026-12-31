@@ -1,22 +1,24 @@
 import type { CharacterSummary } from '@share/shared/sheet'
-import { ArrowLeft, Heart } from 'lucide-react'
-import { TitleBar } from '@/components/title-bar'
+import { Heart } from 'lucide-react'
 import { NameAvatar } from '@/room/media-tile'
-import { CharacterSheet, StatusChip } from '@/sheets/character-sheet'
-import { useNav } from '@/stores/nav'
+import { openSheets } from '@/stores/table-ui'
+import { StatusChip } from './character-sheet'
 
 /** A character in a list: portrait, name, sheet, status and the seat bar. */
 export function CharacterCard({
   character: c,
   showOwner = false,
+  ofMestre = false,
 }: {
   character: CharacterSummary
   showOwner?: boolean
+  /** The Mestre's own need no approval. */
+  ofMestre?: boolean
 }) {
   return (
     <button
       type="button"
-      onClick={() => useNav.getState().openCharacter(c.id)}
+      onClick={() => openSheets(c.channelId, c.id)}
       className="border-border bg-surface hover:border-accent/60 hover:bg-surface-2 focus-visible:ring-accent flex flex-col gap-2 rounded-2xl border p-4 text-left transition-colors focus-visible:ring-2 focus-visible:outline-none"
     >
       <div className="flex items-center gap-3">
@@ -27,8 +29,8 @@ export function CharacterCard({
             {showOwner ? `${c.ownerName} · ` : ''}
             {c.templateName}
           </p>
+          {!ofMestre && <StatusChip status={c.status} className="mt-1 inline-block" />}
         </div>
-        <StatusChip status={c.status} />
       </div>
       {c.seat && c.seat.max > 0 && <SeatBar seat={c.seat} />}
     </button>
@@ -58,26 +60,6 @@ export function SeatBar({
       <span className="text-muted text-[11px] tabular-nums">
         {seat.value}/{seat.max}
       </span>
-    </div>
-  )
-}
-
-/** One character, full screen, with a way back. */
-export function CharacterScreen({ id }: { id: string }) {
-  const back = useNav((s) => (s.view.name === 'character' ? s.view.back : null))
-  const backLabel = back?.name === 'portal' ? 'Voltar à mesa' : 'Voltar'
-  return (
-    <div className="flex h-full flex-col">
-      <TitleBar>
-        <button
-          type="button"
-          onClick={() => useNav.getState().back()}
-          className="no-drag text-muted hover:bg-surface-2 hover:text-fg flex h-7 shrink-0 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold whitespace-nowrap"
-        >
-          <ArrowLeft className="size-4" /> {backLabel}
-        </button>
-      </TitleBar>
-      <CharacterSheet id={id} onDeleted={() => useNav.getState().back()} />
     </div>
   )
 }

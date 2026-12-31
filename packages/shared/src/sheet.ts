@@ -751,10 +751,19 @@ export const characterPatchSchema = z.object({
   data: z.record(z.string(), z.unknown()).optional(),
 })
 
+/** Characters a mesa holds, and how many of them a Jogador may make. */
+export const CHARACTERS_PER_TABLE_MAX = 200
+export const CHARACTERS_PER_PLAYER_MAX = 20
+
 export const characterCreateSchema = z.object({
   templateId: z.string().uuid(),
   name: characterNameSchema,
+  /** The Mestre makes it for this Jogador (themselves when absent). */
+  ownerId: z.string().uuid().optional(),
 })
+
+/** `POST /api/characters/<id>/owner`: the Mestre hands the character to someone. */
+export const characterOwnerSchema = z.object({ userId: z.string().uuid() })
 
 /** `POST /api/tables/<cid>/sheets`: a ready-made sheet, or `custom` for a blank page. */
 export const tableSheetAddSchema = z.object({ system: sheetSystemSchema })

@@ -1,6 +1,7 @@
 import { useCall } from '@/stores/call'
 import { useNav } from '@/stores/nav'
 import { useSheets } from '@/stores/sheets'
+import { useTableUi } from '@/stores/table-ui'
 import { useTables } from '@/stores/tables'
 import { useVtt } from '@/stores/vtt'
 import { useVttAssets } from '@/stores/vtt-assets'
@@ -16,7 +17,8 @@ function reloadSheets(channelId: string) {
 }
 
 /**
- * Catches up on the mesa on screen and the one in the call after realtime
+ * Catches up on the mesa on screen, the one in the call and the one with its
+ * sheets open after realtime
  * events may have been missed. The map's scenes and items catch up in
  * `useVtt.resync`, called with it.
  */
@@ -25,6 +27,7 @@ export function resyncTables() {
   const ids = new Set([
     view.name === 'portal' ? view.channelId : null,
     useCall.getState().target?.channelId,
+    useTableUi.getState().sheets?.channelId,
   ])
   for (const id of ids) {
     const table = id ? useTables.getState().details[id] : undefined

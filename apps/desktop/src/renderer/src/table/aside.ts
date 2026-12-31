@@ -2,7 +2,7 @@ import { useRoomUi } from '@/room/room-ui'
 import { useTableUi, type TableTab } from '@/stores/table-ui'
 
 /**
- * The mesa's side panel (Chat, Dados, Ficha), driven from the mesa itself and
+ * The mesa's side panel (Chat, Dados), driven from the mesa itself and
  * from the mesa's row in the sidebar. The music panel takes its place while open.
  */
 export function showAside(channelId: string, tab: TableTab) {

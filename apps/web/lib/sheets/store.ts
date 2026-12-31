@@ -1,4 +1,5 @@
 import {
+  CHARACTERS_PER_TABLE_MAX,
   type Character,
   type CharacterData,
   type CharacterSummary,
@@ -186,7 +187,7 @@ export async function characterSummaries(
     )
     .where(where)
     .orderBy(desc(characters.updatedAt))
-    .limit(200)
+    .limit(CHARACTERS_PER_TABLE_MAX)
   return rows.map((r) => {
     const { data: _data, ...rest } = toCharacter(r.character, r.ownerName)
     const layout = (r.publishedLayout ?? r.template.layout) as SheetLayout
