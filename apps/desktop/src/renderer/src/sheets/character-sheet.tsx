@@ -9,7 +9,19 @@ import {
   type SheetField,
   type SheetLayout,
 } from '@share/shared/sheet'
-import { Check, Loader2, MoreHorizontal, Send, Trash2, Undo2, X } from 'lucide-react'
+import type { TableDetail } from '@share/shared/table'
+import {
+  Check,
+  Copy,
+  Loader2,
+  MoreHorizontal,
+  Send,
+  Trash2,
+  Undo2,
+  UserRound,
+  UserRoundPlus,
+  X,
+} from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -28,6 +40,8 @@ import { cn } from '@/lib/utils'
 import { NameAvatar } from '@/room/media-tile'
 import { useAuth } from '@/stores/auth'
 import { useSheets } from '@/stores/sheets'
+import { openSheets } from '@/stores/table-ui'
+import { useTables } from '@/stores/tables'
 import { isFaithful, useSheetBackgrounds } from './backgrounds'
 import { sheetImage } from './sheet-image'
 import { boxStyle, FieldBody, SheetPaper } from './sheet-view'
@@ -61,17 +75,9 @@ export function StatusChip({ status, className }: { status: CharacterStatus; cla
 
 /**
  * A character (B11): header with status and approval, then the sheet itself,
- * filled in place. `compact` is the drawer at the mesa during a session.
+ * filled in place.
  */
-export function CharacterSheet({
-  id,
-  compact = false,
-  onDeleted,
-}: {
-  id: string
-  compact?: boolean
-  onDeleted?: () => void
-}) {
+export function CharacterSheet({ id, onDeleted }: { id: string; onDeleted?: () => void }) {
   const response = useSheets((s) => s.characters[id] ?? null)
   const [failed, setFailed] = useState(false)
   useEffect(() => {
@@ -94,23 +100,27 @@ export function CharacterSheet({
   }
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <CharacterHeader response={response} compact={compact} onDeleted={onDeleted} />
-      <SheetFill key={response.character.id} response={response} compact={compact} />
+      <CharacterHeader response={response} onDeleted={onDeleted} />
+      <SheetFill key={response.character.id} response={response} />
     </div>
   )
 }
 
 function CharacterHeader({
   response,
-  compact,
   onDeleted,
 }: {
   response: CharacterResponse
-  compact: boolean
   onDeleted?: () => void
 }) {
   const { character: c, template, isMestre } = response
   const isOwner = c.ownerId === useAuthId()
+  const table = useTables((s) => s.details[c.channelId] ?? null)
+  const owner = table?.members.find((m) => m.userId === c.ownerId) ?? null
+  // The Mestre's own characters need nobody's approval.
+  const ofMestre = owner?.tag === 'mestre'
+  const inPlay = owner?.characterId === c.id
+  const [handing, setHanding] = useState(false)
   const [busy, setBusy] = useState(false)
   const [returning, setReturning] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -125,6 +135,29 @@ function CharacterHeader({
       setBusy(false)
     }
   }
+  const duplicate = async () => {
+    setBusy(true)
+    try {
+      const copy = await sheetApi.duplicateCharacter(c.id)
+      const store = useSheets.getState()
+      store.setCharacter(copy)
+      await store.loadTableCharacters(c.channelId)
+      openSheets(c.channelId, copy.character.id)
+      toast(`${copy.character.name} foi criado.`)
+    } catch (e) {
+      toast.error(errorText(e, 'Não deu para duplicar a ficha.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const putInPlay = async () => {
+    try {
+      useTables.getState().set(await sheetApi.putInPlay(c.id))
+      toast(`${c.name} está em jogo.`)
+    } catch (e) {
+      toast.error(errorText(e))
+    }
+  }
   const remove = async () => {
     try {
       await sheetApi.deleteCharacter(c.id)
@@ -137,16 +170,11 @@ function CharacterHeader({
   }
 
   return (
-    <header
-      className={cn(
-        'border-border flex shrink-0 flex-col gap-2 border-b',
-        compact ? 'px-3 py-2' : 'px-6 py-3',
-      )}
-    >
+    <header className="border-border flex shrink-0 flex-col gap-2 border-b px-6 py-3">
       <div className="flex items-center gap-3">
-        <NameAvatar seed={c.id} name={c.name} size={compact ? 'sm' : 'md'} src={c.portraitUrl} />
+        <NameAvatar seed={c.id} name={c.name} size="md" src={c.portraitUrl} />
         <div className="min-w-0 flex-1">
-          {isOwner && !compact ? (
+          {isOwner || isMestre ? (
             <NameEditor response={response} />
           ) : (
             <p className="font-display truncate text-lg font-bold">{c.name}</p>
@@ -156,8 +184,16 @@ function CharacterHeader({
             {!isOwner && ` · de ${c.ownerName}`}
           </p>
         </div>
-        <StatusChip status={c.status} />
-        {isOwner && (c.status === 'draft' || c.status === 'returned') && (
+        {inPlay && (
+          <span
+            title="É o personagem no portrait"
+            className="bg-accent/15 text-accent rounded-full px-2 py-0.5 text-[10px] font-semibold tracking-wide whitespace-nowrap uppercase"
+          >
+            Em jogo
+          </span>
+        )}
+        {!ofMestre && <StatusChip status={c.status} />}
+        {isOwner && !ofMestre && (c.status === 'draft' || c.status === 'returned') && (
           <Button
             size="sm"
             variant="primary"
@@ -169,10 +205,10 @@ function CharacterHeader({
               )
             }
           >
-            <Send /> {compact ? 'Enviar' : 'Enviar para aprovação'}
+            <Send /> Enviar para aprovação
           </Button>
         )}
-        {isMestre && c.status === 'pending' && (
+        {isMestre && !ofMestre && c.status === 'pending' && (
           <>
             <Button
               size="sm"
@@ -189,18 +225,32 @@ function CharacterHeader({
             </Button>
           </>
         )}
-        {isOwner && (
+        {(isOwner || isMestre) && (
           <Menu>
             <MenuTrigger asChild>
               <button
                 type="button"
                 aria-label="Mais ações"
+                disabled={busy}
                 className="text-muted hover:bg-surface-2 hover:text-fg flex size-8 items-center justify-center rounded-lg"
               >
                 <MoreHorizontal className="size-4" />
               </button>
             </MenuTrigger>
             <MenuContent align="end">
+              {owner?.tag === 'jogador' && !inPlay && (
+                <MenuItem onSelect={() => void putInPlay()}>
+                  <UserRound /> Colocar em jogo
+                </MenuItem>
+              )}
+              {isMestre && (
+                <MenuItem onSelect={() => setHanding(true)}>
+                  <UserRoundPlus /> Passar para…
+                </MenuItem>
+              )}
+              <MenuItem onSelect={() => void duplicate()}>
+                <Copy /> Duplicar
+              </MenuItem>
               <MenuItem className="text-danger" onSelect={() => setConfirmDelete(true)}>
                 <Trash2 className="size-4" /> Apagar personagem
               </MenuItem>
@@ -219,6 +269,14 @@ function CharacterHeader({
           Com o Mestre para aprovação. Enquanto isso você já pode sentar à mesa e rolar.
         </p>
       )}
+      {table && (
+        <HandDialog
+          open={handing}
+          response={response}
+          table={table}
+          onClose={() => setHanding(false)}
+        />
+      )}
       <ReturnDialog
         open={returning}
         name={c.name}
@@ -234,7 +292,11 @@ function CharacterHeader({
         {confirmDelete && (
           <DialogContent
             title={`Apagar ${c.name}?`}
-            description="A ficha e tudo o que está nela somem. Não dá para desfazer."
+            description={
+              isOwner
+                ? 'A ficha e tudo o que está nela somem. Não dá para desfazer.'
+                : `A ficha é de ${c.ownerName}. Ela e tudo o que está nela somem para os dois. Não dá para desfazer.`
+            }
           >
             <div className="flex justify-end gap-2 px-6 pb-6">
               <Button variant="ghost" onClick={() => setConfirmDelete(false)}>
@@ -248,6 +310,76 @@ function CharacterHeader({
         )}
       </Dialog>
     </header>
+  )
+}
+
+/** The Mestre picks who the character goes to: a Jogador of the mesa, or back to themselves. */
+function HandDialog({
+  open,
+  response,
+  table,
+  onClose,
+}: {
+  open: boolean
+  response: CharacterResponse
+  table: TableDetail
+  onClose: () => void
+}) {
+  const c = response.character
+  const [busy, setBusy] = useState(false)
+  const people = table.members.filter(
+    (m) => m.userId !== c.ownerId && (m.tag === 'jogador' || m.userId === table.me?.userId),
+  )
+  const hand = async (userId: string, name: string) => {
+    setBusy(true)
+    try {
+      const store = useSheets.getState()
+      store.setCharacter(await sheetApi.setOwner(c.id, userId))
+      void store.loadTableCharacters(c.channelId)
+      void useTables.getState().load(c.channelId)
+      toast(
+        userId === table.me?.userId ? `${c.name} agora é seu.` : `${c.name} agora é de ${name}.`,
+      )
+      onClose()
+    } catch (e) {
+      toast.error(errorText(e, 'Não deu para passar a ficha.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      {open && (
+        <DialogContent
+          title={`Passar ${c.name} para…`}
+          description="A pessoa vê e edita a ficha, e move o token dela no mapa. Você continua vendo e editando."
+          className="w-[min(440px,calc(100vw-2rem))]"
+        >
+          <ul className="flex min-h-0 flex-col gap-1 overflow-y-auto px-4 pb-5">
+            {people.map((m) => (
+              <li key={m.userId}>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void hand(m.userId, m.nickname)}
+                  className="hover:bg-surface-2 flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left disabled:opacity-50"
+                >
+                  <NameAvatar seed={m.userId} name={m.nickname} size="sm" src={m.avatarUrl} />
+                  <span className="min-w-0 flex-1 truncate text-sm font-medium">
+                    {m.userId === table.me?.userId ? 'Você (Mestre)' : m.nickname}
+                  </span>
+                </button>
+              </li>
+            ))}
+            {!people.length && (
+              <p className="text-muted px-2 text-sm">
+                A mesa ainda não tem Jogadores. Dê a tag de Jogador a alguém em Configurar a mesa.
+              </p>
+            )}
+          </ul>
+        </DialogContent>
+      )}
+    </Dialog>
   )
 }
 
@@ -334,7 +466,7 @@ const SAVE_DELAY_MS = 600
  * The sheet, filled in place. Changes show at once and are saved in a batch a
  * moment later; what is still unsaved stays on top of what the server sends.
  */
-function SheetFill({ response, compact }: { response: CharacterResponse; compact: boolean }) {
+function SheetFill({ response }: { response: CharacterResponse }) {
   const { character: c, template, isMestre } = response
   const layout = template.layout as SheetLayout
   const faithful = isFaithful(template)
@@ -417,13 +549,10 @@ function SheetFill({ response, compact }: { response: CharacterResponse; compact
     }
   }
 
-  const { ref, scale } = useFitScale(layout.size.w, {
-    padding: compact ? 16 : 64,
-    max: compact ? 2.6 : 4,
-  })
+  const { ref, scale } = useFitScale(layout.size.w, { padding: 64, max: 4 })
   return (
     <div ref={ref} className="bg-bg min-h-0 flex-1 overflow-auto">
-      <div className={cn('flex flex-col items-center', compact ? 'gap-3 p-2' : 'gap-6 p-8')}>
+      <div className="flex flex-col items-center gap-6 p-8">
         {Array.from({ length: layout.pages }, (_, page) => (
           <SheetPaper
             key={page}

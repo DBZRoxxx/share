@@ -11,6 +11,7 @@ import { characters, sheetTemplates, tableSheets } from '@/db/schema'
 import { readBody } from '@/lib/portals/access'
 import { routeKit } from '@/lib/route-kit'
 import { notifyCharacter, notifyCharacterName } from '@/lib/sheets/notify'
+import { newStatus, playerAt, rosterProblem, settleInPlay } from '@/lib/sheets/roster'
 import { characterSummaries, publishedTemplate, toCharacter } from '@/lib/sheets/store'
 import { forbiddenAtTable, requireTable } from '@/lib/tables/access'
 
@@ -37,7 +38,7 @@ export async function GET(request: Request, { params }: Params) {
   })
 }
 
-/** Creates the caller's character from a published sheet (one per sheet at each mesa). */
+/** Creates a character from a published sheet: the caller's, or a Jogador's when the Mestre says so. */
 export async function POST(request: Request, { params }: Params) {
   const limited = kit.limit(request)
   if (limited) return limited
@@ -64,6 +65,16 @@ export async function POST(request: Request, { params }: Params) {
     )
     .limit(1)
   if (!row) return kit.json<ErrorResponse>({ error: 'Esta ficha não está publicada na mesa.' }, 400)
+  const isMestre = ctx.seat.tag === 'mestre'
+  let owner = { id: ctx.user.id, nickname: ctx.user.nickname }
+  if (body.ownerId && body.ownerId !== ctx.user.id) {
+    if (!isMestre) return forbiddenAtTable(kit.CORS, 'Só o Mestre cria fichas para os outros.')
+    const player = await playerAt(ctx.db, ctx.channel.id, body.ownerId)
+    if (!player) return kit.json<ErrorResponse>({ error: 'Escolha um Jogador da mesa.' }, 400)
+    owner = player
+  }
+  const full = await rosterProblem(ctx.db, ctx.channel.id, ctx.user.id, isMestre)
+  if (full) return kit.json<ErrorResponse>({ error: full }, 409)
   const template = publishedTemplate(row.template, row.link)
   const data = initialData(template.layout as SheetLayout)
   if (template.layout.fields.some((f) => f.key === 'nome' && f.type === 'text'))
@@ -74,25 +85,20 @@ export async function POST(request: Request, { params }: Params) {
     .values({
       channelId: ctx.channel.id,
       templateId: body.templateId,
-      ownerId: ctx.user.id,
+      ownerId: owner.id,
       name: body.name,
       data,
+      status: newStatus(isMestre),
     })
-    .onConflictDoNothing()
     .returning()
-  if (!created) {
-    return kit.json<ErrorResponse>(
-      { error: 'Você já tem um personagem com esta ficha nesta mesa.' },
-      409,
-    )
-  }
-  void notifyCharacter(ctx.db, created)
+  await settleInPlay(ctx.db, ctx.channel.id, owner.id, created!.id)
+  void notifyCharacter(ctx.db, created!)
   void notifyCharacterName(ctx.db, ctx.channel.id)
   return kit.json<CharacterResponse>(
     {
-      character: toCharacter(created, ctx.user.nickname),
+      character: toCharacter(created!, owner.nickname),
       template,
-      isMestre: ctx.seat.tag === 'mestre',
+      isMestre,
     },
     201,
   )

@@ -2,8 +2,9 @@ import { parseAuthLink, parseRoomInput } from '@share/shared'
 import { parseInviteInput } from '@share/shared/portal'
 import type { ResumeState } from '@shared/ipc'
 import { useEffect } from 'react'
-import { toast, Toaster } from 'sonner'
+import { toast } from 'sonner'
 import { CallHost } from '@/call/call-host'
+import { AppToaster } from '@/components/app-toaster'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { ScreenErrorBoundary } from '@/components/error-boundary'
 import { Logo } from '@/components/logo'
@@ -15,7 +16,6 @@ import { usePortalsLive } from '@/portal/live'
 import { PortalSwitcher } from '@/portal/portal-switcher'
 import { UserCardDialog } from '@/components/user-card'
 import { usePresenceBeat } from '@/social/presence'
-import { CharacterScreen } from '@/screens/characters'
 import { CompleteProfileScreen } from '@/screens/complete-profile'
 import { FriendsScreen } from '@/screens/friends'
 import { InviteScreen } from '@/screens/invite'
@@ -26,6 +26,7 @@ import { HomeScreen } from '@/screens/home'
 import { SheetEditorScreen } from '@/sheets/sheet-editor'
 import { SheetImportScreen } from '@/sheets/import-pdf'
 import { SheetReviewScreen } from '@/sheets/import-review'
+import { SheetsWindow } from '@/sheets/sheets-window'
 import { AdminGamesDialog } from '@/room/admin-games-dialog'
 import { SettingsDialog } from '@/room/settings-dialog'
 import { useAuth } from '@/stores/auth'
@@ -190,8 +191,6 @@ export function App() {
             <NewPortalScreen />
           ) : view.name === 'friends' ? (
             <FriendsScreen userId={view.userId} requests={!!view.requests} />
-          ) : view.name === 'character' ? (
-            <CharacterScreen key={view.id} id={view.id} />
           ) : view.name === 'sheetEditor' ? (
             <SheetEditorScreen
               key={view.templateId}
@@ -218,18 +217,8 @@ export function App() {
       <SettingsDialog />
       <AdminGamesDialog />
       <ConfirmDialog />
-      <Toaster
-        theme="dark"
-        position="top-center"
-        offset={52}
-        toastOptions={{
-          classNames: {
-            toast: '!bg-surface-2 !border-border !text-fg !rounded-xl',
-            description: '!text-muted',
-            actionButton: '!bg-accent !text-accent-fg',
-          },
-        }}
-      />
+      <SheetsWindow />
+      <AppToaster />
     </TooltipProvider>
   )
 }

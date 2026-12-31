@@ -17,13 +17,13 @@ import { tableApi } from '@/lib/table-api'
 import { useSortable } from '@/lib/use-sortable'
 import { cn } from '@/lib/utils'
 import { displayName, MediaTile, NameAvatar } from '@/room/media-tile'
-import { SeatBar } from '@/screens/characters'
-import type { useSeatBars } from '@/sheets/table-characters'
+import { SeatBar } from '@/sheets/character-card'
+import type { SeatBarInfo } from '@/sheets/sheet-list'
 import { useIsolatedIds, useIsolation, useMutedByMe } from '@/stores/isolation'
 import { useTables } from '@/stores/tables'
 import { NotesStack } from './notes'
 
-type SeatBars = ReturnType<typeof useSeatBars>
+type SeatBars = Map<string, SeatBarInfo>
 
 /** What is in the spotlight (the middle of the mesa): someone's camera or shared screen. */
 export interface Spot {
@@ -92,7 +92,7 @@ export function AroundTable({
     participant: online.get(member.userId) ?? null,
     track: tracks.get(member.userId) ?? null,
     screen: online.has(member.userId) ? (screens.get(member.userId) ?? null) : null,
-    bar: bars.get(member.userId) ?? null,
+    bar: member.tag === 'mestre' ? null : (bars.get(member.userId) ?? null),
     isolated: isolated.has(member.userId),
     spot: spot?.identity === member.userId ? spot.source : null,
     onSpot: (source) => onSpot({ identity: member.userId, source }),
@@ -236,7 +236,8 @@ type SeatProps = {
   participant: Participant | null
   track: TrackReferenceOrPlaceholder | null
   screen: TrackReferenceOrPlaceholder | null
-  bar: ReturnType<SeatBars['get']> | null
+  /** Their character's life; never one for the Mestre. */
+  bar: SeatBarInfo | null
   /** Muted by the Mestre: hears only the other muted Jogadores. */
   isolated: boolean
   /** Which of this person's tiles is in the spotlight. */

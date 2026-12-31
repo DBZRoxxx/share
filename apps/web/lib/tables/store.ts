@@ -6,7 +6,7 @@ import {
   type TableSeat,
   type TableSummary,
 } from '@share/shared/table'
-import { and, desc, eq, inArray } from 'drizzle-orm'
+import { and, asc, eq, inArray } from 'drizzle-orm'
 import type { Db } from '@/db'
 import {
   characters,
@@ -18,6 +18,7 @@ import {
   type TableRow,
 } from '@/db/schema'
 import { getRedis } from '@/lib/chat-db'
+import { inPlayId } from '@/lib/sheets/in-play'
 import { getPresence } from '@/lib/social/presence'
 
 /** A scheduled session stays up until 12 hours after its time, then is past. */
@@ -59,16 +60,17 @@ export async function tableDetail(
         tag: tableMembers.tag,
         admin: tableMembers.admin,
         seat: tableMembers.seat,
+        characterId: tableMembers.characterId,
       })
       .from(tableMembers)
       .innerJoin(users, eq(users.id, tableMembers.userId))
       .where(eq(tableMembers.channelId, channel.id)),
     // Only names: the sheets themselves stay private to their owner and the Mestre.
     db
-      .select({ ownerId: characters.ownerId, name: characters.name })
+      .select({ id: characters.id, ownerId: characters.ownerId, name: characters.name })
       .from(characters)
       .where(eq(characters.channelId, channel.id))
-      .orderBy(desc(characters.updatedAt)),
+      .orderBy(asc(characters.createdAt)),
     table.nextSessionAt
       ? db
           .select({ userId: tableRsvps.userId, answer: tableRsvps.answer })
@@ -89,14 +91,22 @@ export async function tableDetail(
       ).catch(() => new Map())
     : new Map()
   const order = { mestre: 0, jogador: 1, espectador: 2 } as const
-  const characterOf = new Map<string, string>()
-  for (const c of characterRows) if (!characterOf.has(c.ownerId)) characterOf.set(c.ownerId, c.name)
   const members: TableMember[] = rows
-    .map((r) => ({
-      ...r,
-      status: effectivePresence(r.status, live.get(r.userId) ?? null).status,
-      characterName: characterOf.get(r.userId) ?? null,
-    }))
+    .map((r) => {
+      // The Mestre plays everyone else: the names of their characters are not
+      // for the players to read.
+      const own = r.tag === 'mestre' ? [] : characterRows.filter((c) => c.ownerId === r.userId)
+      const characterId = inPlayId(
+        r.characterId,
+        own.map((c) => c.id),
+      )
+      return {
+        ...r,
+        status: effectivePresence(r.status, live.get(r.userId) ?? null).status,
+        characterId,
+        characterName: own.find((c) => c.id === characterId)?.name ?? null,
+      }
+    })
     .sort((a, b) => order[a.tag] - order[b.tag] || a.nickname.localeCompare(b.nickname))
   const mine = members.find((m) => m.userId === me)
   const nextAt = upcoming(table.nextSessionAt)

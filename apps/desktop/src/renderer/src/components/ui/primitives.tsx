@@ -13,6 +13,7 @@ import {
 } from 'radix-ui'
 import type { ComponentProps, ReactNode } from 'react'
 import { cn } from '@/lib/utils'
+import { usePortalContainer } from './portal-container'
 
 /* -------------------------------- Tooltip -------------------------------- */
 
@@ -29,10 +30,11 @@ export function Tooltip({
   side?: 'top' | 'bottom' | 'left' | 'right'
   children: ReactNode
 }) {
+  const container = usePortalContainer()
   return (
     <TooltipPrimitive.Root>
       <TooltipPrimitive.Trigger asChild>{children}</TooltipPrimitive.Trigger>
-      <TooltipPrimitive.Portal>
+      <TooltipPrimitive.Portal container={container}>
         <TooltipPrimitive.Content
           side={side}
           sideOffset={8}
@@ -60,6 +62,21 @@ export const Dialog = DialogPrimitive.Root
 export const DialogTrigger = DialogPrimitive.Trigger
 export const DialogClose = DialogPrimitive.Close
 
+/**
+ * Gives the focus to the `autoFocus` field when Radix would not: over another
+ * dialog, which takes it back while this one opens, and in a separate window,
+ * whose focus Radix does not see.
+ */
+function focusOnOpen(event: Event) {
+  const content = event.target as HTMLElement
+  const { ownerDocument } = content
+  const field = content.querySelector<HTMLElement>('[data-autofocus]')
+  if (!field && ownerDocument === document) return
+  event.preventDefault()
+  if (field) field.focus()
+  else if (!content.contains(ownerDocument.activeElement)) content.focus()
+}
+
 export function DialogContent({
   title,
   description,
@@ -73,6 +90,7 @@ export function DialogContent({
   /** The content draws its own title bar and close button; title and description stay for screen readers. */
   hideHeader?: boolean
 }) {
+  const container = usePortalContainer()
   const header = hideHeader ? (
     <>
       <DialogPrimitive.Title className="sr-only">{title}</DialogPrimitive.Title>
@@ -101,9 +119,10 @@ export function DialogContent({
     </div>
   )
   return (
-    <DialogPrimitive.Portal>
+    <DialogPrimitive.Portal container={container}>
       <DialogPrimitive.Overlay className="animate-fade-in fixed inset-0 z-40 bg-black/60 backdrop-blur-sm" />
       <DialogPrimitive.Content
+        onOpenAutoFocus={focusOnOpen}
         className={cn(
           'animate-scale-in border-border bg-surface fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100vh-4rem)] w-[min(560px,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col rounded-2xl border shadow-2xl outline-none',
           className,
@@ -141,6 +160,7 @@ export function Select({
   disabled?: boolean
   'aria-label'?: string
 }) {
+  const container = usePortalContainer()
   return (
     <SelectPrimitive.Root value={value} onValueChange={onValueChange} disabled={disabled}>
       <SelectPrimitive.Trigger
@@ -157,7 +177,7 @@ export function Select({
           <ChevronDown className="text-muted size-4" />
         </SelectPrimitive.Icon>
       </SelectPrimitive.Trigger>
-      <SelectPrimitive.Portal>
+      <SelectPrimitive.Portal container={container}>
         <SelectPrimitive.Content
           position="popper"
           sideOffset={6}
@@ -233,8 +253,9 @@ export function PopoverContent({
   sideOffset = 8,
   ...props
 }: ComponentProps<typeof PopoverPrimitive.Content>) {
+  const container = usePortalContainer()
   return (
-    <PopoverPrimitive.Portal>
+    <PopoverPrimitive.Portal container={container}>
       <PopoverPrimitive.Content
         sideOffset={sideOffset}
         collisionPadding={12}
@@ -258,8 +279,9 @@ export function HoverCardContent({
   sideOffset = 8,
   ...props
 }: ComponentProps<typeof HoverCardPrimitive.Content>) {
+  const container = usePortalContainer()
   return (
-    <HoverCardPrimitive.Portal>
+    <HoverCardPrimitive.Portal container={container}>
       <HoverCardPrimitive.Content
         sideOffset={sideOffset}
         collisionPadding={12}
@@ -305,8 +327,9 @@ export const Menu = MenuPrimitive.Root
 export const MenuTrigger = MenuPrimitive.Trigger
 
 export function MenuContent({ className, ...props }: ComponentProps<typeof MenuPrimitive.Content>) {
+  const container = usePortalContainer()
   return (
-    <MenuPrimitive.Portal>
+    <MenuPrimitive.Portal container={container}>
       <MenuPrimitive.Content
         sideOffset={8}
         className={cn(
@@ -378,8 +401,9 @@ export function ContextMenuContent({
   className,
   ...props
 }: ComponentProps<typeof ContextMenuPrimitive.Content>) {
+  const container = usePortalContainer()
   return (
-    <ContextMenuPrimitive.Portal>
+    <ContextMenuPrimitive.Portal container={container}>
       <ContextMenuPrimitive.Content
         className={cn(
           'animate-fade-in border-border bg-surface-2 z-50 min-w-56 rounded-xl border p-1 shadow-xl',
@@ -466,6 +490,7 @@ export function Field({
 export function Input({ className, ...props }: ComponentProps<'input'>) {
   return (
     <input
+      data-autofocus={props.autoFocus || undefined}
       className={cn(
         'border-border bg-surface-2 text-fg placeholder:text-muted hover:border-surface-3 focus:border-accent focus:ring-accent/30 h-10 w-full rounded-xl border px-3 text-sm outline-none focus:ring-2',
         className,

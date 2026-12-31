@@ -36,10 +36,10 @@ import { useRoomUi } from '@/room/room-ui'
 import { MusicButton } from '@/room/stage'
 import type {} from '@/room/screen-share'
 import { WatchPartyPanel } from '@/music/watch-party-panel'
-import { SessionSheet, useSeatBars, useSheetEntry } from '@/sheets/table-characters'
+import { useSeatBars, useSheetEntry } from '@/sheets/table-characters'
 import { useCall } from '@/stores/call'
 import { useIsolatedIds } from '@/stores/isolation'
-import { useTableUi } from '@/stores/table-ui'
+import { openSheets, useTableUi } from '@/stores/table-ui'
 import { VttBoard } from '@/vtt/vtt-board'
 import { hideAside, showAside, useAsideTab } from './aside'
 import { DicePanel } from './dice-panel'
@@ -76,22 +76,21 @@ export function TableStage({
     [screenTracks],
   )
   const showCallPanel = useRoomUi((s) => s.musicOpen)
-  const bars = useSeatBars(id)
+  const bars = useSeatBars(table)
   const full = useTableUi((s) => s.fullscreen)
   useWindowFullscreen(full)
-  // Tavernly's chat, dice and sheets stay next to the map.
-  const shown = useAsideTab(id)
+  // Tavernly's chat and dice stay next to the map; the sheets open in their window.
+  const tab = useAsideTab(id)
   const entry = useSheetEntry(table)
-  // Espectadores have no sheet (someone may have just lost their seat).
-  const tab = shown === 'sheet' && !entry ? 'chat' : shown
+  const sheetsOpen = useTableUi((s) => s.sheets?.channelId === id)
   const toggleChat = () => (tab === 'chat' ? hideAside(id) : showAside(id, 'chat'))
   const sheet: SheetButtonProps | null = entry && {
     label: entry.label,
     create: entry.create,
-    open: tab === 'sheet',
+    open: sheetsOpen,
     onClick: () => {
       if (entry.create) useTableUi.getState().setCreating(id)
-      else showAside(id, tab === 'sheet' ? 'chat' : 'sheet')
+      else openSheets(id)
     },
   }
   // The spotlight: a camera or a shared screen in the middle, instead of Foundry.
@@ -116,29 +115,36 @@ export function TableStage({
   const panel = showCallPanel ? (
     <WatchPartyPanel className="m-2 ml-0" />
   ) : tab ? (
-    <aside
-      className={cn(
-        'border-border bg-surface flex shrink-0 flex-col border-l transition-[width]',
-        tab === 'sheet' ? 'w-[440px]' : 'w-80',
-      )}
-    >
+    <aside className="border-border bg-surface flex w-80 shrink-0 flex-col border-l">
       <div className="m-3 mb-2 flex items-center gap-1">
-        <div className="bg-surface-2 flex flex-1 rounded-xl p-1" role="tablist">
-          {(entry ? (['chat', 'dice', 'sheet'] as const) : (['chat', 'dice'] as const)).map((t) => (
+        <div className="bg-surface-2 flex flex-1 rounded-xl p-1">
+          <div className="flex flex-[2]" role="tablist">
+            {(['chat', 'dice'] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                role="tab"
+                aria-selected={tab === t}
+                onClick={() => showAside(id, t)}
+                className={cn(
+                  'flex-1 rounded-lg py-1.5 text-sm font-medium',
+                  tab === t ? 'bg-surface-3 text-fg' : 'text-muted hover:text-fg',
+                )}
+              >
+                {t === 'chat' ? 'Chat' : 'Dados'}
+              </button>
+            ))}
+          </div>
+          {sheet && (
             <button
-              key={t}
               type="button"
-              role="tab"
-              aria-selected={tab === t}
-              onClick={() => showAside(id, t)}
-              className={cn(
-                'flex-1 rounded-lg py-1.5 text-sm font-medium',
-                tab === t ? 'bg-surface-3 text-fg' : 'text-muted hover:text-fg',
-              )}
+              title={`${sheet.label} (abre em uma janela)`}
+              onClick={sheet.onClick}
+              className="text-muted hover:text-fg flex-1 rounded-lg py-1.5 text-sm font-medium"
             >
-              {t === 'chat' ? 'Chat' : t === 'dice' ? 'Dados' : 'Ficha'}
+              {table.me?.tag === 'mestre' ? 'Fichas' : 'Ficha'}
             </button>
-          ))}
+          )}
         </div>
         <button
           type="button"
@@ -153,10 +159,8 @@ export function TableStage({
         <ChatProvider value={chat}>
           <ChatPanel />
         </ChatProvider>
-      ) : tab === 'dice' ? (
-        <DicePanel table={table} />
       ) : (
-        <SessionSheet table={table} />
+        <DicePanel table={table} />
       )}
     </aside>
   ) : null

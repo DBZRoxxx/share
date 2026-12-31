@@ -70,3 +70,7 @@ export function seatBar(layout: SheetLayout, data: CharacterData): CharacterSumm
     return null
   }
 }
+
+/** An image uploaded to a character (its own file in the public Blob store). */
+export const isCharacterImage = (value: unknown): value is string =>
+  typeof value === 'string' && value.includes('.public.blob.vercel-storage.com/characters/')

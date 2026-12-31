@@ -16,9 +16,7 @@ export type View =
    * Solicitações (friend and message requests).
    */
   | { name: 'friends'; userId: string | null; requests?: boolean }
-  /** One character's sheet; `back` is the screen it was opened from. */
-  | { name: 'character'; id: string; back: View }
-  /** The sheet editor (B13) for a template of a mesa. */
+  /** The sheet editor (B13) for a template of a mesa; `back` is the screen it was opened from. */
   | { name: 'sheetEditor'; templateId: string; channelId: string; back: View }
   /** Importing a sheet from a PDF into a mesa (B14). */
   | { name: 'sheetImport'; channelId: string; back: View }
@@ -50,13 +48,11 @@ interface NavState {
   openInvite: (code: string) => void
   openFriends: (userId?: string | null) => void
   openRequests: () => void
-  /** Opens a character, coming back to the current screen. */
-  openCharacter: (id: string) => void
   openSheetEditor: (templateId: string, channelId: string) => void
   openSheetImport: (channelId: string) => void
   /** Opens the review of an imported sheet; from the import, it takes its place. */
   openSheetReview: (templateId: string, channelId: string) => void
-  /** Goes back from a character or the editor. */
+  /** Goes back from the sheet editor, import or review. */
   back: () => void
 }
 
@@ -82,7 +78,6 @@ export const useNav = create<NavState>()((set, get) => ({
   openInvite: (code) => set({ view: { name: 'invite', code } }),
   openFriends: (userId) => set({ view: { name: 'friends', userId: userId ?? null } }),
   openRequests: () => set({ view: { name: 'friends', userId: null, requests: true } }),
-  openCharacter: (id) => set((s) => ({ view: { name: 'character', id, back: s.view } })),
   openSheetEditor: (templateId, channelId) =>
     set((s) => ({ view: { name: 'sheetEditor', templateId, channelId, back: s.view } })),
   openSheetImport: (channelId) =>

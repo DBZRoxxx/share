@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { PortalContainer } from '@/components/ui/portal-container'
 
 /** Copies the app's CSS into a pop-out document so Tailwind classes work there. */
 function copyStyles(target: Document) {
@@ -8,6 +9,10 @@ function copyStyles(target: Document) {
       const css = Array.from(sheet.cssRules)
         .map((r) => r.cssText)
         .join('\n')
+        // Fonts and images are relative to the CSS file they came from.
+        .replace(/url\("(?![a-z]+:|#)([^"]+)"\)/gi, (_, path: string) => {
+          return `url("${new URL(path, sheet.href ?? document.baseURI).href}")`
+        })
       const style = target.createElement('style')
       style.textContent = css
       target.head.appendChild(style)
@@ -25,11 +30,14 @@ function copyStyles(target: Document) {
 export function PopoutWindow({
   id,
   title,
+  raise = 0,
   onClose,
   children,
 }: {
   id: string
   title: string
+  /** Changing it brings the window to the front. */
+  raise?: number
   onClose: () => void
   children: ReactNode
 }) {
@@ -61,7 +69,11 @@ export function PopoutWindow({
 
     const handleUnload = () => onClose()
     win.addEventListener('pagehide', handleUnload)
+    // The app reloading (an interface update) leaves nobody to draw in it.
+    const closeWithApp = () => win.close()
+    window.addEventListener('pagehide', closeWithApp)
     return () => {
+      window.removeEventListener('pagehide', closeWithApp)
       win.removeEventListener('pagehide', handleUnload)
       winRef.current = null
       win.close()
@@ -74,5 +86,14 @@ export function PopoutWindow({
     if (winRef.current) winRef.current.document.title = title
   }, [container, title])
 
-  return container ? createPortal(children, container) : null
+  useEffect(() => {
+    winRef.current?.focus()
+  }, [raise])
+
+  return container
+    ? createPortal(
+        <PortalContainer.Provider value={container}>{children}</PortalContainer.Provider>,
+        container,
+      )
+    : null
 }

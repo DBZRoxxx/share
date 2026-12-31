@@ -16,6 +16,7 @@ import {
   timestamp,
   uniqueIndex,
   uuid,
+  type AnyPgColumn,
 } from 'drizzle-orm/pg-core'
 
 /**
@@ -531,6 +532,13 @@ export const tableMembers = pgTable(
      * reconnections so cameras never move; null for the Mestre and Espectadores.
      */
     seat: integer('seat'),
+    /**
+     * Their character in play, the one on their portrait. Null: none chosen
+     * (the oldest they have, see lib/sheets/in-play.ts).
+     */
+    characterId: uuid('character_id').references((): AnyPgColumn => characters.id, {
+      onDelete: 'set null',
+    }),
     joinedAt: timestamp('joined_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -680,7 +688,7 @@ export const characters = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
-    uniqueIndex('characters_one_per_sheet').on(t.channelId, t.templateId, t.ownerId),
+    index('characters_channel_owner').on(t.channelId, t.ownerId),
     index('characters_owner').on(t.ownerId),
     check('characters_name', sql`char_length(${t.name}) between 1 and 60`),
     check(
