@@ -251,7 +251,8 @@ function CallSession({
   useProfileSync(room)
   useShortcuts(controller)
   useChatTransport(room, target.roomId, chatSeed)
-  useMusicTransport(room, target.roomId, musicSeed, onMusicCarry)
+  const tableId = target.channelKind === 'table' ? target.channelId : null
+  useMusicTransport(room, target.roomId, tableId, musicSeed, onMusicCarry)
   useSoundboardTransport(room, target.portalId)
   useSoundHotkeys(target.portalId)
   useResumeProvider(target, room, controller)
@@ -259,7 +260,7 @@ function CallSession({
   useSpeakingWatcher(room)
   useVoiceStateAnnounce(target, room)
   useStreamThumbnails(target, room)
-  useTableIsolation(room, target.channelKind === 'table' ? target.channelId : null)
+  useTableIsolation(room, tableId)
 
   // Deafened from before (an earlier call, or the last time the app ran):
   // tell this one, after the announce above listens.

@@ -1,8 +1,15 @@
-import { parseMusicMessage, type MusicMatch, type QueueItem } from '@share/shared/music'
+import {
+  parseMusicMessage,
+  type MusicCommand,
+  type MusicMatch,
+  type QueueItem,
+} from '@share/shared/music'
 import type { Room } from 'livekit-client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { toast } from 'sonner'
 import { takeMusicSnapshot, useMusic } from './music-store'
-import { MusicSync, type MatchSongs } from './music-sync'
+import type { Controllers } from './music-control'
+import { ALONE_MS, MusicSync, type MatchSongs } from './music-sync'
 
 vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { error: vi.fn() }) }))
 
@@ -147,5 +154,102 @@ describe('looking up Spotify songs', () => {
     await flush()
     expect(room().queue.map((i) => i.title)).toEqual(['Song 2'])
     expect(room()).toMatchObject({ index: 0, playing: true })
+  })
+})
+
+describe('at a mesa', () => {
+  let sync: MusicSync
+  let lk: Room
+  let who: Controllers
+  const ready = (n: number) => ({ ...song(n), addedBy: 'mestre', videoId: videoId(n) })
+  const start = (controllers: Controllers, others: string[] = ['mestre', 'ana']) => {
+    who = controllers
+    lk = fakeRoom()
+    for (const id of others) lk.remoteParticipants.set(id, {} as never)
+    sync = new MusicSync(lk, find, () => who)
+    sync.start()
+  }
+  /** Someone else's command arrives. */
+  const from = async (identity: string, cmd: MusicCommand) => {
+    const handler = vi.mocked(lk.registerTextStreamHandler).mock.calls[0]![1]
+    const raw = JSON.stringify({ v: 1, t: 'cmd', cmd })
+    handler({ readAll: async () => raw } as never, { identity })
+    await flush()
+  }
+  /** This app hosts music the Mestre started. */
+  const playing = async () => {
+    await from('mestre', { op: 'add', items: [ready(1), ready(2)] })
+    expect(room()).toMatchObject({ host: 'me', playing: true })
+  }
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.mocked(toast).mockClear()
+    vi.mocked(toast.error).mockClear()
+    useMusic.getState().reset()
+  })
+  afterEach(() => {
+    sync.dispose()
+    vi.useRealTimers()
+  })
+
+  it('takes commands only from the Mestre', async () => {
+    start(['mestre'])
+    await from('ana', { op: 'add', items: [ready(1)] })
+    sync.command({ op: 'add', items: [ready(1)] })
+    expect(useMusic.getState().room).toBeNull()
+    await playing()
+    await from('ana', { op: 'clear' })
+    sync.command({ op: 'clear' })
+    expect(room().queue).toHaveLength(2)
+    await from('mestre', { op: 'pause', positionS: 3 })
+    expect(room().playing).toBe(false)
+    // Nobody is trusted until the mesa loads.
+    who = 'unknown'
+    await from('mestre', { op: 'clear' })
+    expect(room().queue).toHaveLength(2)
+  })
+
+  it('does not tell the others what plays', async () => {
+    start(['mestre'])
+    await playing()
+    sync.failed(videoId(1), 'x')
+    expect(toast).not.toHaveBeenCalled()
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(room().index).toBe(1)
+  })
+
+  it('does as the Mestre says even when someone else hosts', async () => {
+    start(['mestre'])
+    await playing()
+    useMusic.setState({ room: { ...room(), host: 'ana' } })
+    await from('mestre', { op: 'pause', positionS: 3 })
+    expect(room()).toMatchObject({ host: 'me', playing: false })
+  })
+
+  it('pauses after two minutes without a Mestre, not before', async () => {
+    start(['mestre'])
+    await playing()
+    lk.remoteParticipants.delete('mestre')
+    await vi.advanceTimersByTimeAsync(ALONE_MS - 10_000)
+    expect(room().playing).toBe(true)
+    // A short drop does not count.
+    lk.remoteParticipants.set('mestre', {} as never)
+    await vi.advanceTimersByTimeAsync(6_000)
+    lk.remoteParticipants.delete('mestre')
+    await vi.advanceTimersByTimeAsync(ALONE_MS - 10_000)
+    expect(room().playing).toBe(true)
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(room()).toMatchObject({ playing: false })
+    expect(room().queue).toHaveLength(2)
+  })
+
+  it('changes nothing in voice channels', async () => {
+    start('everyone', ['ana'])
+    await from('ana', { op: 'add', items: [{ ...ready(1), addedBy: 'ana', durationS: 0 }] })
+    expect(toast).toHaveBeenCalledOnce()
+    await vi.advanceTimersByTimeAsync(ALONE_MS * 2)
+    expect(room().playing).toBe(true)
+    sync.command({ op: 'clear' })
+    expect(room().queue).toEqual([])
   })
 })

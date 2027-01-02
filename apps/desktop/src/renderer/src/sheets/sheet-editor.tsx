@@ -7,12 +7,15 @@ import {
   FIELD_TYPES,
   fieldKeys,
   initialData,
+  isInventory,
   KEY_PATTERN,
   layoutProblem,
   LIST_COLUMNS_MAX,
   LIST_ROWS_MAX,
   LIST_TEXT_MAX,
   listColumns,
+  QUANTITY_COLUMN,
+  rowsMax,
   SHEET_FIELDS_MAX,
   SHEET_PAGES_MAX,
   SHEET_SIZES,
@@ -68,8 +71,13 @@ import { isFaithful, useSheetBackgrounds } from './backgrounds'
 import { sheetImage } from './sheet-image'
 import { BAR_COLOR, boxStyle, FieldBody, SheetPaper, textPx } from './sheet-view'
 
+/** What the palette offers: the field types, and the list that is an inventory. */
+type PaletteType = FieldType | 'inventory'
+const PALETTE: PaletteType[] = FIELD_TYPES.flatMap((t) => (t === 'list' ? [t, 'inventory'] : [t]))
+const LABEL: Record<PaletteType, string> = { ...FIELD_LABEL, inventory: 'Inventário' }
+
 /** What each type is for, in the palette. */
-const HINT: Record<FieldType, string> = {
+const HINT: Record<PaletteType, string> = {
   title: 'Cabeçalho de seção',
   text: 'Uma linha: nome, classe…',
   longtext: 'Parágrafos: história, notas',
@@ -78,11 +86,12 @@ const HINT: Record<FieldType, string> = {
   resource: 'Vida, mana: atual / máximo',
   checkboxes: 'Treino, testes contra morte',
   select: 'Uma opção de uma lista',
-  list: 'Linhas: ataques, itens',
+  list: 'Linhas: ataques, magias',
+  inventory: 'Itens com imagem e quantidade',
   roll: 'Rola dados com a ficha',
   image: 'Retrato',
 }
-const GLYPH: Record<FieldType, string> = {
+const GLYPH: Record<PaletteType, string> = {
   title: 'T',
   text: 'Aa',
   longtext: '¶',
@@ -92,13 +101,20 @@ const GLYPH: Record<FieldType, string> = {
   checkboxes: '☐',
   select: '▾',
   list: '≡',
+  inventory: '▤',
   roll: 'd20',
   image: '▣',
 }
 
 /** A new field of a type, `w` × `h` mm, centred on (cx, cy). */
-function newField(type: FieldType, key: string, page: number, cx: number, cy: number): SheetField {
-  const size: Record<FieldType, [number, number]> = {
+function newField(
+  type: PaletteType,
+  key: string,
+  page: number,
+  cx: number,
+  cy: number,
+): SheetField {
+  const size: Record<PaletteType, [number, number]> = {
     title: [80, 7],
     text: [60, 11],
     longtext: [90, 40],
@@ -108,6 +124,7 @@ function newField(type: FieldType, key: string, page: number, cx: number, cy: nu
     checkboxes: [30, 6],
     select: [40, 11],
     list: [90, 30],
+    inventory: [90, 60],
     roll: [60, 7],
     image: [35, 35],
   }
@@ -116,7 +133,7 @@ function newField(type: FieldType, key: string, page: number, cx: number, cy: nu
     // Not the key: a renamed field frees its key for the next one, but keeps its id.
     id: crypto.randomUUID(),
     key,
-    label: type === 'roll' ? 'Rolagem' : FIELD_LABEL[type],
+    label: type === 'roll' ? 'Rolagem' : LABEL[type],
     page,
     x: Math.max(0, Math.round(cx - w / 2)),
     y: Math.max(0, Math.round(cy - h / 2)),
@@ -131,6 +148,16 @@ function newField(type: FieldType, key: string, page: number, cx: number, cy: nu
       return { ...base, type, options: [{ label: 'Opção 1' }, { label: 'Opção 2' }] }
     case 'list':
       return { ...base, type, rows: 4 }
+    case 'inventory':
+      return {
+        ...base,
+        type: 'list',
+        rows: 4,
+        dynamic: true,
+        inventory: true,
+        nameLabel: 'Item',
+        columns: [{ key: QUANTITY_COLUMN, label: 'Qtd', type: 'number' }],
+      }
     case 'roll':
       return { ...base, type, roll: '1d20' }
     case 'number':
@@ -326,14 +353,14 @@ function Editor({
     },
     [layout, setLayout],
   )
-  const addField = (type: FieldType, cx?: number, cy?: number) => {
+  const addField = (type: PaletteType, cx?: number, cy?: number) => {
     if (layout.fields.length >= SHEET_FIELDS_MAX) {
       toast.error(`Uma ficha tem até ${SHEET_FIELDS_MAX} campos.`)
       return
     }
     const f = newField(
       type,
-      freeKey(layout, type),
+      freeKey(layout, type === 'inventory' ? 'inventario' : type),
       page,
       cx ?? layout.size.w / 2,
       cy ?? layout.size.h / 3,
@@ -566,13 +593,13 @@ function Editor({
 
 const DRAG_TYPE = 'application/x-share-field'
 
-function Palette({ onAdd }: { onAdd: (type: FieldType) => void }) {
+function Palette({ onAdd }: { onAdd: (type: PaletteType) => void }) {
   return (
     <aside className="border-border bg-surface flex w-56 shrink-0 flex-col gap-1 overflow-y-auto border-r p-3">
       <p className="text-muted mb-1 text-[11px] font-semibold tracking-widest uppercase">
         Arraste para a folha
       </p>
-      {FIELD_TYPES.map((type) => (
+      {PALETTE.map((type) => (
         <button
           key={type}
           type="button"
@@ -589,7 +616,7 @@ function Palette({ onAdd }: { onAdd: (type: FieldType) => void }) {
             {GLYPH[type]}
           </span>
           <span className="min-w-0">
-            <span className="block truncate text-sm font-medium">{FIELD_LABEL[type]}</span>
+            <span className="block truncate text-sm font-medium">{LABEL[type]}</span>
             <span className="text-muted block truncate text-[11px]">{HINT[type]}</span>
           </span>
         </button>
@@ -748,7 +775,7 @@ function Canvas({
   selected: string[]
   onSelect: (ids: string[]) => void
   onLayout: (layout: SheetLayout, group?: 'always') => void
-  onDrop: (type: FieldType, x: number, y: number) => void
+  onDrop: (type: PaletteType, x: number, y: number) => void
 }) {
   const paper = useRef<HTMLDivElement>(null)
   const drag = useRef<{
@@ -859,7 +886,7 @@ function Canvas({
             }
           }}
           onDrop={(e) => {
-            const type = e.dataTransfer.getData(DRAG_TYPE) as FieldType
+            const type = e.dataTransfer.getData(DRAG_TYPE) as PaletteType
             if (!type || !paper.current) return
             e.preventDefault()
             const r = paper.current.getBoundingClientRect()
@@ -959,10 +986,14 @@ function PreviewPages({
     },
     [],
   )
+  const keep = async (file: File) => {
+    const url = URL.createObjectURL(await sheetImage(file))
+    pictures.current.push(url)
+    return url
+  }
   const tryImage = async (key: string, file: File) => {
     try {
-      const url = URL.createObjectURL(await sheetImage(file))
-      pictures.current.push(url)
+      const url = await keep(file)
       setData((d) => ({ ...d, [key]: url }))
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Não deu para abrir a imagem.')
@@ -995,6 +1026,7 @@ function PreviewPages({
                     handlers={{
                       editable: true,
                       onImage: (file) => tryImage(f.key, file),
+                      onItemImage: keep,
                       onChange: (v) =>
                         setData((d) => {
                           const next = { ...d }
@@ -1063,7 +1095,9 @@ function Properties({
   return (
     <div className="flex flex-col gap-4 p-4">
       <div className="flex items-center gap-2">
-        <p className="min-w-0 flex-1 truncate text-sm font-semibold">{FIELD_LABEL[f.type]}</p>
+        <p className="min-w-0 flex-1 truncate text-sm font-semibold">
+          {LABEL[isInventory(f) ? 'inventory' : f.type]}
+        </p>
         <Button size="icon-sm" variant="ghost" aria-label="Duplicar (Ctrl+D)" onClick={onDuplicate}>
           <Copy />
         </Button>
@@ -1419,63 +1453,74 @@ function ListRows({
   onChange: (patch: Partial<ListField>) => void
 }) {
   const { items, dynamic } = f
+  const inventory = isInventory(f)
   const columns = listColumns(f)
   /** Changes the columns; the first time, the plain number gets its heading. */
   const setColumns = (next: ListColumn[], patch: Partial<ListField> = {}) =>
     onChange({ nameLabel: f.nameLabel ?? 'Nome', columns: next, ...patch })
   return (
     <>
-      <label className="flex items-center justify-between gap-3 text-sm">
-        Linhas com nome e colunas
-        <Switch
-          checked={!!items || !!dynamic}
-          onCheckedChange={(on) =>
-            onChange(
-              on
-                ? {
-                    items: newItems(layout, f.rows),
-                    columns: [{ key: 'valor', label: 'Valor', type: 'number' }],
-                    nameLabel: 'Nome',
-                  }
-                : {
-                    items: undefined,
-                    dynamic: undefined,
-                    columns: undefined,
-                    nameLabel: undefined,
-                    sorted: undefined,
-                  },
-            )
-          }
-        />
-      </label>
+      {inventory ? (
+        <p className="text-muted text-xs">
+          Cada linha é um item, com imagem, nome e descrição (até {rowsMax(f)}). O jogador adiciona
+          e tira os dele, e você dá os da sua lista. A quantidade vai para a coluna de chave{' '}
+          {QUANTITY_COLUMN}.
+        </p>
+      ) : (
+        <label className="flex items-center justify-between gap-3 text-sm">
+          Linhas com nome e colunas
+          <Switch
+            checked={!!items || !!dynamic}
+            onCheckedChange={(on) =>
+              onChange(
+                on
+                  ? {
+                      items: newItems(layout, f.rows),
+                      columns: [{ key: 'valor', label: 'Valor', type: 'number' }],
+                      nameLabel: 'Nome',
+                    }
+                  : {
+                      items: undefined,
+                      dynamic: undefined,
+                      columns: undefined,
+                      nameLabel: undefined,
+                      sorted: undefined,
+                    },
+              )
+            }
+          />
+        </label>
+      )}
       {items || dynamic ? (
         <>
-          <div>
-            <label className="flex items-center justify-between gap-3 text-sm">
-              O jogador adiciona as linhas
-              <Switch
-                checked={!!dynamic}
-                onCheckedChange={(on) =>
-                  onChange(
-                    on
-                      ? {
-                          dynamic: true,
-                          items: undefined,
-                          // A list from before columns: its number gets a heading now.
-                          columns: f.columns ?? columns.map((c) => ({ ...c, label: 'Valor' })),
-                          nameLabel: f.nameLabel ?? 'Nome',
-                        }
-                      : { dynamic: undefined, items: newItems(layout, f.rows) },
-                  )
-                }
-              />
-            </label>
-            <p className="text-muted mt-1 text-xs">
-              {dynamic
-                ? `A lista começa vazia, e um + abaixo da última linha adiciona outra (até ${LIST_ROWS_MAX}). O jogador dá os nomes e preenche as colunas.`
-                : 'Ligado, você define só as colunas. As linhas abaixo deixam de existir.'}
-            </p>
-          </div>
+          {!inventory && (
+            <div>
+              <label className="flex items-center justify-between gap-3 text-sm">
+                O jogador adiciona as linhas
+                <Switch
+                  checked={!!dynamic}
+                  onCheckedChange={(on) =>
+                    onChange(
+                      on
+                        ? {
+                            dynamic: true,
+                            items: undefined,
+                            // A list from before columns: its number gets a heading now.
+                            columns: f.columns ?? columns.map((c) => ({ ...c, label: 'Valor' })),
+                            nameLabel: f.nameLabel ?? 'Nome',
+                          }
+                        : { dynamic: undefined, items: newItems(layout, f.rows) },
+                    )
+                  }
+                />
+              </label>
+              <p className="text-muted mt-1 text-xs">
+                {dynamic
+                  ? `A lista começa vazia, e um + abaixo da última linha adiciona outra (até ${LIST_ROWS_MAX}). O jogador dá os nomes e preenche as colunas.`
+                  : 'Ligado, você define só as colunas. As linhas abaixo deixam de existir.'}
+              </p>
+            </div>
+          )}
           <div className="flex flex-col gap-2">
             <p className="text-sm font-medium">Colunas</p>
             {f.columns && (

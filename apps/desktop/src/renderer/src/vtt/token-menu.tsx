@@ -14,6 +14,7 @@ import {
 import { useState, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { useTableCharacters } from '@/stores/sheets'
+import { FrameColor } from './frame-color'
 import { Popover } from './map-menus'
 
 const item =
@@ -112,6 +113,11 @@ export function TokenMenu({
           onClose={onClose}
         />
       </div>
+      {data.frame !== false && (
+        <div className="border-border border-t px-2 py-2">
+          <FrameColor data={data} onChange={onChange} />
+        </div>
+      )}
       <div className="border-border flex flex-col border-t pt-1">
         <Action icon={<Trash2 />} label="Apagar" danger onClick={onDelete} onClose={onClose} />
       </div>
@@ -119,7 +125,7 @@ export function TokenMenu({
   )
 }
 
-/** A player's right click on their own token: whether it turns toward their cursor. */
+/** A player's right click on their own token: whether it turns toward their cursor, and its rim. */
 export function PlayerTokenMenu({
   item: token,
   at,
@@ -143,6 +149,11 @@ export function PlayerTokenMenu({
         onClick={() => onChange({ faceCursor: !on })}
         onClose={onClose}
       />
+      {token.data.frame !== false && (
+        <div className="border-border border-t px-2 py-2">
+          <FrameColor data={token.data} onChange={onChange} />
+        </div>
+      )}
     </Popover>
   )
 }

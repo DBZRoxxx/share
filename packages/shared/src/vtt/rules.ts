@@ -1,4 +1,4 @@
-import type { VttGrid, VttItem, VttOp } from './schema'
+import type { TokenData, VttGrid, VttItem, VttOp } from './schema'
 import { moveBlocked, type MoveWall } from './vision'
 
 /**
@@ -53,12 +53,10 @@ export function opProblem(
   if (current.kind === 'token' && next.kind === 'token') {
     if (!current.data.owners.includes(viewer.userId)) return 'Este token não é seu.'
     if (current.data.locked) return 'Este token está travado.'
-    // Owners move and turn their token (and choose whether it turns toward
-    // their cursor); the rest is the Mestre's.
-    const { x: _x, y: _y, rotation: _r, faceCursor: _f, ...was } = current.data
-    const { x: _nx, y: _ny, rotation: _nr, faceCursor: _nf, ...now } = next.data
-    if (JSON.stringify(sorted(was)) !== JSON.stringify(sorted(now))) {
-      return 'Você só pode mover e girar o seu token.'
+    // Owners move and turn their token, and choose its rim's color and whether
+    // it turns toward their cursor; the rest is the Mestre's.
+    if (mestrePart(current.data) !== mestrePart(next.data)) {
+      return 'Você só pode mover, girar e mudar a cor da borda do seu token.'
     }
     if (move) {
       const half = (current.data.w * move.cell) / 2
@@ -81,6 +79,12 @@ export function opProblem(
   }
   if (GM_KINDS.has(current.kind)) return 'Só o Mestre muda isso.'
   return ownProblem(viewer, current)
+}
+
+/** What only the Mestre changes of a token, to compare. */
+function mestrePart(data: TokenData): string {
+  const { x: _x, y: _y, rotation: _r, faceCursor: _f, frameColor: _c, ...rest } = data
+  return JSON.stringify(sorted(rest))
 }
 
 const ownProblem = (viewer: VttViewer, item: VttItem) =>

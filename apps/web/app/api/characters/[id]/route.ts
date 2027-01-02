@@ -14,6 +14,7 @@ import { routeKit } from '@/lib/route-kit'
 import { characterResponse, requireCharacter } from '@/lib/sheets/access'
 import { applyDataPatch, isCharacterImage } from '@/lib/sheets/data'
 import { notifyCharacter, notifyCharacterName } from '@/lib/sheets/notify'
+import { saveCharacter } from '@/lib/sheets/save'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -44,32 +45,24 @@ export async function PATCH(request: Request, { params }: Params) {
   const body = await readBody(request, characterPatchSchema, kit.CORS)
   if (body instanceof Response) return body
   const layout = characterResponse(ctx).template.layout as SheetLayout
-  const set: Partial<typeof characters.$inferInsert> = { updatedAt: new Date() }
-  if (body.name !== undefined) {
-    set.name = body.name
-  }
-  if (body.data) {
-    const result = applyDataPatch(
-      layout,
-      ctx.character.data as CharacterData,
-      body.data,
-      ctx.isMestre,
-    )
-    if ('error' in result) return kit.json<ErrorResponse>({ error: result.error }, result.status)
-    set.data = result.data
-    const portraitKey = layout.fields.find((f) => f.type === 'image')?.key
-    if (portraitKey && body.data[portraitKey] === '') set.portraitUrl = null
-  }
-  const [row] = await ctx.db
-    .update(characters)
-    .set(set)
-    .where(eq(characters.id, ctx.character.id))
-    .returning()
-  void notifyCharacter(ctx.db, row!)
-  if (body.name !== undefined || set.portraitUrl === null) {
-    void notifyCharacterName(ctx.db, ctx.channel.id)
-  }
-  return kit.json<CharacterResponse>(characterResponse(ctx, row!))
+  const patch = body.data
+  const portraitKey = layout.fields.find((f) => f.type === 'image')?.key
+  const noPortrait = !!portraitKey && patch?.[portraitKey] === ''
+  const saved = await saveCharacter(ctx.db, ctx.character, (row) => {
+    const named = body.name !== undefined && { name: body.name }
+    if (!patch) return { ...named }
+    const result = applyDataPatch(layout, row.data as CharacterData, patch, ctx.isMestre, {
+      channelId: ctx.channel.id,
+      removedRows: body.removedRows,
+    })
+    if ('error' in result) return result
+    return { ...named, data: result.data, ...(noPortrait && { portraitUrl: null }) }
+  })
+  if (!saved) return kit.json<ErrorResponse>({ error: 'Personagem não encontrado.' }, 404)
+  if ('error' in saved) return kit.json<ErrorResponse>({ error: saved.error }, saved.status)
+  void notifyCharacter(ctx.db, saved.row)
+  if (body.name !== undefined || noPortrait) void notifyCharacterName(ctx.db, ctx.channel.id)
+  return kit.json<CharacterResponse>(characterResponse(ctx, saved.row))
 }
 
 /** Deletes the character (its owner or the Mestre). */

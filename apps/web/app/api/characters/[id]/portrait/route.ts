@@ -1,14 +1,13 @@
 import type { ErrorResponse } from '@share/shared'
 import type { CharacterData, CharacterResponse, SheetLayout } from '@share/shared/sheet'
 import { del, put } from '@vercel/blob'
-import { eq } from 'drizzle-orm'
-import { characters } from '@/db/schema'
 import { AVATAR_TYPES } from '@/lib/auth/avatar'
 import { forbidden } from '@/lib/portals/access'
 import { publicBlobAuth } from '@/lib/public-blob'
 import { routeKit } from '@/lib/route-kit'
 import { requireCharacter } from '@/lib/sheets/access'
 import { notifyCharacter, notifyCharacterName } from '@/lib/sheets/notify'
+import { saveCharacter } from '@/lib/sheets/save'
 import { publishedTemplate, toCharacter } from '@/lib/sheets/store'
 
 export const runtime = 'nodejs'
@@ -61,21 +60,31 @@ export async function POST(request: Request, { params }: Params) {
       addRandomSuffix: true,
       cacheControlMaxAge: 31_536_000,
     })
-    const data = { ...(ctx.character.data as CharacterData), [key]: blob.url }
     const isPortrait = layout.fields.find((f) => f.type === 'image')?.key === key
-    const [row] = await ctx.db
-      .update(characters)
-      .set({ data, updatedAt: new Date(), ...(isPortrait ? { portraitUrl: blob.url } : {}) })
-      .where(eq(characters.id, ctx.character.id))
-      .returning()
-    const old = (ctx.character.data as CharacterData)[key]
+    let old: unknown
+    // The sheet may have been filled in while the picture was sent.
+    const saved = await saveCharacter(ctx.db, ctx.character, (row) => {
+      const data = row.data as CharacterData
+      old = data[key]
+      return {
+        data: { ...data, [key]: blob.url },
+        ...(isPortrait ? { portraitUrl: blob.url } : {}),
+      }
+    })
+    if (!saved || 'error' in saved) {
+      void del(blob.url, auth).catch(() => undefined)
+      return saved
+        ? kit.json<ErrorResponse>({ error: saved.error }, saved.status)
+        : kit.json<ErrorResponse>({ error: 'Personagem não encontrado.' }, 404)
+    }
+    const { row } = saved
     if (typeof old === 'string' && old.includes('.public.blob.vercel-storage.com/')) {
       void del(old, auth).catch(() => undefined)
     }
-    void notifyCharacter(ctx.db, row!)
+    void notifyCharacter(ctx.db, row)
     if (isPortrait) void notifyCharacterName(ctx.db, ctx.channel.id)
     return kit.json<CharacterResponse>({
-      character: toCharacter(row!, ctx.ownerName),
+      character: toCharacter(row, ctx.ownerName),
       template,
       isMestre: ctx.isMestre,
     })

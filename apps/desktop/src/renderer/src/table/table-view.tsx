@@ -37,6 +37,7 @@ import { NameAvatar } from '@/room/media-tile'
 import { useAuth } from '@/stores/auth'
 import { useCall } from '@/stores/call'
 import { usePortals } from '@/stores/portals'
+import { ItemsWindow } from '@/items/items-window'
 import { NewCharacterDialog } from '@/sheets/new-character'
 import { LobbyCharacters, useTableFichas } from '@/sheets/table-characters'
 import { openSheets, useTableUi } from '@/stores/table-ui'
@@ -160,6 +161,7 @@ export function TableView({ portal, channel }: { portal: PortalSummary; channel:
   const dialogs = (
     <>
       <TableSettingsDialog table={detail} />
+      <ItemsWindow table={detail} />
       <NewCharacterDialog
         table={detail}
         open={creating}

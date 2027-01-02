@@ -9,6 +9,7 @@ import {
   TabsList,
   TabsTrigger,
 } from '@/components/ui/primitives'
+import { FrameColor } from './frame-color'
 import { LightFields, NumberField, Slider } from './map-menus'
 import { BarFields, OwnerSelect } from './token-menu'
 
@@ -127,6 +128,21 @@ function Settings({
             </span>
           </span>
         </label>
+        <label className="flex items-start gap-2">
+          <input
+            type="checkbox"
+            checked={data.frame !== false}
+            onChange={(e) => onChange({ frame: e.target.checked })}
+            className="accent-accent mt-0.5"
+          />
+          <span>
+            Token redondo com borda
+            <span className="text-muted block">
+              Desligado, a imagem aparece inteira, como foi enviada.
+            </span>
+          </span>
+        </label>
+        {data.frame !== false && <FrameColor data={data} onChange={onChange} />}
         <OwnerSelect data={data} table={table} onChange={onChange} />
         {!data.characterId && <BarFields bar={data.bar} onChange={(bar) => onChange({ bar })} />}
       </TabsContent>

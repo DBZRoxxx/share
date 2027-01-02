@@ -148,6 +148,13 @@
       "when": 1798738519171,
       "tag": "0020_dice_color_speaker",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798858508682,
+      "tag": "0021_table_items",
+      "breakpoints": true
     }
   ]
 }

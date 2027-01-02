@@ -25,6 +25,7 @@ import { requestKey, useFriends } from '@/stores/friends'
 import { openWhisperUserId, useNav } from '@/stores/nav'
 import { findChannel, usePortals } from '@/stores/portals'
 import { usePrefs } from '@/stores/prefs'
+import { useItems } from '@/stores/items'
 import { useSheets } from '@/stores/sheets'
 import { useTableUi } from '@/stores/table-ui'
 import { useTables } from '@/stores/tables'
@@ -107,6 +108,7 @@ export function usePortalsLive() {
       useFriends.getState().reset()
       useTables.getState().reset()
       useSheets.getState().reset()
+      useItems.getState().reset()
     }
   }, [userId])
 }

@@ -578,6 +578,29 @@ export const tableRsvps = pgTable(
   (t) => [primaryKey({ columns: [t.channelId, t.userId] })],
 )
 
+/** The items the Mestre keeps to hand out (packages/shared/src/items.ts): inventories hold copies. */
+export const tableItems = pgTable(
+  'table_items',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    channelId: uuid('channel_id')
+      .notNull()
+      .references(() => channels.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    note: text('note').notNull().default(''),
+    imageUrl: text('image_url'),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('table_items_channel').on(t.channelId),
+    check('table_items_name', sql`char_length(${t.name}) between 1 and 100`),
+    check('table_items_note', sql`char_length(${t.note}) <= 1000`),
+    check('table_items_image_https', sql`${t.imageUrl} is null or ${t.imageUrl} like 'https://%'`),
+  ],
+)
+
 /** Notes passed at the mesa (the Mestre's whispers and the answers). */
 export const tableNotes = pgTable(
   'table_notes',

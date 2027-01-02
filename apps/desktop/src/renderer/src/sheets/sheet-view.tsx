@@ -1,15 +1,18 @@
 import {
   isComputed,
+  isInventory,
   LIST_NAME_MAX,
-  LIST_ROWS_MAX,
   LIST_TEXT_MAX,
   listCell,
   listColumns,
   listItems,
   listRows,
+  QUANTITY_COLUMN,
+  quantityColumn,
   resourceValue,
   rollExpression,
   rowCell,
+  rowsMax,
   sortedRows,
   type FieldType,
   type FieldValue,
@@ -21,7 +24,17 @@ import {
   withCell,
 } from '@share/shared/sheet'
 import type { RollMode } from '@share/shared/table'
-import { Crown, Dices, EyeOff, ImagePlus, Loader2, Minus, Plus, Users } from 'lucide-react'
+import {
+  Backpack,
+  Crown,
+  Dices,
+  EyeOff,
+  ImagePlus,
+  Loader2,
+  Minus,
+  Plus,
+  Users,
+} from 'lucide-react'
 import { useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { confirmAction } from '@/components/confirm-dialog'
 import {
@@ -30,6 +43,8 @@ import {
   ContextMenuItem,
   ContextMenuTrigger,
 } from '@/components/ui/primitives'
+import { ItemFormDialog } from '@/items/item-form'
+import { ItemPicture } from '@/items/item-picture'
 import { cn } from '@/lib/utils'
 import { stackText } from './stack-text'
 
@@ -127,6 +142,10 @@ export interface FieldHandlers {
   rollModes?: readonly RollMode[]
   /** Uploads an image for an image field; the field shows it is busy until it settles. */
   onImage?: (file: File) => Promise<void>
+  /** Keeps a picture for an inventory's item; gives back its URL. */
+  onItemImage?: (file: File) => Promise<string>
+  /** Opens the Mestre's items to put one in this inventory. */
+  onPickItem?: () => void
 }
 
 const signed = (n: number) => (n >= 0 ? `+${n}` : `−${Math.abs(n)}`)
@@ -520,7 +539,7 @@ export function FieldBody({
               editable={editable}
               preview={preview}
               inputClass={inputClass}
-              onChange={handlers.onChange}
+              handlers={handlers}
             />
           </div>
         )
@@ -895,7 +914,7 @@ function BareFieldBody({
             preview={preview}
             inputClass={cn(input, 'h-auto')}
             bare
-            onChange={handlers.onChange}
+            handlers={handlers}
           />
         )
       }
@@ -1167,7 +1186,11 @@ function TableHead({
   )
 }
 
-/** A list whose lines the player adds: names and cells to fill in, and a “+” under the last. */
+/**
+ * A list whose lines the player adds: names and cells to fill in, and a “+”
+ * under the last. In an inventory each line also has the item's picture, which
+ * opens its description.
+ */
 function DynamicTable({
   field: f,
   value,
@@ -1178,7 +1201,7 @@ function DynamicTable({
   preview,
   inputClass,
   bare = false,
-  onChange,
+  handlers,
 }: {
   field: Extract<SheetField, { type: 'list' }>
   value: FieldValue | undefined
@@ -1190,14 +1213,18 @@ function DynamicTable({
   inputClass: string
   /** Over a PDF page, which already prints the headings. */
   bare?: boolean
-  onChange: (value: FieldValue) => void
+  handlers: FieldHandlers
 }) {
+  const { onChange, onItemImage, onPickItem } = handlers
+  const inventory = isInventory(f)
   const columns = listColumns(f)
   const rows = listRows(f, value)
   /** The order while someone types in the list, so that a line does not jump away from them. */
   const [held, setHeld] = useState<string[] | null>(null)
   /** The line just added, whose name gets the focus. */
   const [added, setAdded] = useState<string | null>(null)
+  /** The item whose details are open. */
+  const [details, setDetails] = useState<string | null>(null)
   const ordered = f.sorted ? sortedRows(rows) : rows
   const shown = held
     ? [
@@ -1225,10 +1252,17 @@ function DynamicTable({
   const add = () => {
     const id = crypto.randomUUID()
     setAdded(id)
-    onChange([...rows, { id, name: '', cells: {} }])
+    onChange([
+      ...rows,
+      { id, name: '', cells: inventory && quantityColumn(f) ? { [QUANTITY_COLUMN]: 1 } : {} },
+    ])
   }
   const remove = async (row: ListRow) => {
-    const filled = row.name.trim() || Object.values(row.cells).some(Boolean)
+    const filled =
+      row.name.trim() ||
+      row.image ||
+      row.note ||
+      Object.entries(row.cells).some(([key, v]) => v && !(inventory && key === QUANTITY_COLUMN))
     if (
       filled &&
       !(await confirmAction({
@@ -1240,7 +1274,8 @@ function DynamicTable({
       return
     onChange(rows.filter((r) => r.id !== row.id))
   }
-  return (
+  const open = inventory ? rows.find((r) => r.id === details) : undefined
+  const table = (
     <div
       className="flex min-h-0 flex-1 flex-col"
       style={{ fontSize, height: '100%' }}
@@ -1267,18 +1302,36 @@ function DynamicTable({
             <div
               key={row.id}
               className="group border-ink/25 border-b"
-              style={{ ...grid, lineHeight: 1.7 }}
+              style={{ ...grid, lineHeight: inventory ? 2.2 : 1.7 }}
             >
-              <input
-                aria-label={`Nome da linha ${i + 1}`}
-                autoFocus={row.id === added}
-                value={row.name}
-                disabled={!editable}
-                maxLength={LIST_NAME_MAX}
-                className={inputClass}
-                style={{ textAlign: align }}
-                onChange={(e) => update(row.id, { name: e.target.value })}
-              />
+              <div className="flex min-w-0 items-center" style={{ gap: '0.4em' }}>
+                {inventory && (
+                  <button
+                    type="button"
+                    aria-label={`Detalhes de ${name}`}
+                    title={row.note || 'Ver detalhes'}
+                    onClick={() => setDetails(row.id)}
+                    className="shrink-0 rounded-[0.35em] hover:brightness-110"
+                  >
+                    <ItemPicture
+                      url={row.image}
+                      name={row.name}
+                      className="rounded-[0.35em]"
+                      style={{ width: '1.9em', height: '1.9em' }}
+                    />
+                  </button>
+                )}
+                <input
+                  aria-label={`Nome da linha ${i + 1}`}
+                  autoFocus={row.id === added}
+                  value={row.name}
+                  disabled={!editable}
+                  maxLength={LIST_NAME_MAX}
+                  className={inputClass}
+                  style={{ textAlign: align }}
+                  onChange={(e) => update(row.id, { name: e.target.value })}
+                />
+              </div>
               {columns.map((column) => (
                 <CellInput
                   key={column.key}
@@ -1306,26 +1359,54 @@ function DynamicTable({
             </div>
           )
         })}
-        {(editable || preview) && rows.length < LIST_ROWS_MAX && (
-          <button
-            type="button"
-            aria-label={`Adicionar linha em ${f.label || f.key}`}
-            title="Adicionar linha"
-            disabled={!editable}
-            onClick={add}
-            className={cn(
-              'group/add sticky bottom-0 z-10 flex w-full',
-              bare ? 'bg-white' : 'bg-parchment',
-            )}
+        {(editable || preview) && rows.length < rowsMax(f) && (
+          <div
+            className={cn('sticky bottom-0 z-10 flex w-full', bare ? 'bg-white' : 'bg-parchment')}
             style={{ height: '1.7em' }}
           >
-            <span className="group-enabled/add:group-hover/add:bg-ink/10 flex flex-1 items-center justify-center self-stretch rounded-sm">
+            <button
+              type="button"
+              aria-label={`Adicionar linha em ${f.label || f.key}`}
+              title={inventory ? 'Escrever um item' : 'Adicionar linha'}
+              disabled={!editable}
+              onClick={add}
+              className="enabled:hover:bg-ink/10 flex flex-1 items-center justify-center self-stretch rounded-sm"
+            >
               <Plus className="opacity-70" style={{ width: '1.1em', height: '1.1em' }} />
-            </span>
-          </button>
+            </button>
+            {inventory && editable && onPickItem && (
+              <button
+                type="button"
+                title="Escolher um dos seus itens"
+                onClick={onPickItem}
+                className="hover:bg-ink/10 flex flex-1 items-center justify-center self-stretch truncate rounded-sm font-semibold opacity-80"
+                style={{ gap: '0.4em' }}
+              >
+                <Backpack className="shrink-0" style={{ width: '1.1em', height: '1.1em' }} />
+                <span className="truncate">Adicionar item</span>
+              </button>
+            )}
+          </div>
         )}
       </div>
     </div>
+  )
+  return (
+    <>
+      {table}
+      {open && (
+        <ItemFormDialog
+          title={editable ? 'Detalhes do item' : open.name || 'Item'}
+          item={{ name: open.name, note: open.note ?? '', imageUrl: open.image ?? null }}
+          readOnly={!editable}
+          onImage={onItemImage}
+          onSave={({ name, note, imageUrl }) =>
+            update(open.id, { name, note: note || undefined, image: imageUrl ?? undefined })
+          }
+          onClose={() => setDetails(null)}
+        />
+      )}
+    </>
   )
 }
 

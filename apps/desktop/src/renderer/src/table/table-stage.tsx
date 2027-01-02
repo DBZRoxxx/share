@@ -2,6 +2,7 @@ import { useParticipants, useTracks } from '@livekit/components-react'
 import { canPublish, canSendNote, TABLE_SYSTEMS, type TableDetail } from '@share/shared/table'
 import { Track } from 'livekit-client'
 import {
+  Backpack,
   Camera,
   CameraOff,
   DoorOpen,
@@ -41,7 +42,7 @@ import { useCall } from '@/stores/call'
 import { useIsolatedIds } from '@/stores/isolation'
 import { openSheets, useTableUi } from '@/stores/table-ui'
 import { VttBoard } from '@/vtt/vtt-board'
-import { hideAside, showAside, useAsideOpen } from './aside'
+import { hideAside, showAside, useAsideOpen, useMusicOpen } from './aside'
 import { AroundTable, type Spot } from './table-seats'
 import { NoteComposer, writeNote } from './notes'
 
@@ -74,7 +75,7 @@ export function TableStage({
     () => new Map(screenTracks.map((t) => [t.participant.identity, t])),
     [screenTracks],
   )
-  const showCallPanel = useRoomUi((s) => s.musicOpen)
+  const showCallPanel = useMusicOpen()
   const bars = useSeatBars(table)
   const full = useTableUi((s) => s.fullscreen)
   useWindowFullscreen(full)
@@ -209,6 +210,8 @@ export function TableStage({
   )
 }
 
+const openItems = (channelId: string) => useTableUi.getState().setItems(channelId)
+
 interface SheetButtonProps {
   label: string
   /** They have no character yet and could make one. */
@@ -259,6 +262,13 @@ function TableHeader({
             <ScrollText /> {sheet.label}
           </Button>
         )}
+        {table.me?.tag === 'mestre' && (
+          <Tooltip content="Seus itens, para dar aos personagens">
+            <Button size="sm" variant="ghost" onClick={() => openItems(table.channelId)}>
+              <Backpack /> Itens
+            </Button>
+          </Tooltip>
+        )}
         {mayNote && (
           <Button size="sm" variant="ghost" onClick={() => writeNote()}>
             <Feather /> Sussurrar
@@ -274,7 +284,7 @@ function TableHeader({
             <Settings className="size-4" />
           </button>
         </Tooltip>
-        <MusicButton />
+        {table.me?.tag === 'mestre' && <MusicButton />}
       </div>
     </header>
   )
@@ -321,7 +331,7 @@ function FullscreenControls({
   sheet: SheetButtonProps | null
 }) {
   const media = useMediaToggles()
-  const musicOpen = useRoomUi((s) => s.musicOpen)
+  const musicOpen = useMusicOpen()
   const button = (active?: boolean, danger?: boolean) =>
     cn(
       'flex size-9 items-center justify-center rounded-xl transition-colors disabled:opacity-60 [&_svg]:size-4',
@@ -406,17 +416,31 @@ function FullscreenControls({
           </button>
         </Tooltip>
       )}
-      <Tooltip content="Música e watch party" shortcut="Ctrl+Shift+P">
-        <button
-          type="button"
-          aria-label="Música e watch party"
-          aria-pressed={musicOpen}
-          onClick={() => useRoomUi.getState().toggleMusic()}
-          className={button(musicOpen)}
-        >
-          <Music />
-        </button>
-      </Tooltip>
+      {table.me?.tag === 'mestre' && (
+        <Tooltip content="Itens">
+          <button
+            type="button"
+            aria-label="Itens"
+            onClick={() => openItems(table.channelId)}
+            className={button()}
+          >
+            <Backpack />
+          </button>
+        </Tooltip>
+      )}
+      {table.me?.tag === 'mestre' && (
+        <Tooltip content="Música e watch party" shortcut="Ctrl+Shift+P">
+          <button
+            type="button"
+            aria-label="Música e watch party"
+            aria-pressed={musicOpen}
+            onClick={() => useRoomUi.getState().toggleMusic()}
+            className={button(musicOpen)}
+          >
+            <Music />
+          </button>
+        </Tooltip>
+      )}
       <Tooltip content="Sair da tela cheia" shortcut="Esc">
         <button
           type="button"

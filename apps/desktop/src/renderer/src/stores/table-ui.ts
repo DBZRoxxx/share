@@ -26,11 +26,14 @@ interface TableUiState {
   /** The mesa whose "Novo personagem" dialog is open. */
   creating: string | null
   sheets: SheetsWindowState | null
+  /** The mesa whose items window (the Mestre's) is open. */
+  items: string | null
   setFullscreen: (on: boolean) => void
   setAsideHidden: (channelId: string, hidden: boolean) => void
   setLobbyRoom: (room: Room | null) => void
   setCreating: (channelId: string | null) => void
   setSheetsPopout: (popout: boolean) => void
+  setItems: (channelId: string | null) => void
 }
 
 export const useTableUi = create<TableUiState>()((set) => ({
@@ -39,11 +42,13 @@ export const useTableUi = create<TableUiState>()((set) => ({
   lobbyRoom: null,
   creating: null,
   sheets: null,
+  items: null,
   setFullscreen: (fullscreen) => set({ fullscreen }),
   setAsideHidden: (channelId, hidden) =>
     set((s) => ({ asideHidden: { ...s.asideHidden, [channelId]: hidden } })),
   setLobbyRoom: (lobbyRoom) => set({ lobbyRoom }),
   setCreating: (creating) => set({ creating }),
+  setItems: (items) => set({ items }),
   setSheetsPopout: (popout) => set((s) => (s.sheets ? { sheets: { ...s.sheets, popout } } : s)),
 }))
 
