@@ -156,7 +156,7 @@ describe('tokens', () => {
     }
     expect(opProblem(ANA, token, noTurning)).toBeNull()
     const grow = { ...turn, item: { ...turn.item, data: { ...token.data, w: 3 } } }
-    expect(opProblem(ANA, token, grow)).toMatch(/mover e girar/)
+    expect(opProblem(ANA, token, grow)).toMatch(/só pode mover/)
   })
 })
 

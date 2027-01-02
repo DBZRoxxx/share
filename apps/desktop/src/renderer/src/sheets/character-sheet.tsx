@@ -1,11 +1,15 @@
 import {
   CHARACTER_STATUS_LABEL,
   evaluateSheet,
+  isInventory,
   isStatic,
+  listRows,
+  quantityColumn,
   type CharacterData,
   type CharacterResponse,
   type CharacterStatus,
   type FieldValue,
+  type ListField,
   type SheetField,
   type SheetLayout,
 } from '@share/shared/sheet'
@@ -34,6 +38,8 @@ import {
   MenuItem,
   MenuTrigger,
 } from '@/components/ui/primitives'
+import { PickItemDialog } from '@/items/give-item'
+import { uploadItemImage } from '@/items/item-image'
 import { sheetApi } from '@/lib/sheet-api'
 import { cn } from '@/lib/utils'
 import { NameAvatar } from '@/room/media-tile'
@@ -489,6 +495,12 @@ function SheetFill({ response }: { response: CharacterResponse }) {
   const isOwner = c.ownerId === myId
   const [draft, setDraft] = useState<Record<string, FieldValue | null>>({})
   const pending = useRef<Record<string, FieldValue | null>>({})
+  /**
+   * The inventory lines taken out here and not saved yet. Any other line the
+   * server has and we do not send is one just given, and stays.
+   */
+  const removed = useRef(new Set<string>())
+  const [picking, setPicking] = useState<ListField | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const flush = useCallback(() => {
@@ -497,9 +509,11 @@ function SheetFill({ response }: { response: CharacterResponse }) {
     const patch = pending.current
     if (!Object.keys(patch).length) return
     pending.current = {}
+    const removedRows = [...removed.current]
     sheetApi
-      .patchCharacter(c.id, { data: patch })
+      .patchCharacter(c.id, { data: patch, removedRows })
       .then((r) => {
+        for (const row of removedRows) removed.current.delete(row)
         useSheets.getState().setCharacter(r)
         setDraft((d) => {
           const next = { ...d }
@@ -518,13 +532,6 @@ function SheetFill({ response }: { response: CharacterResponse }) {
   }, [c.id])
   useEffect(() => flush, [flush])
 
-  const change = (key: string, value: FieldValue | null) => {
-    setDraft((d) => ({ ...d, [key]: value }))
-    pending.current[key] = value
-    if (timer.current) clearTimeout(timer.current)
-    timer.current = setTimeout(flush, SAVE_DELAY_MS)
-  }
-
   const data = useMemo(() => {
     const merged: CharacterData = { ...(c.data as CharacterData) }
     for (const [k, v] of Object.entries(draft)) {
@@ -540,6 +547,18 @@ function SheetFill({ response }: { response: CharacterResponse }) {
       return {}
     }
   }, [layout, data])
+
+  const change = (f: SheetField, value: FieldValue | null) => {
+    const key = f.key
+    if (isInventory(f)) {
+      const kept = new Set(listRows(f, value ?? undefined).map((r) => r.id))
+      for (const r of listRows(f, data[key])) if (!kept.has(r.id)) removed.current.add(r.id)
+    }
+    setDraft((d) => ({ ...d, [key]: value }))
+    pending.current[key] = value
+    if (timer.current) clearTimeout(timer.current)
+    timer.current = setTimeout(flush, SAVE_DELAY_MS)
+  }
 
   const mayEdit = (f: SheetField) =>
     !isStatic(f) && (f.editableBy === 'mestre' ? isMestre : isOwner || isMestre)
@@ -586,10 +605,18 @@ function SheetFill({ response }: { response: CharacterResponse }) {
                     bare={faithful}
                     handlers={{
                       editable: mayEdit(f),
-                      onChange: (v) => change(f.key, v),
+                      onChange: (v) => change(f, v),
                       onRoll: (l, e, mode) => void roll(l, e, mode),
                       rollModes: isMestre ? MESTRE_ROLL_MODES : ROLL_MODES,
                       onImage: (file) => uploadImage(f.key, file),
+                      onItemImage: (file) => uploadItemImage(c.channelId, file),
+                      onPickItem:
+                        isMestre && isInventory(f)
+                          ? () => {
+                              flush()
+                              setPicking(f)
+                            }
+                          : undefined,
                     }}
                   />
                 </div>
@@ -597,6 +624,15 @@ function SheetFill({ response }: { response: CharacterResponse }) {
           </SheetPaper>
         ))}
       </div>
+      {picking && (
+        <PickItemDialog
+          channelId={c.channelId}
+          character={c}
+          field={picking.key}
+          counted={!!quantityColumn(picking)}
+          onClose={() => setPicking(null)}
+        />
+      )}
     </div>
   )
 }

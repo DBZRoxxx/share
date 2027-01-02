@@ -66,6 +66,10 @@ export const LIST_COLUMNS_MAX = 6
 export const LIST_TEXT_MAX = 200
 /** The name of a line the player added. */
 export const LIST_NAME_MAX = 100
+/** An inventory holds more lines than other lists. */
+export const INVENTORY_ROWS_MAX = 100
+/** An item's description. */
+export const ITEM_NOTE_MAX = 1000
 /** `value` is what formulas see; without it, the option's position. */
 const optionsSchema = z
   .array(z.object({ label: z.string().trim().min(1).max(40), value: z.number().optional() }))
@@ -176,6 +180,11 @@ export const sheetFieldSchema = z.discriminatedUnion('type', [
     columns: z.array(listColumnSchema).min(1).max(LIST_COLUMNS_MAX).optional(),
     /** The player adds, names and removes the lines (`ListRow`); then it has no `items`. */
     dynamic: z.boolean().optional(),
+    /**
+     * A dynamic list whose lines are items: with an image and a description
+     * (`ListRow`), some of them handed out by the Mestre (see items.ts).
+     */
+    inventory: z.boolean().optional(),
     /** The heading over the items' names. */
     nameLabel: z.string().trim().max(60).optional(),
     /** Shows the items by name instead of in the order they were added (see `listItems`). */
@@ -220,6 +229,11 @@ export interface ListRow {
   name: string
   /** What was filled in, by column key. */
   cells: Record<string, ListCell>
+  /** In an inventory: the item's picture and description. */
+  image?: string
+  note?: string
+  /** In an inventory: the Mestre's item this line is a copy of. */
+  itemId?: string
 }
 export type CharacterData = Record<string, FieldValue>
 
@@ -259,7 +273,21 @@ export function layoutProblem(layout: { pages: number; fields: SheetField[] }): 
   return null
 }
 
-type ListField = Extract<SheetField, { type: 'list' }>
+export type ListField = Extract<SheetField, { type: 'list' }>
+
+/** Whether a field is an inventory. */
+export const isInventory = (f: SheetField): f is ListField & { inventory: true } =>
+  f.type === 'list' && !!f.dynamic && !!f.inventory
+
+/** The most lines a dynamic list takes. */
+export const rowsMax = (f: ListField) => (isInventory(f) ? INVENTORY_ROWS_MAX : LIST_ROWS_MAX)
+
+/** The column with how many of an item there are. */
+export const QUANTITY_COLUMN = 'qtd'
+
+/** An inventory's quantity column, unless the Mestre took it out of the sheet. */
+export const quantityColumn = (f: ListField) =>
+  listColumns(f).find((c) => c.key === QUANTITY_COLUMN && c.type === 'number')
 
 /** The column a list has before anyone adds others. Its cells are stored by item key alone. */
 export const VALUE_COLUMN = 'valor'
@@ -301,11 +329,18 @@ export function listRows(f: ListField, value: FieldValue | undefined): ListRow[]
         const v = row.cells[c.key]
         if (fitsColumn(c, v)) cells[c.key] = v
       }
-      rows.push({ id: row.id, name: row.name, cells })
+      rows.push({ id: row.id, name: row.name, cells, ...(isInventory(f) && itemParts(row)) })
     }
   }
   return rows
 }
+
+/** What makes a line an item, leaving out what it does not have. */
+export const itemParts = ({ image, note, itemId }: Pick<ListRow, 'image' | 'note' | 'itemId'>) => ({
+  ...(image && { image }),
+  ...(note && { note }),
+  ...(itemId && { itemId }),
+})
 
 /** The same lines by name, for a sorted list. */
 export const sortedRows = (rows: ListRow[]) => [...rows].sort((a, b) => byName(a.name, b.name))
@@ -314,13 +349,23 @@ export const sortedRows = (rows: ListRow[]) => [...rows].sort((a, b) => byName(a
 export const rowCell = (row: ListRow, column: ListColumn): ListCell =>
   row.cells[column.key] ?? (column.type === 'text' ? '' : 0)
 
+const itemSchema = z.object({
+  image: z
+    .string()
+    .max(500)
+    .regex(/^https:\/\/\S+$/)
+    .optional(),
+  note: z.string().max(ITEM_NOTE_MAX).optional(),
+  itemId: z.string().uuid().optional(),
+})
+
 function cleanRows(f: ListField, value: unknown): ListRow[] | null {
-  if (!Array.isArray(value) || value.length > LIST_ROWS_MAX) return null
+  if (!Array.isArray(value) || value.length > rowsMax(f)) return null
   const out: ListRow[] = []
   const ids = new Set<string>()
   for (const row of value as unknown[]) {
     if (typeof row !== 'object' || row === null) return null
-    const { id, name, cells } = row as Record<string, unknown>
+    const { id, name, cells, ...rest } = row as Record<string, unknown>
     if (typeof id !== 'string' || !ROW_ID.test(id) || ids.has(id)) return null
     if (typeof name !== 'string' || name.length > LIST_NAME_MAX) return null
     if (typeof cells !== 'object' || cells === null) return null
@@ -332,7 +377,9 @@ function cleanRows(f: ListField, value: unknown): ListRow[] | null {
       if (!fitsColumn(c, v)) return null
       clean[c.key] = v
     }
-    out.push({ id, name, cells: clean })
+    const item = isInventory(f) ? itemSchema.safeParse(rest) : null
+    if (item && !item.success) return null
+    out.push({ id, name, cells: clean, ...(item && itemParts(item.data)) })
   }
   return out
 }
@@ -760,6 +807,12 @@ export interface CharacterResponse {
 export const characterPatchSchema = z.object({
   name: characterNameSchema.optional(),
   data: z.record(z.string(), z.unknown()).optional(),
+  /**
+   * The ids of the lines taken out of the inventories in `data`. Any other line
+   * missing there stays: the Mestre gave it meanwhile. Apps up to 0.48 leave
+   * this out, and for them a missing line was taken out.
+   */
+  removedRows: z.array(z.string().max(40)).max(INVENTORY_ROWS_MAX).optional(),
 })
 
 /** Characters a mesa holds, and how many of them a Jogador may make. */

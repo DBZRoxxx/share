@@ -11,6 +11,7 @@ import { toast } from 'sonner'
 import { musicApi } from '@/lib/chat-api'
 import { WEB_URL } from '@/lib/config'
 import { displayName } from '@/room/media-tile'
+import { musicControllers } from './music-control'
 import { MusicSync } from './music-sync'
 import {
   localPosition,
@@ -40,17 +41,23 @@ const modeChecks: Partial<Record<Mode, ReturnType<typeof setTimeout>>> = {}
  * app had before (an update's resume state, or the last connection to this
  * room); it plays on if nobody else in the room has the music, so someone
  * alone in the room doesn't lose it. `onCarry` receives what was playing
- * when this connection ends, for the next one.
+ * when this connection ends, for the next one. At a mesa (`tableId`) only the
+ * Mestre controls it.
  */
 export function useMusicTransport(
   room: Room,
   roomId: string,
+  tableId: string | null,
   seed: unknown,
   onCarry?: (snapshot: MusicSnapshot | null) => void,
 ) {
   useEffect(() => {
     useMusic.getState().reset()
-    const s = new MusicSync(room, async (songs) => (await musicApi.match(roomId, songs)).matches)
+    const s = new MusicSync(
+      room,
+      async (songs) => (await musicApi.match(roomId, songs)).matches,
+      () => musicControllers(tableId),
+    )
     sync = s
     current = { room, roomId }
     s.start()
@@ -73,7 +80,7 @@ export function useMusicTransport(
     }
     // The seed and the callback are only read on mount / unmount.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [room, roomId])
+  }, [room, roomId, tableId])
 }
 
 function command(cmd: MusicCommand) {

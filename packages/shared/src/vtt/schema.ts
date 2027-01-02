@@ -255,6 +255,10 @@ export const tokenDataSchema = z.object({
   rotation: finite.min(-360).max(360).default(0),
   /** Turns toward the mouse cursor while its owner has it selected. */
   faceCursor: z.boolean().default(true),
+  /** Drawn as a round piece with a rim (off: the art as it was sent). */
+  frame: z.boolean().default(true),
+  /** The rim's color (its owner picks it; null: the usual gold). */
+  frameColor: hex.nullable().default(null),
   /** Who moves it besides the Mestre. */
   owners: z.array(uuid).max(20).default([]),
   /** The character it stands for (its owner moves it). */

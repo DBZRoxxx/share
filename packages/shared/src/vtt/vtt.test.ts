@@ -58,6 +58,25 @@ describe('opProblem', () => {
     expect(opProblem(ANA, t, renamed)).toMatch(/só pode mover/)
   })
 
+  it("lets an owner pick their rim's color, but not take the rim off", () => {
+    const t = token()
+    const set = (data: Partial<TokenData>): VttOp => ({
+      type: 'upsert',
+      opId: 'c',
+      item: { id: T1, kind: 'token', hidden: false, data: { ...t.data, ...data } },
+    })
+    expect(opProblem(ANA, t, set({ frameColor: '#b3261e' }))).toBeNull()
+    expect(opProblem(ANA, t, set({ frame: false }))).toMatch(/só pode mover/)
+    expect(opProblem(BIA, t, set({ frameColor: '#b3261e' }))).toMatch(/não é seu/)
+    expect(opProblem(GM, t, set({ frame: false }))).toBeNull()
+    expect(tokenDataSchema.safeParse({ ...t.data, frameColor: 'red' }).success).toBe(false)
+  })
+
+  it('gives tokens from before the rim one, in the usual color', () => {
+    const { frame: _frame, frameColor: _color, ...old } = token().data
+    expect(tokenDataSchema.parse(old)).toMatchObject({ frame: true, frameColor: null })
+  })
+
   it('refuses tokens of others, locked or hidden ones, creating and deleting tokens', () => {
     const t = token()
     expect(opProblem(BIA, t, move(t, 0, 0))).toMatch(/não é seu/)

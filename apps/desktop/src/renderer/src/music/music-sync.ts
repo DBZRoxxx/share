@@ -22,6 +22,7 @@ import {
   lostItems,
   songsToMatch,
 } from './music-logic'
+import type { Controllers } from './music-control'
 import { localPosition, useMusic, type MusicSnapshot, type RoomMusic } from './music-store'
 
 type WithoutVersion<M> = M extends unknown ? Omit<M, 'v'> : never
@@ -31,6 +32,9 @@ type Outgoing = WithoutVersion<MusicMessage>
 const MATCH_RETRY_MS = 15_000
 /** After this many failures in a row the room pauses instead of waiting in silence. */
 const MATCH_TRIES = 3
+
+/** At a mesa, how long the music plays on with no Mestre in the call to stop it. */
+export const ALONE_MS = 2 * 60_000
 
 export type MatchSongs = (songs: MusicMatchRequest['songs']) => Promise<MusicMatch[]>
 
@@ -46,6 +50,9 @@ export type MatchSongs = (songs: MusicMatchRequest['songs']) => Promise<MusicMat
  *
  * Songs from Spotify join the queue without a video. The host has them looked
  * up as their turn comes near, and tells the room with the state it sends.
+ *
+ * At a mesa only the Mestre commands (`controllers`): the host may be anyone,
+ * but takes no one else's commands, and the others are not told what plays.
  */
 export class MusicSync {
   private readonly cleanup: (() => void)[] = []
@@ -53,11 +60,20 @@ export class MusicSync {
   private matching = false
   private matchFailures = 0
   private matchRetryAt = 0
+  /** Since when none of those who control the music are in the call. */
+  private aloneSince: number | null = null
 
   constructor(
     private readonly room: Room,
     private readonly matchSongs: MatchSongs,
+    private readonly controllers: () => Controllers = () => 'everyone',
   ) {}
+
+  /** Whether this person's commands count. */
+  private controls(identity: string): boolean {
+    const who = this.controllers()
+    return who === 'everyone' || (who !== 'unknown' && who.includes(identity))
+  }
 
   private get me() {
     return this.room.localParticipant.identity
@@ -100,6 +116,7 @@ export class MusicSync {
 
   /** Something someone here pressed: the host applies it, everyone else asks the host. */
   command(cmd: MusicCommand) {
+    if (!this.controls(this.me)) return
     const s = this.state
     if (!s || this.isHost() || !this.room.remoteParticipants.has(s.host)) {
       this.applyAsHost(cmd)
@@ -130,7 +147,9 @@ export class MusicSync {
     const item = this.state ? currentItem(this.state) : undefined
     if (!item?.videoId || (videoId && item.videoId !== videoId)) return
     this.ensureHost()
-    toast.error(message, { id: `music-error-${item.id}`, description: item.title })
+    if (this.controls(this.me)) {
+      toast.error(message, { id: `music-error-${item.id}`, description: item.title })
+    }
     if (!this.isHost()) return
     // Repeating, it would fail again every round (and forever, with nothing else to play).
     this.applyAsHost(
@@ -215,7 +234,8 @@ export class MusicSync {
     const now = this.state
     if (this.disposed || !now || !this.isHost()) return
     const current = currentItem(now)
-    if (current && found.get(current.id)?.status === 'missing') {
+    const told = this.controls(this.me)
+    if (told && current && found.get(current.id)?.status === 'missing') {
       toast.error('Não achamos essa música no YouTube', { description: current.title })
     }
     if ([...found.values()].some((m) => m.status !== 'retry')) this.matchFailures = 0
@@ -226,9 +246,11 @@ export class MusicSync {
     const next = applyMatches(now, found, localPosition())
     if (next) this.publish(next, now.rev + 1)
     else if (this.matchFailures >= MATCH_TRIES && current && !current.videoId && now.playing) {
-      toast.error('Não foi possível procurar a próxima música no YouTube', {
-        description: 'A música foi pausada. Aperte tocar para tentar de novo.',
-      })
+      if (told) {
+        toast.error('Não foi possível procurar a próxima música no YouTube', {
+          description: 'A música foi pausada. Aperte tocar para tentar de novo.',
+        })
+      }
       this.publish({ ...now, playing: false }, now.rev + 1)
     } else void this.matchNext()
   }
@@ -245,6 +267,7 @@ export class MusicSync {
     const now = currentItem(after)
     // Joining a room mid-song isn't news; only a song that just started is.
     if (was || !now || now.addedBy === this.me || after.positionS > 5) return
+    if (!this.controls(this.me)) return
     toast(
       now.mode === 'video'
         ? `${now.addedByName} abriu uma watch party`
@@ -260,7 +283,9 @@ export class MusicSync {
         if (s && this.isHost()) this.send(this.stateMessage(s), [sender])
         return
       case 'cmd':
-        if (!s || this.isHost()) this.applyAsHost(msg.cmd)
+        if (!this.controls(sender)) return
+        // At a mesa the host would not take it from us: it is done here.
+        if (!s || this.isHost() || this.controllers() !== 'everyone') this.applyAsHost(msg.cmd)
         // Sent to us by someone with an old idea of who hosts: pass it on.
         else if (s.host !== sender && this.room.remoteParticipants.has(s.host)) {
           this.send({ t: 'cmd', cmd: msg.cmd }, [s.host])
@@ -290,6 +315,7 @@ export class MusicSync {
   private tick() {
     this.ensureHost()
     void this.matchNext()
+    this.pauseAlone()
     const s = this.state
     const item = s ? currentItem(s) : undefined
     // Without its video yet, there is no position to tell.
@@ -303,6 +329,19 @@ export class MusicSync {
     // Our own position is the reference: no drift check for us.
     useMusic.setState({ room: { ...s, positionS }, syncedAt: Date.now() })
     this.send({ t: 'tick', rev: s.rev, host: s.host, itemId: item.id, playing: true, positionS })
+  }
+
+  /** With no Mestre in the call nobody could stop the music: after a while, it pauses. */
+  private pauseAlone() {
+    const who = this.controllers()
+    const here = (id: string) => id === this.me || this.room.remoteParticipants.has(id)
+    if (who === 'everyone' || who === 'unknown' || who.some(here)) {
+      this.aloneSince = null
+      return
+    }
+    this.aloneSince ??= Date.now()
+    if (!this.state?.playing || !this.isHost() || Date.now() - this.aloneSince < ALONE_MS) return
+    this.applyAsHost({ op: 'pause', positionS: localPosition() })
   }
 
   /**

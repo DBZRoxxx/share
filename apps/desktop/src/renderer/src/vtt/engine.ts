@@ -32,6 +32,7 @@ import {
   type Texture,
 } from 'pixi.js'
 import { Lighting, type LightSource, type VisionSource } from './lighting'
+import { DEFAULT_RIM_COLOR, drawRim, rimWidth } from './token-rim'
 
 /**
  * The board, drawn with pixi: the map (image or video), the grid, areas,
@@ -110,8 +111,16 @@ type ShapeItem = Extract<VttItem, { kind: 'drawing' | 'template' }>
 interface TokenView {
   kind: 'token'
   root: Container
+  /** What turns with the token: its image and rim. */
+  body: Container
   sprite: Sprite | null
+  /** Behind the image. */
   face: Graphics
+  /** Cuts the image round, inside the rim. */
+  cut: Graphics
+  rim: Graphics
+  /** What the body was last drawn from: turning alone does not draw it again. */
+  drawn: string
   ring: Graphics
   bar: Graphics
   label: Text
@@ -471,7 +480,11 @@ export class VttEngine {
   private createToken(item: TokenItem): TokenView {
     const root = new Container()
     this.bindItem(root, item.id)
+    const body = new Container()
     const face = new Graphics()
+    const cut = new Graphics()
+    const rim = new Graphics()
+    body.addChild(face, cut, rim)
     const ring = new Graphics()
     const bar = new Graphics()
     const label = new Text({
@@ -485,15 +498,19 @@ export class VttEngine {
     })
     label.anchor.set(0.5, 0)
     label.visible = false
-    root.addChild(face, ring, bar, label)
+    root.addChild(body, ring, bar, label)
     root.on('pointerover', () => (label.visible = true))
     root.on('pointerout', () => (label.visible = this.selection.has(item.id)))
     this.tokenLayer.addChild(root)
     return {
       kind: 'token',
       root,
+      body,
       sprite: null,
       face,
+      cut,
+      rim,
+      drawn: '',
       ring,
       bar,
       label,
@@ -536,41 +553,23 @@ export class VttEngine {
       if (texture) {
         view.sprite = new Sprite(texture)
         view.sprite.anchor.set(0.5)
-        view.root.addChildAt(view.sprite, 1)
+        view.body.addChildAt(view.sprite, 1)
         view.assetId = data.assetId
       } else {
         view.assetId = null
       }
+      view.drawn = ''
     }
-    view.face.clear()
-    if (view.sprite) {
-      view.sprite.width = w
-      view.sprite.height = h
-      view.sprite.rotation = (this.rotationOf(view) * Math.PI) / 180
-    } else {
-      // No image (yet): a disc, with a notch where it faces.
-      const r = Math.min(w, h) / 2 - 2
-      view.face.circle(0, 0, r).fill({ color: 0x5a3d22 }).stroke({ width: 3, color: 0xc89a66 })
-      const t = ((this.rotationOf(view) + 90) * Math.PI) / 180
-      const tip = { x: Math.cos(t) * r, y: Math.sin(t) * r }
-      const side = r * 0.28
-      view.face
-        .poly([
-          tip.x,
-          tip.y,
-          Math.cos(t) * (r - side) - Math.sin(t) * side,
-          Math.sin(t) * (r - side) + Math.cos(t) * side,
-          Math.cos(t) * (r - side) + Math.sin(t) * side,
-          Math.sin(t) * (r - side) - Math.cos(t) * side,
-        ])
-        .fill({ color: 0xc89a66 })
-    }
+    // Without an image (yet) there is only the rim to show it by.
+    const framed = data.frame !== false || !view.sprite
+    this.drawTokenBody(view, w, h, framed)
+    view.body.rotation = (this.rotationOf(view) * Math.PI) / 180
     const selected = this.selection.has(view.item.id)
     view.ring.clear()
     if (selected) {
-      view.ring
-        .roundRect(-w / 2 - 3, -h / 2 - 3, w + 6, h + 6, 6)
-        .stroke({ width: 3, color: ACCENT })
+      if (framed) view.ring.ellipse(0, 0, w / 2 + 3, h / 2 + 3)
+      else view.ring.roundRect(-w / 2 - 3, -h / 2 - 3, w + 6, h + 6, 6)
+      view.ring.stroke({ width: 3, color: ACCENT })
     }
     // The life bar, just under the top edge.
     view.bar.clear()
@@ -596,6 +595,35 @@ export class VttEngine {
     view.label.visible = selected
     view.root.alpha = view.item.hidden || hidden ? 0.45 : 1
     view.root.zIndex = selected ? 1 : 0
+  }
+
+  /** A token's image, round inside its rim; without the rim, as it was uploaded. */
+  private drawTokenBody(view: TokenView, w: number, h: number, framed: boolean) {
+    const color = view.item.data.frameColor ?? DEFAULT_RIM_COLOR
+    const drawn = [w, h, framed, color].join()
+    if (view.drawn === drawn) return
+    view.drawn = drawn
+    const { sprite, face, cut, rim } = view
+    face.clear()
+    cut.clear()
+    rim.clear()
+    if (sprite) sprite.mask = null
+    if (!framed) {
+      sprite?.setSize(w, h)
+      return
+    }
+    // Under the middle of the rim, so that no gap shows between them.
+    const inner = rimWidth(w, h) * 0.7
+    const rx = w / 2 - inner
+    const ry = h / 2 - inner
+    face.ellipse(0, 0, rx, ry).fill({ color: sprite ? 0x1c130b : 0x5a3d22 })
+    if (sprite) {
+      const { width, height } = sprite.texture
+      sprite.scale.set(Math.max((rx * 2) / width, (ry * 2) / height))
+      cut.ellipse(0, 0, rx, ry).fill({ color: 0xffffff })
+      sprite.mask = cut
+    }
+    drawRim(rim, w, h, color)
   }
 
   private layoutShape(view: ShapeView) {

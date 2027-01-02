@@ -52,8 +52,11 @@ export const sheetApi = {
       send('POST', { templateId, name, ownerId }),
     ),
   character: (id: string) => apiCall<CharacterResponse>(`/api/characters/${id}`),
-  patchCharacter: (id: string, patch: { name?: string; data?: Record<string, unknown> }) =>
-    apiCall<CharacterResponse>(`/api/characters/${id}`, send('PATCH', patch)),
+  /** `removedRows`: the lines taken out of the inventories in `data`. */
+  patchCharacter: (
+    id: string,
+    patch: { name?: string; data?: Record<string, unknown>; removedRows?: string[] },
+  ) => apiCall<CharacterResponse>(`/api/characters/${id}`, send('PATCH', patch)),
   deleteCharacter: (id: string) => apiCall<void>(`/api/characters/${id}`, send('DELETE')),
   duplicateCharacter: (id: string) =>
     apiCall<CharacterResponse>(`/api/characters/${id}/duplicate`, send('POST')),
